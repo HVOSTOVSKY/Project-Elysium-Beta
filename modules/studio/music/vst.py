@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 import re
 import subprocess
 import tempfile
@@ -41,6 +42,9 @@ def cached_render(rack: VstRack, out: Path, task: Callable[[], dict]) -> Path:
             raise ValueError("VST-хост не вернул полный стереофайл WAV")
         pending.replace(out)
     return out
+
+def _host_env() -> dict[str, str]:
+    return {**os.environ, "PYTHONIOENCODING": "utf-8"}
 
 def _wait_editor(proc: subprocess.Popen) -> None:
     code = proc.wait()
@@ -96,14 +100,15 @@ class VstRack:
     def call(self, task: dict, timeout: float = 300) -> dict:
         if not self.ready():
             raise ValueError("VST-хост не поставлен: нет $ELY_HOME/venvs/daw")
-        done = subprocess.run([str(self.python), str(HOST)], input=json.dumps(task),
-                              capture_output=True, text=True, timeout=timeout)
+        done = subprocess.run([str(self.python), str(HOST)], input=json.dumps(task).encode("utf-8"),
+                              capture_output=True, env=_host_env(), timeout=timeout)
+        diagnostic = done.stderr.decode("utf-8", "replace").strip()[-300:]
         if done.returncode:
-            raise ValueError(f"VST-хост завершился с кодом {done.returncode}: {done.stderr.strip()[-300:]}")
-        line = next((x for x in reversed(done.stdout.splitlines()) if x.startswith("{")), "")
+            raise ValueError(f"VST-хост завершился с кодом {done.returncode}: {diagnostic}")
+        line = next((x for x in reversed(done.stdout.split(b"\n")) if x.startswith(b"{")), b"")
         if not line:
-            raise ValueError(f"VST-хост молчит: {done.stderr.strip()[-300:]}")
-        got = json.loads(line)
+            raise ValueError(f"VST-хост молчит: {diagnostic}")
+        got = json.loads(line.decode("utf-8"))
         if not isinstance(got, dict):
             raise ValueError("Некорректный ответ VST-хоста")
         if got.get("ok") is not True:
@@ -153,7 +158,7 @@ class VstRack:
                            "save": str(state)})
         proc = subprocess.Popen([str(self.python), str(HOST)], stdin=subprocess.PIPE,
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                text=True, start_new_session=True)
+                                encoding="utf-8", env=_host_env(), start_new_session=True)
         try:
             if proc.stdin is None:
                 raise RuntimeError("Не удалось передать настройки редактору VST")

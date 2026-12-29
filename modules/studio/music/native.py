@@ -45,15 +45,14 @@ def render(binary: Path, project, home: Path, output: Path) -> None:
     if any(track.notes for track in data.tracks):
         data.to_fl()
 
-
     env = {key: value for key, value in os.environ.items()
            if key not in {"DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET"}}
     env.update(ELY_HOME=str(home), XDG_RUNTIME_DIR=str(output.parent))
     proc = subprocess.run([str(binary), "--render-daw", str(output)],
-                          input=json.dumps(data.to_json(), ensure_ascii=False),
-                          capture_output=True, text=True, env=env, timeout=300)
+                          input=json.dumps(data.to_json(), ensure_ascii=False).encode("utf-8"),
+                          capture_output=True, env=env, timeout=300)
     if proc.returncode or not output.is_file():
-        raise ValueError(proc.stderr.strip()[-400:] or "нет WAV от движка десктопа")
+        raise ValueError(proc.stderr.decode("utf-8", "replace").strip()[-400:] or "нет WAV от движка десктопа")
 
 
 def forge_catalog(binary: Path, *, home: Path | None = None) -> dict:
@@ -61,9 +60,9 @@ def forge_catalog(binary: Path, *, home: Path | None = None) -> dict:
            if key not in {"DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "ELY_LOUD_ID"}}
     if home is not None:
         env["ELY_HOME"] = str(home)
-    result = subprocess.run([str(binary), "--forge-catalog"], capture_output=True, text=True,
+    result = subprocess.run([str(binary), "--forge-catalog"], capture_output=True,
                             env=env, timeout=25, check=True)
-    catalog = json.loads(result.stdout)
+    catalog = json.loads(result.stdout.decode("utf-8"))
     if not isinstance(catalog, dict) or not all(k in catalog for k in ("sirin", "razlom", "orfey")):
         raise ValueError("неполная опись Forge")
     return catalog
