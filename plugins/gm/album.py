@@ -17,6 +17,14 @@ IDLE_SECONDS = 600
 MODES = ("off", "idle", "now")
 
 
+def _hold_scene(data, state, *, finishing=False):
+    """Older failed batches could store the pending scene without its marker."""
+    if not state or not (finishing or state.get("pending_scene")):
+        return
+    if any(not f["who"] and f["turn"] == state["turn"] for f in data.get("queue", ())):
+        data["waiting_turn"] = state["turn"]
+
+
 def _ready_frames(data):
     """Keep the provisional scene out of portrait and manual batches."""
     waiting = data.get("waiting_turn")
@@ -156,6 +164,7 @@ class Album:
             if not isinstance(who, str) or who and who not in keyart.actors(state):
                 return {"error": "invalid"}
             data = self._album(key)
+            _hold_scene(data, state)
             mode = data.setdefault("mode", "off")
             if action != "keyart" and data.get("lease"):
                 return {"error": self.lines["album"]["busy"]}
@@ -167,6 +176,7 @@ class Album:
                 result = data["mode"] = MODES[(MODES.index(mode) + 1) % len(MODES)]
                 data.pop("due", None)
                 if result == "off":
+                    data.pop("deferred_scenes", None)
                     if "waiting_turn" in data:
                         data["queue"] = _ready_frames(data)
                         data.pop("waiting_turn")
@@ -190,6 +200,32 @@ class Album:
             self._save_album(key, data)
             return {"result": self.lines["album"][result]}
 
+    def _defer_scene(self, key, data, state, boundary):
+        """Only a matching undo can bring a superseded draft back to the queue."""
+        drafts = data.pop("deferred_scenes", [])
+        waiting = data.pop("waiting_turn", None)
+        if waiting is not None:
+            drafts.extend(
+                f for f in data["queue"] if not f["who"] and f["turn"] == waiting
+            )
+            data["queue"] = [
+                f for f in data["queue"] if f["who"] or f["turn"] != waiting
+            ]
+        if not drafts or data["mode"] == "off":
+            return
+        if boundary is not None and state.get("pending_scene"):
+            data["queue"].extend(f for f in drafts if f["turn"] == boundary)
+        saved = {
+            row[0]
+            for row in self.db.execute(
+                """SELECT json_extract(world,'$.pending_scene.turn') FROM gm_snapshots
+                   WHERE scope=? AND campaign=?""",
+                (current_scope(), key),
+            )
+        }
+        if retained := [f for f in drafts if f["turn"] in saved]:
+            data["deferred_scenes"] = retained
+
     def capture_turn(self, key, before, state, *, boundary=None):
         data = self._album(key)
         if not data:
@@ -197,7 +233,9 @@ class Album:
         data.pop("lease", None)
         data.pop("only", None)
         data.pop("due", None)
-        data.pop("waiting_turn", None)
+        if boundary is None:
+            _hold_scene(data, before)
+        self._defer_scene(key, data, state, boundary)
         if boundary is not None:
             for field in ("queue", "drawn"):
                 data[field] = [f for f in data.get(field, []) if f["turn"] <= boundary]
@@ -214,30 +252,36 @@ class Album:
             except (KeyError, TypeError, ValueError, AttributeError):
                 log.warning("Skipped incompatible campaign frame")
                 data["failed"] = True
-        if data["mode"] != "off" and not data.get("failed"):
-            if state.get("pending_scene") and any(
-                not f["who"] and f["turn"] == state["turn"] for f in data.get("queue", ())
-            ):
-                data["waiting_turn"] = state["turn"]
-            else:
-                data["due"] = time.time() + (IDLE_SECONDS if data["mode"] == "idle" else 0)
+        if data["mode"] != "off":
+            _hold_scene(data, state)
+            if "waiting_turn" not in data and not data.get("failed"):
+                data["due"] = time.time() + (
+                    IDLE_SECONDS if data["mode"] == "idle" else 0
+                )
         self._save_album(key, data)
 
     def finish_capture(self, key, state):
         """Release the pending scene only after the matching narration was saved."""
         data = self._album(key)
+        _hold_scene(data, state, finishing=True)
         if data.get("waiting_turn") != state["turn"]:
             return
         data.pop("waiting_turn")
-        for frame in data["queue"]:
+        for frame in list(data["queue"]):
             if not frame["who"] and frame["turn"] == state["turn"]:
                 try:
-                    frame.update(keyart.compose_frame(state, direction=frame.get("reason", "")))
+                    frame.update(
+                        keyart.compose_frame(state, direction=frame.get("reason", ""))
+                    )
                 except (KeyError, TypeError, ValueError, AttributeError):
+                    log.warning("Skipped invalid scene after narration")
+                    data["queue"].remove(frame)
                     data["failed"] = True
                 else:
                     if not data.get("lease") and not data.get("failed"):
-                        data["due"] = time.time() + (IDLE_SECONDS if data["mode"] == "idle" else 0)
+                        data["due"] = time.time() + (
+                            IDLE_SECONDS if data["mode"] == "idle" else 0
+                        )
         self._save_album(key, data)
 
     def _wake_album(self) -> bool:
@@ -302,12 +346,14 @@ class Album:
                 return
             data = self._album(key)
             studio = self._studio()
-            if not studio or not self._allowed(scope) or not self._read(key):
+            state = self._read(key) if studio and self._allowed(scope) else None
+            if not state:
                 data.pop("lease", None)
                 data.pop("due", None)
                 data["failed"] = True
                 self._save_album(key, data)
                 return
+            _hold_scene(data, state)
             frames = _ready_frames(data)
             if not frames:
                 data.pop("lease", None)

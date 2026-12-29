@@ -173,3 +173,158 @@ def test_expired_lease_cannot_dispatch_a_waiting_scene(tmp_path, monkeypatch):
         assert not jobs and saved["queue"] == [original]
         assert "due" not in saved and "lease" not in saved and not saved.get("failed")
         assert saved["waiting_turn"] == 2
+
+
+def test_previous_render_failure_keeps_next_scene_pending(tmp_path, monkeypatch):
+    jobs = []
+    with open_party(tmp_path) as (gm, _):
+        attach(gm, tmp_path, monkeypatch, jobs)
+        begin(gm)
+        gm._save_album("bay", {"mode": "now"})
+        gm._studio().draw_album = lambda *args: None
+        gm.album_action("bay", "portrait", 1, "")
+        gm._draw_batch("bay")
+        assert gm._album("bay")["failed"]
+        assert json.loads(gm.gm_act("bay", "look", 1))["scene_retry"]
+        queue = gm._album("bay")
+        assert queue["failed"] and "due" not in queue
+        draft = next(f for f in queue["queue"] if not f["who"])
+    with open_party(tmp_path) as (gm, _):
+        attach(gm, tmp_path, monkeypatch, jobs)
+        assert "result" in gm.album_action("bay", "keyart_draw", 2, "")
+        gm._draw_batch("bay")
+        assert [f["who"] for f in jobs] == ["Iris"]
+        gm.ctx.llm = SimpleNamespace(chat_json=narrate)
+        assert json.loads(gm.retry_narration("bay", 2))["narration"] == SAIL
+        gm._draw_batch("bay")
+        assert len(jobs) == 2 and SAIL in jobs[1]["prompt"]
+        assert jobs[1]["id"] == draft["id"] and jobs[1]["seed"] == draft["seed"]
+
+
+@pytest.mark.parametrize("advance", ["note", "move"])
+def test_superseded_draft_only_returns_on_undo(tmp_path, monkeypatch, advance):
+    jobs = []
+    with open_party(tmp_path) as (gm, _):
+        attach(gm, tmp_path, monkeypatch, jobs)
+        draft = pending(gm)
+        if advance == "note":
+            gm.gm_note("bay", "Look for a map")
+        else:
+            assert json.loads(gm.gm_act("bay", "wait 1", 2))["revision"] == 3
+        assert "waiting_turn" not in gm._album("bay")
+        assert json.loads(gm.retry_narration("bay", 2))["error"] == "stale"
+    with open_party(tmp_path, narrate) as (gm, _):
+        attach(gm, tmp_path, monkeypatch, jobs)
+        gm._draw_batch("bay")
+        assert [job["who"] for job in jobs] == ["Iris"]
+        assert "error" in gm.album_action("bay", "keyart_draw", 3, "")
+        assert not gm._album("bay")["queue"]
+        gm.rewind("bay", 3)
+        waiting = gm._album("bay")
+        assert waiting["waiting_turn"] == 4
+        assert waiting["queue"] == [{**draft, "turn": 4}]
+        assert json.loads(gm.retry_narration("bay", 4))["narration"] == SAIL
+        gm._draw_batch("bay")
+        assert len(jobs) == 2 and jobs[-1]["id"] == draft["id"]
+        assert SAIL in jobs[-1]["prompt"]
+
+
+@pytest.mark.parametrize("recovery", ["manual", "due", "narration", "advance"])
+def test_recover_saved_draft_without_wait_marker(tmp_path, monkeypatch, recovery):
+    jobs = []
+    with open_party(tmp_path) as (gm, _):
+        attach(gm, tmp_path, monkeypatch, jobs)
+        draft = pending(gm)
+        saved = gm._album("bay")
+        del saved["waiting_turn"]
+        saved["failed"] = recovery != "due"
+        if recovery == "due":
+            saved["due"] = 1
+        with gm.db.transaction("fixture.old_album"):
+            gm._save_album("bay", saved)
+    with open_party(tmp_path, narrate) as (gm, _):
+        attach(gm, tmp_path, monkeypatch, jobs)
+        assert gm._album("bay") == saved
+        if recovery == "advance":
+            gm.gm_note("bay", "New map")
+        if recovery == "narration":
+            assert json.loads(gm.retry_narration("bay", 2))["narration"] == SAIL
+        if recovery != "due":
+            revision = 3 if recovery == "advance" else 2
+            assert "result" in gm.album_action("bay", "keyart_draw", revision, "")
+        gm._draw_batch("bay")
+        if recovery == "advance":
+            assert [f["who"] for f in jobs] == ["Iris"]
+            gm.rewind("bay", 3)
+        if recovery != "narration":
+            assert [f["who"] for f in jobs] == ["Iris"]
+            revision = 4 if recovery == "advance" else 2
+            assert json.loads(gm.retry_narration("bay", revision))["narration"] == SAIL
+            gm._draw_batch("bay")
+        assert len(jobs) == 2 and SAIL in jobs[-1]["prompt"]
+        assert jobs[-1]["id"] == draft["id"]
+
+
+def test_failed_composition_cannot_leave_a_drawable_draft(tmp_path, monkeypatch):
+    from plugins.gm import keyart
+
+    def unavailable(*args, **kwargs):
+        raise ValueError("composition unavailable")
+
+    jobs = []
+    with open_party(tmp_path) as (gm, _):
+        attach(gm, tmp_path, monkeypatch, jobs)
+        draft = pending(gm)
+        gm.ctx.llm = SimpleNamespace(chat_json=narrate)
+        with monkeypatch.context() as failed:
+            failed.setattr(keyart, "compose_frame", unavailable)
+            assert json.loads(gm.retry_narration("bay", 2))["narration"] == SAIL
+        assert gm._album("bay")["failed"]
+        assert "result" in gm.album_action("bay", "keyart_draw", 2, "")
+        gm._draw_batch("bay")
+        assert [f["who"] for f in jobs] == ["Iris"]
+        assert "result" in gm.album_action("bay", "scene_frame", 2, "")
+        gm._draw_batch("bay")
+        assert jobs[-1]["id"] != draft["id"] and SAIL in jobs[-1]["prompt"]
+
+
+@pytest.mark.parametrize("operation", ["expire", "replace", "off", "rewind"])
+def test_superseded_frame_lifetime_follows_saved_moves(
+    tmp_path, monkeypatch, operation
+):
+    from plugins.gm.rewind import KEEP_SAVES
+
+    jobs = []
+    with open_party(tmp_path) as (gm, _):
+        attach(gm, tmp_path, monkeypatch, jobs)
+        draft = pending(gm, "idle")
+        for number in range(KEEP_SAVES):
+            gm.gm_note("bay", f"Map note {number}")
+        revision = KEEP_SAVES + 2
+        assert len(gm.snapshots("bay", revision)) == KEEP_SAVES
+        assert draft["id"] not in {f["id"] for f in gm._album("bay")["queue"]}
+        if operation == "expire":
+            gm.gm_note("bay", "One more map")
+        if operation == "off":
+            gm.album_action("bay", "keyart", revision, "")
+            gm.album_action("bay", "keyart", revision, "")
+            assert gm._album("bay")["mode"] == "off"
+        if operation == "replace":
+            gm.rewind("bay", revision, replacement="look", steps=KEEP_SAVES)
+            revision += 1
+            assert draft["id"] not in {f["id"] for f in gm._album("bay")["queue"]}
+        if operation in ("expire", "off"):
+            assert draft["id"] not in json.dumps(gm._album("bay"))
+            return
+
+    with open_party(tmp_path, narrate) as (gm, _):
+        attach(gm, tmp_path, monkeypatch, jobs)
+        gm.rewind("bay", revision, steps=1 if operation == "replace" else KEEP_SAVES)
+        restored = gm._album("bay")
+        assert restored["waiting_turn"] == revision + 1
+        assert sum(f["id"] == draft["id"] for f in restored["queue"]) == 1
+        assert json.loads(gm.retry_narration("bay", revision + 1))["narration"] == SAIL
+        assert "result" in gm.album_action("bay", "keyart_draw", revision + 1, "")
+        gm._draw_batch("bay")
+        assert [f["who"] for f in jobs] == ["Iris", ""]
+        assert jobs[-1]["seed"] == draft["seed"] and SAIL in jobs[-1]["prompt"]
