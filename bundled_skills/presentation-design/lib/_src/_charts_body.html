@@ -1,0 +1,153 @@
+<header class="sc-head">
+  <div class="sc-file"><span><b>charts.html</b> · SVG и CSS, без библиотек</span><span>данные — сезон велопроката, пример</span></div>
+  <h1>Графики, у которых заголовок — это вывод</h1>
+  <p class="lead">Один цвет акцента на то, о чём говорит заголовок, остальное серое. Подписи прямо на графике,
+    а не в легенде. Под каждым — источник. chart.js весит больше всей этой страницы и рисует то же самое.</p>
+</header>
+
+<div class="sc-body">
+<nav class="sc-toc" aria-label="Графики"><ol>
+  <li><a href="#bars">Столбцы</a></li><li><a href="#line">Линия и сравнение</a></li><li><a href="#ring">Доля и план</a></li>
+  <li><a href="#heat">Тепловая карта</a></li><li><a href="#ba">Было и стало</a></li><li><a href="#scatter">Разброс и диапазон</a></li>
+</ol></nav>
+
+<main>
+<section class="spec" id="bars">
+  <div class="spec-h"><h2>Столбцы</h2><p><b>Для сравнения немногих категорий.</b> Выделен один столбец — тот, о котором заголовок. Значения — над столбцами, ось не нужна.</p>
+    <div class="cls"><code>.cols</code><code>.col --h</code><code>.col.hi</code></div></div>
+  <figure class="stage">
+    <p class="chart-t">В субботу поездок вдвое больше, чем во вторник</p>
+    <p class="chart-s">Поездок в день, тыс., в среднем за сезон 2026</p>
+    <div class="cols" style="margin-top:18px">
+      <div class="col" style="--h:55"><b>11,2</b><i></i></div><div class="col" style="--h:51"><b>10,4</b><i></i></div>
+      <div class="col" style="--h:54"><b>11,0</b><i></i></div><div class="col" style="--h:57"><b>11,6</b><i></i></div>
+      <div class="col" style="--h:65"><b>13,1</b><i></i></div><div class="col hi" style="--h:105"><b>21,3</b><i></i></div>
+      <div class="col" style="--h:92"><b>18,7</b><i></i></div>
+    </div>
+    <div class="col-l"><span>пн</span><span>вт</span><span>ср</span><span>чт</span><span>пт</span><span>сб</span><span>вс</span></div>
+    <figcaption class="src">Источник: система проката, 15.04–15.10.2026</figcaption>
+  </figure>
+</section>
+
+<section class="spec" id="line">
+  <div class="spec-h"><h2>Линия и сравнение</h2><p><b>Для изменения во времени.</b> Прошлый год — серой линией, этот — акцентом; разница подписана там, где она больше всего.</p>
+    <div class="cls"><code>svg path.draw</code><code>данные → path в скрипте</code></div></div>
+  <figure class="stage">
+    <p class="chart-t">Каждый месяц 2026-го выше прошлого сезона — сильнее всего в июле</p>
+    <p class="chart-s">Поездок за месяц, тыс.</p>
+    <svg id="lineChart" viewBox="0 0 640 250" style="width:100%;height:auto;margin-top:14px;overflow:visible" role="img"
+      aria-label="Поездки по месяцам 2025 и 2026"></svg>
+    <figcaption class="src">Апрель и октябрь — неполные месяцы. Источник: система проката</figcaption>
+  </figure>
+</section>
+
+<section class="spec" id="ring">
+  <div class="spec-h"><h2>Доля и план</h2><p><b>Кольцо — для одной доли от целого,</b> не для пяти. Шкала — для выполнения плана, когда цель известна заранее.</p>
+    <div class="cls"><code>svg circle + stroke-dasharray</code><code>pathLength="100"</code></div></div>
+  <div class="stage pair2">
+    <div class="ring-row">
+      <svg viewBox="0 0 42 42" style="width:150px" role="img" aria-label="55% поездок по абонементу">
+        <circle cx="21" cy="21" r="15.9" fill="none" stroke="var(--muted)" stroke-width="5"/>
+        <circle cx="21" cy="21" r="15.9" fill="none" stroke="var(--accent)" stroke-width="5" stroke-dasharray="55 45" stroke-dashoffset="25"/>
+        <text x="21" y="23.2" text-anchor="middle" font-size="7" font-weight="700" fill="var(--ink)">55%</text>
+      </svg>
+      <p><b>55%</b>поездок — по сезонному абонементу. Остальные — разовые, в основном в выходные.</p>
+    </div>
+    <div class="ring-row">
+      <svg viewBox="0 0 120 70" style="width:200px" role="img" aria-label="План сезона выполнен на 92%">
+        <path d="M10 62 A50 50 0 0 1 110 62" fill="none" stroke="var(--muted)" stroke-width="9"/>
+        <path d="M10 62 A50 50 0 0 1 110 62" fill="none" stroke="var(--accent)" stroke-width="9" pathLength="100" stroke-dasharray="92 100"/>
+        <text x="60" y="58" text-anchor="middle" font-size="18" font-weight="700" fill="var(--ink)">92%</text>
+      </svg>
+      <p><b>2,4 из 2,6 млн</b>поездок по плану сезона. Не хватило сентябрьских дождей.</p>
+    </div>
+  </div>
+</section>
+
+<section class="spec" id="heat">
+  <div class="spec-h"><h2>Тепловая карта</h2><p><b>Для двух измерений сразу:</b> день недели и час. Цвет — один, меняется только насыщенность; шкала рядом.</p>
+    <div class="cls"><code>.heat</code><code>opacity из данных</code></div></div>
+  <figure class="stage">
+    <p class="chart-t">В будни прокат — транспорт, в выходные — прогулка</p>
+    <p class="chart-s">Поездок в час, в среднем, 6:00–22:00</p>
+    <div class="heat-wrap" style="margin-top:14px">
+      <div class="heat" id="heatGrid"></div>
+      <div class="heat-h"><span>6:00</span><span>10:00</span><span>14:00</span><span>18:00</span><span>22:00</span></div>
+    </div>
+    <div class="scale"><span>меньше</span><i style="opacity:.12"></i><i style="opacity:.35"></i><i style="opacity:.6"></i><i style="opacity:.85"></i><i></i><span>больше</span></div>
+    <figcaption class="src">Пики в будни — 8:00 и 18:00, в выходные — с 12 до 17</figcaption>
+  </figure>
+</section>
+
+<section class="spec" id="ba">
+  <div class="spec-h"><h2>Было и стало</h2><p><b>Две полосы на одной шкале,</b> «было» — серым. Этапы — только когда их порядок и есть новость.</p>
+    <div class="cls"><code>.bar &gt; i</code><code>.dot-step .done .now</code><code>.link</code></div></div>
+  <div class="stage">
+    <p class="chart-t">Ремонт велосипеда теперь занимает два дня вместо шести</p>
+    <div class="bb" style="margin-top:16px">
+      <div class="was"><div class="spread"><span>2025, своя мастерская не справлялась</span><b>6 дней</b></div><div class="bar"><i style="width:100%"></i></div></div>
+      <div><div class="spread"><span>2026, вторая смена механиков</span><b>2 дня</b></div><div class="bar"><i style="width:33%"></i></div></div>
+    </div>
+    <p class="chart-t" style="margin-top:36px">Двадцать новых станций: сейчас монтаж</p>
+    <div class="steps-line" aria-label="Этапы расширения сети">
+      <span class="dot-step done">✓</span><i class="link done"></i><span class="dot-step done">✓</span><i class="link done"></i>
+      <span class="dot-step now">3</span><i class="link"></i><span class="dot-step">4</span></div>
+    <div class="steps-lbl"><span>проект · март</span><span>закупка · июнь</span><span>монтаж · сентябрь</span><span>запуск · апрель</span></div>
+  </div>
+</section>
+
+<section class="spec" id="scatter">
+  <div class="spec-h"><h2>Разброс и диапазон</h2><p><b>Разброс — для связи двух величин,</b> подписаны только выбросы. Диапазон — вместо среднего, когда разброс большой.</p>
+    <div class="cls"><code>svg circle</code><code>.range .iqr .med</code></div></div>
+  <figure class="stage">
+    <p class="chart-t">Чем ближе станция к метро, тем больше поездок — кроме набережной</p>
+    <p class="chart-s">Каждая точка — станция. По горизонтали — метров до метро, по вертикали — поездок за сезон, тыс.</p>
+    <svg id="scat" viewBox="0 0 640 260" style="width:100%;height:auto;margin-top:12px;overflow:visible" role="img" aria-label="Станции: расстояние до метро и поездки"></svg>
+    <p class="chart-t" style="margin-top:30px;font-size:19px">Половина поездок длится от 8 до 22 минут</p>
+    <div class="range" aria-label="Длительность поездки: от 2 до 60 минут, медиана 14">
+      <div class="track"></div><div class="iqr" style="left:10.3%;width:24.2%"></div><div class="med" style="left:20.7%"></div></div>
+    <div class="range-l"><span>2 мин</span><span>медиана 14 мин</span><span>60 мин</span></div>
+    <figcaption class="src">210 станций, сезон 2026. Поездки короче 2 минут не учитываются</figcaption>
+  </figure>
+</section>
+</main>
+</div>
+<footer class="sc-foot"><span>Цвета — из токенов палитры: --accent для главного, смесь --ink и --bg для остального.</span><span>charts.html · собирается _src/_build.py</span></footer>
+
+<script>
+(()=>{
+const NS='http://www.w3.org/2000/svg';
+
+const M=['апр','май','июн','июл','авг','сен','окт'], A=[118,302,461,602,448,371,98], B=[90,240,350,455,352,280,70];
+const W=640,H=210,x=i=>30+i*(W-60)/(M.length-1),y=v=>H-v/650*(H-20);
+const pts=a=>a.map((v,i)=>`${i?'L':'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+let s='';
+[200,400,600].forEach(v=>s+=`<line x1="30" x2="${W-30}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="0" y="${y(v)+4}" font-size="11" fill="var(--dim)">${v}</text>`);
+s+=`<path d="${pts(B)}" fill="none" stroke="var(--muted)" stroke-width="2.5"/>`;
+s+=`<path class="draw" d="${pts(A)}" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linejoin="round"/>`;
+s+=`<line x1="${x(3)}" x2="${x(3)}" y1="${y(A[3])+6}" y2="${y(B[3])-6}" stroke="var(--ink)" stroke-dasharray="3 3"/>`;
+s+=`<text x="${x(3)+10}" y="${(y(A[3])+y(B[3]))/2+4}" font-size="13" font-weight="700" fill="var(--ink)">+147 тыс.</text>`;
+s+=`<text x="${x(6)-4}" y="${y(A[6])-10}" font-size="12" font-weight="700" fill="var(--accent)" text-anchor="end">2026</text>`;
+s+=`<text x="${x(6)-4}" y="${y(B[6])+18}" font-size="12" fill="var(--dim)" text-anchor="end">2025</text>`;
+M.forEach((m,i)=>s+=`<text x="${x(i)}" y="${H+26}" font-size="12" fill="var(--dim)" text-anchor="middle">${m}</text>`);
+document.getElementById('lineChart').innerHTML=s;
+
+const D=['пн','вт','ср','чт','пт','сб','вс'];
+let h='';
+D.forEach((d,di)=>{h+=`<span>${d}</span>`;for(let k=0;k<17;k++){const hr=6+k, we=di>4;
+  const v=we?Math.exp(-((hr-14.5)**2)/14):.25+Math.exp(-((hr-8)**2)/1.6)*.75+Math.exp(-((hr-18)**2)/2.2)*.85;
+  h+=`<i style="opacity:${Math.min(1,.1+v*.9).toFixed(2)}" title="${d}, ${hr}:00"></i>`}});
+document.getElementById("heatGrid").innerHTML=h;
+
+let seed=11;const r=()=>(seed=seed*16807%2147483647)/2147483647;
+const SW=640,SH=220,sx=m=>40+m/2000*(SW-60),sy=v=>SH-v/75*(SH-10);
+let c=`<line x1="40" x2="${SW-20}" y1="${SH}" y2="${SH}" stroke="var(--ink)"/>`;
+[0,500,1000,1500,2000].forEach(m=>c+=`<text x="${sx(m)}" y="${SH+18}" font-size="11" fill="var(--dim)" text-anchor="middle">${m} м</text>`);
+[25,50,75].forEach(v=>c+=`<text x="0" y="${sy(v)+4}" font-size="11" fill="var(--dim)">${v}</text>`);
+for(let i=0;i<70;i++){const m=r()*1900+50, v=Math.max(3,58-m/40+(r()-.5)*16);
+  c+=`<circle cx="${sx(m).toFixed(1)}" cy="${sy(v).toFixed(1)}" r="4" fill="var(--muted)"/>`}
+[[120,68.4,'Центральный рынок'],[260,61.2,'Вокзальная'],[1650,49.1,'Набережная']].forEach(([m,v,n],i)=>{
+  c+=`<circle cx="${sx(m)}" cy="${sy(v)}" r="6" fill="var(--accent)"/><text x="${sx(m)+(i===2?-10:10)}" y="${sy(v)+4}" font-size="12" font-weight="700" fill="var(--ink)" text-anchor="${i===2?'end':'start'}">${n}</text>`});
+document.getElementById('scat').innerHTML=c;
+})();
+</script>

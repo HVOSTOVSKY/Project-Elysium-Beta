@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Шесть композиций · Полевая запись</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:clamp(18px,1.65vw,28px)/1.35 system-ui;background:#f4efe1;color:#173934}
+main{height:calc(100dvh - 62px);overflow:auto}section{min-height:100%;padding:5vw 7vw;display:grid;align-content:center;gap:2rem}
+[hidden]{display:none}h1,h2,p,blockquote{margin:0}h1,h2,blockquote{font:normal clamp(42px,6.4vw,130px)/.99 Georgia,serif;letter-spacing:-.04em;text-wrap:balance}
+small,nav,button{font:600 15px/1.4 system-ui;letter-spacing:.05em}small{text-transform:uppercase}
+nav{display:flex;justify-content:center;align-items:center;gap:20px;background:#173934;color:white;height:62px}
+button{border:1px solid #94aaa4;background:none;color:inherit;border-radius:40px;min-height:44px;padding:0 20px;cursor:pointer}
+button:disabled{opacity:.45}button:focus-visible{outline:3px solid #ffbd68}
+.pair{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:5vw}
+svg{width:100%;display:block}.dark{background:#173934;color:#f4efe1}.gold{background:#ffbd68}
+strong{font:normal clamp(110px,18vw,310px)/1 Georgia,serif;letter-spacing:-.09em}em{color:#ffbd68}
+ol{display:flex;padding:0;margin:0;list-style:none;gap:2vw}li{flex:1;border-top:3px solid;padding-top:18px}b{display:block;margin-bottom:.6em}
+.pair h2+p{margin-top:1.2rem}.legend{display:grid;grid-template-columns:1fr 3fr 2fr;gap:4px;text-align:center;font-size:clamp(15px,1.6vw,24px)}.legend span{white-space:nowrap}.legend span:before{display:inline-block;content:"";background:#b44020;width:.7em;height:.7em;margin-right:.35em}.legend span:nth-child(2):before{background:#173934}.legend span:nth-child(3):before{background:#e1a043}.timeline{height:12vh;display:flex;gap:4px}.timeline i{background:#b44020;flex:1}.timeline i:nth-child(2){flex:3;background:#173934}
+blockquote{max-width:16em}p{max-width:44ch}section:focus{outline:none}
+@media(max-width:1100px){.legend{grid-template-columns:1fr;text-align:left;gap:10px}}
+@media(max-width:760px){section{padding:7vw;gap:22px}.pair{grid-template-columns:1fr}ol{display:grid;gap:16px}li{padding-top:8px}b{margin-bottom:.15em}svg{max-height:32vh}.timeline{height:8vh}nav{gap:10px}button{padding:0 14px}}
+</style>
+<main>
+<section class="slide dark">
+<small>01 / Обложка с предметом</small>
+<div class="pair"><h1>Как звучит<br><em>рассвет</em></h1>
+<svg viewBox="0 0 420 340" role="img" aria-label="Солнце над волнами">
+<circle cx="210" cy="162" r="148" fill="#ffbd68"/><path fill="#173934" d="M0 190H420V340H0Z"/>
+<g fill="none" stroke="#f4efe1" stroke-width="4"><path id="wave" d="M0 201 Q35 185 70 201 T140 201T210 201T280 201T350 201T420 201"/><use href="#wave" y="24"/><use href="#wave" y="48"/><use href="#wave" y="72"/><use href="#wave" y="96"/></g></svg></div>
+<p>Учебный этюд о записи звука на берегу реки.</p>
+</section>
+<section class="slide" hidden><small>02 / Число и масштаб</small>
+<div class="pair"><strong>60</strong><div><h2>секунд<br>у воды</h2><p>Вместим в минуту три плана. Слушатель пройдёт от тихого берега к течению и обратно.</p></div></div>
+</section>
+<section class="slide gold" hidden><small>03 / Последовательность</small>
+<h2>От берега к реке</h2><ol>
+<li><b>01 · Песок</b>Запиши шорох под ногами.</li>
+<li><b>02 · Течение</b>Поднеси микрофон к воде.</li>
+<li><b>03 · Воздух</b>Подними его к кронам и замри.</li>
+</ol></section>
+<section class="slide" hidden><small>04 / Сравнение на общей шкале</small>
+<h2>Половину минуты<br>отдадим воде</h2>
+<div class="timeline" role="img" aria-label="Песок 10, вода 30, воздух 20 секунд"><i></i><i></i><i style="flex:2;background:#e1a043"></i></div>
+<div class="legend"><span>Песок · 10 с</span><span>Вода · 30 с</span><span>Воздух · 20 с</span></div></section>
+<section class="slide dark" hidden><small>05 / Пауза</small>
+<blockquote>В какой момент ты перестаёшь слышать <em>свои шаги?</em></blockquote></section>
+<section class="slide gold" hidden><small>06 / Одно действие</small>
+<h2>Закрой глаза.<br>Включи запись.</h2>
+<p>Если слышно, как меняется расстояние до воды, переход получился.</p></section>
+</main>
+<nav><button id="prev">← Назад</button><span aria-live="polite"></span><button id="next">Дальше →</button></nav>
+<script>
+const slides=[...document.querySelectorAll('section')],prev=document.querySelector('#prev'),next=document.querySelector('#next')
+let i=0
+function show(n){
+ i=Math.max(0,Math.min(slides.length-1,n))
+ slides.forEach((s,k)=>s.hidden=k!==i)
+ document.querySelector('main').scrollTop=0
+ document.querySelector('nav span').textContent=(i+1)+' / '+slides.length
+ prev.disabled=i===0
+ next.disabled=i===slides.length-1
+}
+prev.onclick=()=>show(i-1)
+next.onclick=()=>show(i+1)
+document.addEventListener('keydown',e=>{
+ if(e.ctrlKey||e.metaKey||e.altKey||e.shiftKey)return
+ if(e.key===' '&&e.target.closest('button'))return
+ const keys={ArrowRight:i+1,ArrowLeft:i-1,PageUp:i-1,PageDown:i+1,Home:0,End:slides.length-1,' ':i+1}
+ if(Object.hasOwn(keys,e.key)){e.preventDefault();show(keys[e.key])}
+})
+show(0)
+</script></html>

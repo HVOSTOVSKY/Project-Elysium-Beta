@@ -1,0 +1,97 @@
+<header class="sc-head">
+  <div class="sc-file"><span><b>effects.js</b> + effects-modern.js · включается атрибутом</span><span>на этой странице включён свой курсор: &lt;body data-cursor&gt;</span></div>
+  <h1>Эффекты, у которых есть повод</h1>
+  <p class="lead">Каждый приём включается атрибутом в разметке — убрал атрибут, убрал эффект. Под каждым —
+    когда он работает на смысл, а когда превращает страницу в ярмарку. Правило прежнее: один дорогой эффект на страницу.</p>
+</header>
+
+<div class="sc-body">
+<nav class="sc-toc" aria-label="Эффекты"><ol>
+  <li><a href="#e-magnet">Магнит</a></li><li><a href="#e-scramble">Перебор символов</a></li><li><a href="#e-odo">Счётчики</a></li>
+  <li><a href="#e-part">Частицы</a></li><li><a href="#e-scrub">Прокрутка-шкала</a></li><li><a href="#e-seq">Последовательность</a></li>
+  <li><a href="#e-trans">Переход состояния</a></li><li><a href="#e-copy">Копировать</a></li>
+</ol></nav>
+
+<main>
+<section class="spec" id="e-magnet">
+  <div class="spec-h"><h2>Магнитная кнопка</h2><p><b>Одна кнопка — главное действие.</b> Сила 10–16 пикселей; больше 25 — аттракцион.</p>
+    <div class="cls"><code>data-magnet="14"</code></div>
+    <div class="verdict"><span class="y">«Купить билет» на афише</span><span class="n">все кнопки формы сразу</span></div></div>
+  <div class="stage ticket">
+    <div><small class="dim">суббота, 17 октября · 20:00 · ДК железнодорожников</small><h3>Оркестр «Северный ветер»</h3>
+      <p>Музыка из советских мультфильмов, два отделения, 1 ч 50 мин.</p></div>
+    <div class="buy"><b>от 900 ₽</b><button class="btn btn-solid btn-lg" data-magnet="14">Купить билет</button>
+      <button class="btn btn-sm">Схема зала</button></div>
+  </div>
+</section>
+
+<section class="spec" id="e-scramble">
+  <div class="spec-h"><h2>Перебор символов</h2><p><b>Когда тема — шифр, код, расшифровка.</b> Только на короткой строке: на абзаце это мусор.</p>
+    <div class="cls"><code>data-scramble</code></div>
+    <div class="verdict"><span class="y">код доступа, пароль, номер</span><span class="n">заголовок статьи про выпечку</span></div></div>
+  <div class="stage secret"><small>Пароль Wi-Fi для гостей · сменится 1 октября</small>
+    <h3 data-scramble>ЛИПА-2026-СЕВЕР</h3><small>сеть «Гончарная_гости», 2,4 и 5 ГГц</small></div>
+</section>
+
+<section class="spec" id="e-odo">
+  <div class="spec-h"><h2>Счётчики с торможением</h2><p><b>Когда число — новость.</b> Досчитывает один раз при появлении, быстро в начале и плавно в конце.</p>
+    <div class="cls"><code>data-odometer="2418"</code><code>data-suffix="%"</code></div>
+    <div class="verdict"><span class="y">итоги года, рекорд, сбор</span><span class="n">цена, телефон, дата</span></div></div>
+  <div class="stage stats3">
+    <div><div class="num-big" data-odometer="2418">2 418</div><span>книг вернули читатели за год</span></div>
+    <div><div class="num-big" data-odometer="98.6" data-suffix="%">98,6%</div><span>дней без закрытия на учёт</span></div>
+    <div><div class="num-big" data-odometer="312">312</div><span>читателей вернулись после трёх лет</span></div>
+  </div>
+</section>
+
+<section class="spec" id="e-part">
+  <div class="spec-h"><h2>Частицы со связями</h2><p><b>Только если тема — сеть:</b> распределённая система, сообщество, связи. Точки тянутся к курсору. Настоящую схему сети с данными — см. templates/canvas-hero.html.</p>
+    <div class="cls"><code>canvas data-particles="55"</code></div>
+    <div class="verdict"><span class="y">«212 узлов обмениваются данными»</span><span class="n">фон за заголовком «на всякий случай»</span></div></div>
+  <div class="stage netbox"><canvas data-particles="55" aria-hidden="true"></canvas><p>наведи курсор — узлы потянутся к нему</p></div>
+</section>
+
+<section class="spec" id="e-scrub">
+  <div class="spec-h"><h2>Прокрутка как шкала</h2><p><b>Элемент меняется вместе с прокруткой,</b> а не появляется один раз. Уместно, когда прокрутка — это время или путь.</p>
+    <div class="cls"><code>data-scrub="scale"</code><code>data-scrub="rotate"</code><code>data-scrub="shift"</code></div>
+    <div class="verdict"><span class="y">«год за годом», маршрут, рост</span><span class="n">все карточки страницы</span></div></div>
+  <div class="stage scrubs">
+    <div class="card" data-scrub="scale"><b>2024</b><p class="dim">40 станций</p><span>scale</span></div>
+    <div class="card" data-scrub="rotate"><b>2025</b><p class="dim">120 станций</p><span>rotate</span></div>
+    <div class="card" data-scrub="shift"><b>2026</b><p class="dim">210 станций</p><span>shift</span></div>
+  </div>
+</section>
+
+<section class="spec" id="e-seq">
+  <div class="spec-h"><h2>Последовательность</h2><p><b>Когда порядок — это смысл:</b> чек-лист, шаги, рецепт. Элементы приходят волной через Web Animations API.</p>
+    <div class="cls"><code>data-sequence</code></div>
+    <div class="verdict"><span class="y">«перед выездом проверь»</span><span class="n">галерея из сорока фото</span></div></div>
+  <ol class="stage seq" data-sequence>
+    <li><i></i><span>Давление в шинах — 3,5 бар</span><small>1 мин</small></li>
+    <li><i></i><span>Тормоза держат на спуске</span><small>1 мин</small></li>
+    <li><i></i><span>Фара и задний фонарь заряжены</span><small>30 с</small></li>
+    <li><i></i><span>Замок и ключ — в сумке</span><small>10 с</small></li>
+  </ol>
+</section>
+
+<section class="spec" id="e-trans">
+  <div class="spec-h"><h2>Переход состояния</h2><p><b>Браузер сам анимирует разницу</b> между «до» и «после» через View Transitions. Нет поддержки — просто переключит.</p>
+    <div class="cls"><code>data-transition="#order"</code><code>.open</code></div>
+    <div class="verdict"><span class="y">раскрыть детали заказа</span><span class="n">каждое нажатие на странице</span></div></div>
+  <div class="stage"><button class="btn" data-transition="#order">Показать состав заказа</button>
+    <div id="order" class="card"><table><tbody>
+      <tr><td>Кассета Shimano 11–46</td><td style="text-align:right">3 200 ₽</td></tr>
+      <tr><td>Цепь, 116 звеньев</td><td style="text-align:right">1 400 ₽</td></tr>
+      <tr><td>Работа</td><td style="text-align:right">1 800 ₽</td></tr></tbody></table></div></div>
+</section>
+
+<section class="spec" id="e-copy">
+  <div class="spec-h"><h2>Копировать и поделиться</h2><p><b>Кнопка говорит, что сделала,</b> и честно признаётся, если буфер недоступен. «Поделиться» прячется сама, если браузер не умеет.</p>
+    <div class="cls"><code>data-copy="#cmd"</code><code>data-share</code></div>
+    <div class="verdict"><span class="y">команда, промокод, адрес</span><span class="n">весь абзац текста</span></div></div>
+  <div class="stage cmd"><pre class="code" id="cmd">node lib/_src/qa.mjs templates/deck-keys.html</pre>
+    <button class="btn btn-sm" data-copy="#cmd">Скопировать</button><button class="btn btn-sm" data-share>Поделиться</button></div>
+</section>
+</main>
+</div>
+<footer class="sc-foot"><span>Все приёмы уважают prefers-reduced-motion: при нём не двигается ничего.</span><span>effects.html · собирается _src/_build.py</span></footer>

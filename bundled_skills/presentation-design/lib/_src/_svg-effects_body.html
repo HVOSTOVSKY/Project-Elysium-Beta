@@ -1,0 +1,154 @@
+<header class="sc-head">
+  <div class="sc-file"><span><b>svg-effects.html</b> · вектор без картинок и библиотек</span><span>цвета — из палитры, копируй фрагмент</span></div>
+  <h1>SVG-приёмы на своих местах</h1>
+  <p class="lead">Рисующаяся линия — это маршрут, пульс — это статус сервиса, схема — это настоящая архитектура.
+    Приём без повода превращается в украшение; здесь у каждого повод есть.</p>
+</header>
+
+<div class="sc-body">
+<nav class="sc-toc" aria-label="Приёмы"><ol>
+  <li><a href="#s-route">Рисующаяся линия</a></li><li><a href="#s-under">Подчёркивание</a></li><li><a href="#s-wave">Волна</a></li>
+  <li><a href="#s-bg">Фоны</a></li><li><a href="#s-status">Статус</a></li><li><a href="#s-schema">Схема связей</a></li>
+  <li><a href="#s-arc">Текст по дуге</a></li><li><a href="#s-mask">Маска и морфинг</a></li>
+</ol></nav>
+
+<main>
+<section class="spec" id="s-route">
+  <div class="spec-h"><h2>Рисующаяся линия</h2><p><b>Когда линия — это путь:</b> маршрут, график, связь. Рисуется один раз при появлении, в сторону движения.</p>
+    <div class="cls"><code>path.draw</code><code>data-dur</code></div></div>
+  <div class="stage map">
+    <svg viewBox="0 0 800 300" role="img" aria-label="Маршрут похода от турбазы до озера, 14 км">
+      <g fill="none" stroke="var(--line)" stroke-width="1.2">
+        <ellipse cx="560" cy="120" rx="210" ry="120"/><ellipse cx="560" cy="120" rx="160" ry="88"/><ellipse cx="560" cy="120" rx="110" ry="58"/>
+        <ellipse cx="560" cy="120" rx="60" ry="30"/><ellipse cx="170" cy="230" rx="170" ry="80"/><ellipse cx="170" cy="230" rx="110" ry="48"/></g>
+      <path d="M690 250 C 720 230, 770 240, 790 262 C 770 290, 700 292, 690 250 Z" fill="var(--accent)" opacity=".18"/>
+      <path class="draw" data-dur="2600" d="M70 240 C 150 200, 230 260, 300 205 S 420 110, 520 130 S 640 210, 720 258" fill="none"
+        stroke="var(--accent)" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="1 0"/>
+      <circle cx="70" cy="240" r="7" fill="var(--ink)"/><circle cx="720" cy="258" r="7" fill="var(--accent)"/>
+      <text x="70" y="272" font-size="13" font-weight="600" fill="var(--ink)" text-anchor="middle">Турбаза · 0 км</text>
+      <text x="560" y="116" font-size="12" fill="var(--dim)" text-anchor="middle">перевал 640 м</text>
+      <text x="740" y="232" font-size="13" font-weight="600" fill="var(--ink)" text-anchor="end">Озеро · 14 км</text>
+    </svg>
+  </div>
+</section>
+
+<section class="spec" id="s-under">
+  <div class="spec-h"><h2>Подчёркивание от руки</h2><p><b>Одно слово на экран,</b> самое важное. Неровная линия читается как пометка человека, а не как ссылка.</p>
+    <div class="cls"><code>svg path.draw в span</code></div></div>
+  <p class="stage hl">Проезд по новому мосту — <span class="u">бесплатно<svg viewBox="0 0 200 14" preserveAspectRatio="none" aria-hidden="true">
+    <path class="draw" d="M2 9 C 40 3, 80 12, 120 6 S 180 3, 198 8" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round"/></svg></span> для жителей района</p>
+</section>
+
+<section class="spec" id="s-wave">
+  <div class="spec-h"><h2>Волна-разделитель</h2><p><b>Между двумя блоками разного цвета,</b> когда тема — вода, звук или движение. Медленная: десять секунд на цикл.</p>
+    <div class="cls"><code>svg path + animate d</code></div></div>
+  <div class="stage wave-demo">
+    <div class="top"><b>Купальный сезон открыт</b><p class="dim">Вода у городского пляжа +21°, спасатели дежурят с 10 до 19.</p></div>
+    <svg viewBox="0 0 1200 60" preserveAspectRatio="none" aria-hidden="true">
+      <path fill="var(--accent)" d="M0,30 C150,60 350,0 600,30 C850,60 1050,0 1200,30 L1200,60 L0,60 Z">
+        <animate attributeName="d" dur="10s" repeatCount="indefinite" values="M0,30 C150,60 350,0 600,30 C850,60 1050,0 1200,30 L1200,60 L0,60 Z;M0,30 C150,0 350,60 600,30 C850,0 1050,60 1200,30 L1200,60 L0,60 Z;M0,30 C150,60 350,0 600,30 C850,60 1050,0 1200,30 L1200,60 L0,60 Z"/></path></svg>
+    <div class="bottom">Пляж на Заречной · вход свободный · лежаки 200 ₽ в день</div>
+  </div>
+</section>
+
+<section class="spec" id="s-bg">
+  <div class="spec-h"><h2>Фоны: сетка, точки, лучи</h2><p><b>Фон подсказывает жанр:</b> сетка — чертёж и план, точки — данные, лучи — событие. Края растворяются маской.</p>
+    <div class="cls"><code>pattern</code><code>mask + radialGradient</code></div></div>
+  <div class="stage bgs">
+    <figure><svg viewBox="0 0 200 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs>
+      <pattern id="svgGrid" width="16" height="16" patternUnits="userSpaceOnUse"><path d="M16 0 L0 0 0 16" fill="none" stroke="var(--line)"/></pattern>
+      <radialGradient id="svgFade"><stop offset=".3" stop-color="#fff"/><stop offset="1" stop-color="#000"/></radialGradient>
+      <mask id="svgMask"><rect width="200" height="160" fill="url(#svgFade)"/></mask></defs>
+      <rect width="200" height="160" fill="url(#svgGrid)" mask="url(#svgMask)"/></svg>
+      <b>64 м²</b><span>план квартиры, 1:100</span></figure>
+    <figure><svg viewBox="0 0 200 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs>
+      <pattern id="svgDots" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.4" fill="var(--accent)" opacity=".55"/></pattern></defs>
+      <rect width="200" height="160" fill="url(#svgDots)" mask="url(#svgMask)"/></svg>
+      <b>1 140</b><span>точек данных за год</span></figure>
+    <figure><svg viewBox="0 0 200 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <g stroke="var(--accent)" stroke-width="1.2" opacity=".45"><path d="M100 170 L0 20"/><path d="M100 170 L40 0"/><path d="M100 170 L80 0"/>
+        <path d="M100 170 L120 0"/><path d="M100 170 L160 0"/><path d="M100 170 L200 20"/></g></svg>
+      <b>1 мая</b><span>открытие сезона</span></figure>
+  </div>
+</section>
+
+<section class="spec" id="s-status">
+  <div class="spec-h"><h2>Статус и загрузка</h2><p><b>Анимация говорит о состоянии:</b> пульс — живо, три точки — медленно, дуга — идёт процесс. Не ставь их для красоты.</p>
+    <div class="cls"><code>animate r / opacity</code><code>animateTransform</code></div></div>
+  <div class="stage status">
+    <div><svg viewBox="0 0 40 40" width="32" height="32" aria-hidden="true"><circle cx="20" cy="20" r="5" fill="var(--accent)"/>
+      <circle cx="20" cy="20" r="5" fill="none" stroke="var(--accent)" stroke-width="2"><animate attributeName="r" from="5" to="17" dur="1.8s" repeatCount="indefinite"/>
+      <animate attributeName="opacity" from=".8" to="0" dur="1.8s" repeatCount="indefinite"/></circle></svg>
+      <span><b>Сайт и запись</b><br><small>работает, отклик 180 мс</small></span><small>100%</small></div>
+    <div><svg viewBox="0 0 60 20" width="34" aria-hidden="true">
+      <circle cx="10" cy="10" r="4.5" fill="#c9861a"><animate attributeName="opacity" values="1;.2;1" dur="1.2s" repeatCount="indefinite"/></circle>
+      <circle cx="30" cy="10" r="4.5" fill="#c9861a"><animate attributeName="opacity" values="1;.2;1" dur="1.2s" begin=".2s" repeatCount="indefinite"/></circle>
+      <circle cx="50" cy="10" r="4.5" fill="#c9861a"><animate attributeName="opacity" values="1;.2;1" dur="1.2s" begin=".4s" repeatCount="indefinite"/></circle></svg>
+      <span><b>Оплата картой</b><br><small>отвечает медленно, до 8 с</small></span><small>97%</small></div>
+    <div><svg viewBox="0 0 40 40" width="28" aria-hidden="true"><circle cx="20" cy="20" r="15" fill="none" stroke="var(--line)" stroke-width="3.5"/>
+      <circle cx="20" cy="20" r="15" fill="none" stroke="var(--accent)" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="24 70">
+      <animateTransform attributeName="transform" type="rotate" from="0 20 20" to="360 20 20" dur="1s" repeatCount="indefinite"/></circle></svg>
+      <span><b>Выгрузка в 1С</b><br><small>идёт, 1 204 из 3 000 строк</small></span><small>40%</small></div>
+  </div>
+</section>
+
+<section class="spec" id="s-schema">
+  <div class="spec-h"><h2>Схема связей</h2><p><b>Для архитектуры и процессов.</b> Узлы подписаны словами, стрелки рисуются по порядку — схема читается слева направо, как предложение.</p>
+    <div class="cls"><code>path.draw</code><code>marker</code></div></div>
+  <div class="stage schema">
+    <svg viewBox="0 0 820 250" role="img" aria-label="Схема: Telegram, ядро, плагины, модель">
+      <defs><marker id="svgArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="var(--accent)"/></marker></defs>
+      <g fill="none" stroke="var(--accent)" stroke-width="2" marker-end="url(#svgArrow)">
+        <path class="draw" d="M150 125 L250 125"/><path class="draw" d="M400 110 C 450 60, 470 50, 520 50"/>
+        <path class="draw" d="M400 125 L520 125"/><path class="draw" d="M400 140 C 450 190, 470 200, 520 200"/>
+        <path class="draw" d="M660 125 L700 125" data-dur="800"/></g>
+      <g fill="var(--surface)" stroke="var(--ink)" stroke-width="1.5">
+        <rect x="20" y="100" width="130" height="50" rx="8"/><rect x="250" y="95" width="150" height="60" rx="8" fill="var(--accent)" stroke="var(--accent)"/>
+        <rect x="520" y="28" width="140" height="44" rx="8"/><rect x="520" y="103" width="140" height="44" rx="8"/><rect x="520" y="178" width="140" height="44" rx="8"/>
+        <rect x="700" y="100" width="110" height="50" rx="8"/></g>
+      <g font-size="14" font-weight="600" text-anchor="middle" fill="var(--ink)">
+        <text x="85" y="130">Telegram</text><text x="325" y="123" fill="var(--bg)">ядро ely</text><text x="325" y="141" fill="var(--bg)" font-size="11" font-weight="400">без зависимостей</text>
+        <text x="590" y="55">память</text><text x="590" y="130">навыки</text><text x="590" y="205">дизайн-бриф</text><text x="755" y="130">llama.cpp</text></g>
+      <text x="755" y="172" font-size="11" fill="var(--dim)" text-anchor="middle">отдельный процесс</text>
+    </svg>
+  </div>
+</section>
+
+<section class="spec" id="s-arc">
+  <div class="spec-h"><h2>Текст по дуге и по кругу</h2><p><b>Для печати, значка, наклейки</b> — вещей, которые и в жизни круглые. Вращение — очень медленное, иначе читать невозможно.</p>
+    <div class="cls"><code>textPath</code><code>startOffset="50%"</code></div></div>
+  <div class="stage stamps">
+    <svg viewBox="0 0 220 220" width="190" role="img" aria-label="Печать: проверено браузером">
+      <defs><path id="svgCirc" d="M110,110 m-82,0 a82,82 0 1,1 164,0 a82,82 0 1,1 -164,0"/></defs>
+      <circle cx="110" cy="110" r="100" fill="none" stroke="var(--accent)" stroke-width="2"/><circle cx="110" cy="110" r="64" fill="none" stroke="var(--accent)" stroke-width="1"/>
+      <g><text fill="var(--accent)" font-size="15" font-weight="700" letter-spacing="3.5"><textPath href="#svgCirc">ПРОВЕРЕНО БРАУЗЕРОМ · 1440 И 390 ПИКСЕЛЕЙ · </textPath></text>
+        <animateTransform attributeName="transform" type="rotate" from="0 110 110" to="360 110 110" dur="40s" repeatCount="indefinite"/></g>
+      <text x="110" y="122" text-anchor="middle" font-size="34" font-weight="800" fill="var(--accent)">OK</text></svg>
+    <svg viewBox="0 0 300 120" width="300" style="max-width:100%" role="img" aria-label="Надпись по дуге: Садовое товарищество Рассвет">
+      <defs><path id="svgArc" d="M20,110 A150,150 0 0,1 280,110"/></defs>
+      <text fill="var(--ink)" font-size="19" font-weight="800" letter-spacing="2"><textPath href="#svgArc" startOffset="50%" text-anchor="middle">СНТ «РАССВЕТ» · С 1978 ГОДА</textPath></text>
+      <text x="150" y="105" text-anchor="middle" font-size="12" fill="var(--dim)">ворота открыты с 7 до 22</text></svg>
+    <p>Круговой текст должен замыкаться сам на себя: подбирай длину строки под окружность, а разделитель «·» ставь и в конце.</p>
+  </div>
+</section>
+
+<section class="spec" id="s-mask">
+  <div class="spec-h"><h2>Маска по тексту и морфинг</h2><p><b>Заливка слова — узором, а не радужным градиентом:</b> узор несёт смысл (здесь — штриховка поля). Морфинг — только когда форма сама что-то значит.</p>
+    <div class="cls"><code>pattern в fill текста</code><code>animate d</code></div></div>
+  <div class="stage mask-demo">
+    <svg viewBox="0 0 420 110" style="width:100%" role="img" aria-label="Слово ПОЛЕ, залитое штриховкой">
+      <defs><pattern id="svgHatch" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(-35)">
+        <rect width="9" height="9" fill="var(--bg)"/><rect width="4.5" height="9" fill="var(--accent)"/></pattern></defs>
+      <text x="0" y="92" font-size="112" font-weight="900" letter-spacing="-4" fill="url(#svgHatch)" stroke="var(--ink)" stroke-width="1.5">ПОЛЕ</text></svg>
+    <div class="breath">
+      <svg viewBox="0 0 120 120" width="110" aria-hidden="true"><path fill="var(--accent)" opacity=".85"
+        d="M60,30 C80,30 90,45 90,60 C90,78 78,90 60,90 C42,90 30,78 30,60 C30,45 40,30 60,30 Z">
+        <animate attributeName="d" dur="8s" repeatCount="indefinite" calcMode="spline" keySplines=".4 0 .6 1;.4 0 .6 1"
+          values="M60,30 C80,30 90,45 90,60 C90,78 78,90 60,90 C42,90 30,78 30,60 C30,45 40,30 60,30 Z;M60,10 C92,10 110,32 110,60 C110,90 90,110 60,110 C30,110 10,90 10,60 C10,32 28,10 60,10 Z;M60,30 C80,30 90,45 90,60 C90,78 78,90 60,90 C42,90 30,78 30,60 C30,45 40,30 60,30 Z"/></path></svg>
+      <p><b>Вдох — 4 секунды, выдох — 4</b>Форма растёт и опадает в темпе дыхания: здесь морфинг — это инструкция.</p>
+    </div>
+  </div>
+</section>
+</main>
+</div>
+<footer class="sc-foot"><span>Все цвета — var(--accent), var(--ink), var(--line) из палитры.</span><span>svg-effects.html · собирается _src/_build.py</span></footer>

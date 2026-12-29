@@ -1,0 +1,6 @@
+name = "skills"
+version = "0.3.0"
+description = "Load, draft and review reusable procedures"
+provides = ["tool:skill_load", "tool:skill_write", "tool:skill_search"]
+permissions = ["fs_write"]
+enabled = true

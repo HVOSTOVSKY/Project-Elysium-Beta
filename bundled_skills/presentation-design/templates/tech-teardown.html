@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ТЕХНИЧЕСКИЙ РАЗБОР</title>
+<!-- Link the contents to components in the diagram. Edit the benchmark data with units and explain bottlenecks using evidence from the code. -->
+
+<style>
+:root{
+  --bg:#f3f3ee; --surface:#ffffff; --ink:#15171c; --dim:#5f6570;
+  --line:#d9dad3; --accent:#0a7a55; --warn:#b4540a; --code:#1a1d23;
+  --display:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;
+  --body:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+  --ease:cubic-bezier(.2,.7,.3,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth;scroll-padding-top:24px}
+body{background:var(--bg);color:var(--ink);font:400 17px/1.65 var(--body);
+  -webkit-font-smoothing:antialiased;
+  background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);
+  background-size:32px 32px;background-attachment:fixed}
+.shell{max-width:1320px;margin:0 auto;display:grid;
+  grid-template-columns:230px minmax(0,1fr);gap:clamp(24px,4vw,56px);
+  padding:clamp(16px,3vw,40px)}
+
+.rv{opacity:.08;transition:opacity .6s var(--ease)}
+.rv.on{opacity:1}
+
+.toc{position:sticky;top:24px;align-self:start;font:500 14px/1.3 var(--mono)}
+.toc b{display:block;font-weight:600;margin-bottom:14px;color:var(--dim)}
+.toc a{display:flex;align-items:center;gap:10px;padding:7px 10px;color:var(--dim);
+  text-decoration:none;border-left:2px solid var(--line);transition:color .2s,border-color .2s,background .2s}
+.toc a i{width:9px;height:9px;flex:none;background:var(--c,var(--line))}
+.toc a:hover{color:var(--ink)}
+.toc a.cur{color:var(--ink);border-left-color:var(--ink);background:var(--surface)}
+
+main{min-width:0;background:var(--surface);border:1px solid var(--line);
+  padding:clamp(20px,4vw,56px)}
+.meta{font:500 13px/1.4 var(--mono);color:var(--dim);display:flex;gap:18px;flex-wrap:wrap}
+h1{font:700 clamp(32px,4.6vw,60px)/1.04 var(--display);letter-spacing:-.025em;
+  margin:14px 0 18px;max-width:20ch;text-wrap:balance}
+.lede{font-size:clamp(18px,1.6vw,21px);max-width:60ch;color:var(--dim)}
+
+section{padding-top:clamp(40px,6vw,72px)}
+h2{font:700 clamp(24px,2.6vw,34px)/1.15 var(--display);letter-spacing:-.015em;
+  text-wrap:balance;display:flex;align-items:center;gap:12px}
+h2 .tag{font:500 12px/1 var(--mono);padding:5px 8px;color:#fff;background:var(--c,var(--ink));
+  letter-spacing:.02em;flex:none}
+section>p{max-width:66ch;margin-top:14px}
+code{font:500 .9em var(--mono);background:#eef0ea;padding:1px 5px}
+
+.tldr{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:0;
+  margin-top:28px;border:1px solid var(--ink)}
+.tldr>div{padding:20px 22px}
+.tldr>div+div{border-left:1px solid var(--ink)}
+.tldr .k{font:600 clamp(40px,5vw,68px)/1 var(--mono);letter-spacing:-.03em;
+  font-variant-numeric:tabular-nums;color:var(--accent)}
+.tldr ul{list-style:none;display:grid;gap:10px}
+.tldr li{padding-left:18px;position:relative}
+.tldr li::before{content:"→";position:absolute;left:0;color:var(--accent);font-family:var(--mono)}
+
+.diagram{margin-top:22px;overflow-x:auto;border:1px solid var(--line);background:#fbfbf8}
+.diagram svg{display:block;width:100%;min-width:640px;height:auto}
+.diagram text{font-family:var(--mono);font-size:13px;fill:var(--ink)}
+.diagram .nm{font-weight:600;font-size:15px}
+.diagram .sub{fill:var(--dim);font-size:12px}
+.diagram a rect.box{fill:#fff;stroke:var(--ink);stroke-width:1.5;transition:fill .2s}
+.diagram a:hover rect.box,.diagram a:focus rect.box{fill:#eef7f2}
+.diagram a:focus{outline:none}
+.diagram .flow{stroke:var(--ink);stroke-width:1.5;fill:none;marker-end:url(#arr)}
+.diagram .hot{stroke:var(--warn);stroke-width:2.5;stroke-dasharray:6 5;animation:run 1s linear infinite}
+@keyframes run{to{stroke-dashoffset:-22}}
+.hint{font:400 13px/1.4 var(--mono);color:var(--dim);margin-top:8px}
+
+.code{position:relative;margin-top:18px;background:var(--code);color:#e6e6e0}
+.code .bar{display:flex;justify-content:space-between;align-items:center;gap:10px;
+  padding:8px 12px;border-bottom:1px solid #2c3039;font:500 12px/1 var(--mono);color:#9aa0aa}
+.copy{font:500 12px/1 var(--mono);background:transparent;color:#e6e6e0;border:1px solid #3a3f4a;
+  padding:6px 10px;cursor:pointer}
+.copy:hover{border-color:#e6e6e0}
+.copy.done{color:#7ee2b8;border-color:#7ee2b8}
+pre{overflow-x:auto;padding:14px 0;font:400 14px/1.6 var(--mono);counter-reset:ln}
+pre span.l{display:block;padding:0 16px 0 0;white-space:pre}
+pre span.l::before{counter-increment:ln;content:counter(ln);display:inline-block;width:3.2ch;
+  margin-right:14px;text-align:right;color:#5a606b}
+pre span.l.mark{background:rgba(180,84,10,.22)}
+.kw{color:#f0a868}.st{color:#9fd8a3}.cm{color:#7c828d;font-style:italic}.fn{color:#8cc8ff}
+
+.tbl{overflow-x:auto;margin-top:18px}
+table{width:100%;border-collapse:collapse;font-size:15px;min-width:520px}
+th{text-align:left;font:500 12px/1.2 var(--mono);color:var(--dim);padding:0 10px 10px;
+  border-bottom:2px solid var(--ink)}
+td{padding:11px 10px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+td.num,th.num{text-align:right;font-family:var(--mono)}
+.gain{display:flex;align-items:center;gap:10px;justify-content:flex-end;font-family:var(--mono)}
+.gain i{height:8px;background:var(--accent);display:block}
+.gain.neg{color:var(--warn)} .gain.neg i{background:var(--warn)}
+tr.best td{background:#eef7f2}
+
+.callout{margin-top:22px;border-left:4px solid var(--warn);padding:12px 18px;background:#fbf4ec;max-width:66ch}
+.callout b{font-family:var(--mono);font-size:13px;color:var(--warn);display:block}
+footer{margin-top:56px;padding-top:16px;border-top:1px solid var(--line);
+  font:400 13px/1.5 var(--mono);color:var(--dim)}
+
+@media(max-width:900px){
+  .shell{grid-template-columns:1fr;padding:0}
+  .toc{top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);
+    display:flex;gap:4px;overflow-x:auto;padding:8px 10px;scrollbar-width:none}
+  .toc b{display:none}
+  .toc a{white-space:nowrap;border-left:0;border-bottom:2px solid transparent;flex:none}
+  .toc a.cur{border-bottom-color:var(--ink)}
+  main{border:0}
+  .tldr{grid-template-columns:1fr}
+  .tldr>div+div{border-left:0;border-top:1px solid var(--ink)}
+}
+@media(prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}.rv{opacity:1;transition:none}.diagram .hot{animation:none}}
+</style>
+</head>
+<body>
+<div class="shell">
+
+<nav class="toc" id="toc" aria-label="Разделы">
+  <b>Разделы</b>
+  <a href="#summary"><i></i>Итог</a>
+  <a href="#arch"><i></i>Архитектура</a>
+  <a href="#gateway" style="--c:#2b59c3"><i></i>Шлюз</a>
+  <a href="#queue" style="--c:#b4540a"><i></i>Очередь</a>
+  <a href="#store" style="--c:#0a7a55"><i></i>Хранилище</a>
+  <a href="#bench"><i></i>Замеры</a>
+  <a href="#next"><i></i>Что дальше</a>
+</nav>
+
+<main>
+  <div class="meta"><span>Разбор · версия 2.3</span><span>Автор, команда</span><span>22.09.2026</span></div>
+  <h1>Название системы: как она устроена и где тормозит</h1>
+  <p class="lede">Абзац-вход: что разбираем, зачем и какой вывод
+    получился. Читатель, остановившийся здесь, должен уже знать главное.</p>
+
+  <section id="summary" class="rv">
+    <h2>Итог</h2>
+    <div class="tldr">
+      <div><div class="k">×3,4</div><p>Главная цифра разбора и к чему она относится — например, пропускная способность после правки.</p></div>
+      <div><ul>
+        <li>Узкое место одно: очередь при пиковой нагрузке</li>
+        <li>Шлюз и хранилище справляются с запасом</li>
+        <li>Правка — в разделе «Очередь», строка подсвечена</li>
+      </ul></div>
+    </div>
+  </section>
+
+  <section id="arch" class="rv">
+    <h2>Архитектура</h2>
+    <p>Одна фраза о потоке данных: откуда приходит запрос и где он
+      заканчивается. Пунктир — путь, на котором найдена проблема.</p>
+    <div class="diagram">
+      <svg viewBox="0 0 900 400" role="img" aria-label="Схема компонентов системы">
+        <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#15171c"/></marker></defs>
+        <rect x="250" y="20" width="630" height="360" fill="none" stroke="#bfc1b8" stroke-dasharray="4 4"/>
+        <text x="264" y="42" class="sub">контур сервиса</text>
+
+        <g><rect x="24" y="160" width="170" height="74" fill="#fff" stroke="#15171c" stroke-dasharray="3 3"/>
+          <text x="40" y="192" class="nm">Клиенты</text><text x="40" y="214" class="sub">веб, мобильное</text></g>
+
+        <a href="#gateway"><rect class="box" x="290" y="160" width="170" height="74"/>
+          <rect x="290" y="160" width="8" height="74" fill="#2b59c3"/>
+          <text x="312" y="192" class="nm">Шлюз API</text><text x="312" y="214" class="sub">авторизация, лимиты</text></a>
+
+        <a href="#queue"><rect class="box" x="520" y="70" width="170" height="74"/>
+          <rect x="520" y="70" width="8" height="74" fill="#b4540a"/>
+          <text x="542" y="102" class="nm">Очередь</text><text x="542" y="124" class="sub">задачи, повторы</text></a>
+
+        <g><rect x="520" y="250" width="170" height="74" fill="#fff" stroke="#15171c"/>
+          <text x="542" y="282" class="nm">Кэш</text><text x="542" y="304" class="sub">горячие ответы</text></g>
+
+        <a href="#store"><rect class="box" x="720" y="160" width="140" height="74"/>
+          <rect x="720" y="160" width="8" height="74" fill="#0a7a55"/>
+          <text x="740" y="192" class="nm">Хранилище</text><text x="740" y="214" class="sub">основная БД</text></a>
+
+        <path class="flow" d="M194 197 H286"/>
+        <text x="206" y="186" class="sub">HTTPS</text>
+        <path class="flow hot" d="M460 185 C490 185 490 107 516 107"/>
+        <text x="392" y="124" class="sub" style="fill:#b4540a">пик: 8к/с</text>
+        <path class="flow" d="M460 212 C490 212 490 287 516 287"/>
+        <path class="flow" d="M690 107 C706 107 700 180 716 180"/>
+        <path class="flow" d="M690 287 C706 287 700 214 716 214"/>
+      </svg>
+    </div>
+    <p class="hint">Блоки с цветной меткой кликабельны. На телефоне схему можно листать вбок.</p>
+  </section>
+
+  <section id="gateway" class="rv" style="--c:#2b59c3">
+    <h2><span class="tag">компонент</span>Шлюз API</h2>
+    <p>Что делает компонент, в двух-трёх предложениях. Какие у него
+      границы ответственности и чем он <em>не</em> занимается.</p>
+    <div class="code">
+      <div class="bar"><span>gateway/limits.yaml</span><button class="copy" type="button">Копировать</button></div>
+      <pre><span class="l"><span class="cm"># Лимиты на клиента: сюда реальный конфиг</span></span><span class="l"><span class="kw">rate_limit</span>:</span><span class="l">  <span class="kw">per_client</span>: 200   <span class="cm"># запросов в секунду</span></span><span class="l">  <span class="kw">burst</span>: 400</span><span class="l">  <span class="kw">on_exceed</span>: <span class="st">"429"</span></span></pre>
+    </div>
+  </section>
+
+  <section id="queue" class="rv" style="--c:#b4540a">
+    <h2><span class="tag">компонент</span>Очередь</h2>
+    <p>Здесь найдено узкое место. Опиши симптом, как его заметили,
+      и почему он проявляется только под нагрузкой.</p>
+    <div class="code">
+      <div class="bar"><span>worker/consume.py — строка 4 была причиной</span><button class="copy" type="button">Копировать</button></div>
+      <pre><span class="l"><span class="kw">async def</span> <span class="fn">consume</span>(batch):</span><span class="l">    <span class="cm"># было: одна задача за раз, соединение на каждую</span></span><span class="l">    <span class="kw">async with</span> pool.acquire() <span class="kw">as</span> conn:</span><span class="l mark">        <span class="kw">await</span> conn.executemany(SQL, batch)</span><span class="l">    <span class="kw">return</span> <span class="fn">len</span>(batch)</span></pre>
+    </div>
+    <div class="callout"><b>Почему это сработало</b>Одно предложение о механизме: не
+      «стало быстрее», а за счёт чего именно.</div>
+  </section>
+
+  <section id="store" class="rv" style="--c:#0a7a55">
+    <h2><span class="tag">компонент</span>Хранилище</h2>
+    <p>Состояние компонента: что проверили, какой запас по нагрузке,
+      нужно ли что-то менять. Если нет — так и скажи, это тоже вывод.</p>
+  </section>
+
+  <section id="bench" class="rv">
+    <h2>Замеры</h2>
+    <p>Условия замера одной строкой: железо, объём данных, сколько прогонов.
+      Без условий цифры нельзя повторить.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Сценарий</th><th class="num">До</th><th class="num">После</th><th class="num">Изменение</th></tr></thead>
+      <tbody id="bench-body"></tbody>
+    </table></div>
+  </section>
+
+  <section id="next" class="rv">
+    <h2>Что дальше</h2>
+    <p>Два-три шага с владельцем и сроком. Если что-то сознательно
+      не делаем — написать почему.</p>
+  </section>
+
+  <footer>Исходники замеров · ссылка на репозиторий · контакты автора</footer>
+</main>
+</div>
+
+<script>
+const BENCH=[
+  {name:"Приём задач, пик",before:2400,after:8200,unit:"з/с",lower:false},
+  {name:"Задержка p95",before:840,after:190,unit:"мс",lower:true},
+  {name:"Задержка p99",before:2100,after:460,unit:"мс",lower:true},
+  {name:"Память воркера",before:310,after:340,unit:"МБ",lower:true}];
+const fmt=n=>n.toLocaleString("ru-RU");
+const gains=BENCH.map(b=>b.lower?(b.before-b.after)/b.before:(b.after-b.before)/b.before);
+const best=Math.max(...gains), scale=Math.max(...gains.map(Math.abs));
+document.getElementById("bench-body").innerHTML=BENCH.map((b,i)=>{
+  const g=gains[i], pct=Math.round(g*100);
+  return `<tr class="${g===best?"best":""}"><td>${b.name}</td>
+    <td class="num">${fmt(b.before)} ${b.unit}</td><td class="num">${fmt(b.after)} ${b.unit}</td>
+    <td class="num"><span class="gain ${g<0?"neg":""}"><i style="width:${Math.round(Math.abs(g)/scale*90)}px"></i>${g>0?"+":"−"}${Math.abs(pct)}%</span></td></tr>`}).join("");
+
+document.querySelectorAll(".copy").forEach(btn=>btn.addEventListener("click",async()=>{
+  const text=[...btn.closest(".code").querySelectorAll("pre .l")].map(l=>l.textContent).join("\n");
+  try{await navigator.clipboard.writeText(text)}catch{
+    const t=document.createElement("textarea");t.value=text;document.body.append(t);t.select();
+    document.execCommand("copy");t.remove()}
+  btn.textContent="Скопировано";btn.classList.add("done");
+  setTimeout(()=>{btn.textContent="Копировать";btn.classList.remove("done")},1600)}));
+
+const links=[...document.querySelectorAll("#toc a")];
+const spy=new IntersectionObserver(es=>es.forEach(e=>{
+  if(!e.isIntersecting)return;
+  links.forEach(a=>{const on=a.getAttribute("href")==="#"+e.target.id;a.classList.toggle("cur",on);
+    if(on&&innerWidth<900)a.scrollIntoView({block:"nearest",inline:"center"})})}),
+  {rootMargin:"-35% 0px -60% 0px"});
+document.querySelectorAll("main section[id]").forEach(s=>spy.observe(s));
+
+const io=new IntersectionObserver(es=>es.forEach(e=>{
+  if(e.isIntersecting){e.target.classList.add("on");io.unobserve(e.target)}}),{threshold:.1});
+document.querySelectorAll(".rv").forEach(el=>io.observe(el));
+</script>
+</body></html>

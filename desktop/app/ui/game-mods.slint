@@ -1,0 +1,113 @@
+import { Theme } from "theme.slint";
+import { Button, Icon } from "widgets.slint";
+import { ImField, Pick } from "imagine-kit.slint";
+
+export global Mods {
+    in-out property <bool> busy;
+    in-out property <string> status;
+    in-out property <bool> locked;
+    in-out property <bool> has-plan;
+    in-out property <string> plan-label;
+    in-out property <string> plan-name;
+    in-out property <string> plan-target;
+    in-out property <[string]> plan-lines;
+    in-out property <string> plan-notes;
+    in-out property <string> plan-warn;
+    in-out property <bool> plan-ok;
+    in-out property <[string]> profiles;
+    in-out property <string> active;
+    in-out property <string> draft;
+    in-out property <bool> plugins;
+    in-out property <bool> order-open;
+    in-out property <[string]> order;
+    in-out property <string> order-note;
+    callback act(string, string);
+}
+
+export component ModsBar inherits VerticalLayout {
+    in property <bool> empty;
+    spacing: 10px;
+    if Mods.locked: Text {
+        text: "Сетевая игра или античит: моды GameSmith здесь выключены.";
+        color: Theme.gold; font-size: 12px; wrap: word-wrap;
+    }
+    if !Mods.locked: HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Button { text: "Поставить из архива"; small: true; about: "ZIP, 7z, RAR, отдельная DLL, .pak, .esp, .js — GameSmith сам разберёт, куда класть"; clicked => { Mods.act("add-file", ""); } }
+        Button { text: "Из папки"; small: true; kind: "ghost"; about: "Уже распакованный мод: файлы копируются, папка остаётся как была"; clicked => { Mods.act("add-dir", ""); } }
+        if Mods.plugins: Button {
+            text: Mods.order-open ? "Скрыть порядок плагинов" : "Порядок плагинов";
+            small: true;
+            kind: "ghost";
+            about: "Порядок загрузки .esm/.esp: мастера, зависимости, правила";
+            clicked => { Mods.act(Mods.order-open ? "order-close" : "plugin-plan", ""); }
+        }
+        Text { text: Mods.busy ? "работаю…" : Mods.status; color: Theme.faint; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+    }
+    if Mods.has-plan: Rectangle {
+        border-radius: 14px;
+        background: Theme.accent.with-alpha(0.07);
+        border-width: 1px;
+        border-color: Mods.plan-ok ? Theme.accent.with-alpha(0.45) : Theme.gold.with-alpha(0.6);
+        VerticalLayout {
+            padding: 14px;
+            spacing: 8px;
+            HorizontalLayout {
+                spacing: 8px;
+                Icon { width: 18px; height: 18px; d: "M21 8v13H3V8M1 3h22v5H1zM10 12h4"; tint: Theme.accent; }
+                Text { text: "Разбор: " + Mods.plan-label; color: Theme.ink; font-size: 13.5px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                ImField { horizontal-stretch: 1; hint: "название мода"; value: Mods.plan-name; edit(t) => { Mods.plan-name = t; } }
+                ImField {
+                    horizontal-stretch: 1;
+                    hint: "куда класть внутри игры (пусто — в корень) — Enter";
+                    value: Mods.plan-target;
+                    edit(t) => { Mods.plan-target = t; }
+                    commit(t) => { Mods.act("target", t); }
+                }
+            }
+            for l in Mods.plan-lines: Text { text: l; color: Theme.dim; font-size: 12px; overflow: elide; }
+            if Mods.plan-notes != "": Text { text: Mods.plan-notes; color: Theme.faint; font-size: 12px; wrap: word-wrap; }
+            if Mods.plan-warn != "": Text { text: Mods.plan-warn; color: Theme.gold; font-size: 12.5px; wrap: word-wrap; }
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                if Mods.plan-ok: Button { text: "Поставить и включить"; small: true; clicked => { Mods.act("install", "on"); } }
+                if Mods.plan-ok: Button { text: "Только поставить"; small: true; kind: "ghost"; about: "Мод ляжет выключенным — включишь переключателем"; clicked => { Mods.act("install", ""); } }
+                Button { text: "Отмена"; small: true; kind: "ghost"; clicked => { Mods.act("cancel", ""); } }
+            }
+        }
+    }
+    if Mods.order-open: Rectangle {
+        border-radius: 14px;
+        background: Theme.panel;
+        border-width: 1px;
+        border-color: Theme.line;
+        VerticalLayout {
+            padding: 14px;
+            spacing: 6px;
+            Text { text: "Порядок загрузки — сверху вниз"; color: Theme.ink; font-size: 13px; font-weight: 600; }
+            for p[i] in Mods.order: Text { text: (i + 1) + ". " + p; color: Theme.dim; font-size: 12px; overflow: elide; }
+            if Mods.order-note != "": Text { text: Mods.order-note; color: Theme.gold; font-size: 12px; wrap: word-wrap; }
+            HorizontalLayout {
+                alignment: start;
+                Button { text: "Применить порядок"; small: true; about: "Записать в plugins.txt; прежний сохранится копией"; clicked => { Mods.act("plugin-apply", ""); } }
+            }
+        }
+    }
+    if !Mods.locked && (!empty || Mods.profiles.length > 0): HorizontalLayout {
+        spacing: 6px;
+        Text { text: "Профиль:"; color: Theme.faint; font-size: 12px; vertical-alignment: center; }
+        for p in Mods.profiles: Pick { text: p; on: Mods.active == p; clicked => { Mods.act("profile-apply", p); } }
+        ImField {
+            horizontal-stretch: 1;
+            hint: "название — Enter сохранит текущий набор модов";
+            value: Mods.draft;
+            edit(t) => { Mods.draft = t; }
+            commit(t) => { Mods.act("profile-save", t); }
+        }
+    }
+}

@@ -1,0 +1,46 @@
+import { Theme } from "theme.slint";
+export struct CodeSuggestion { label: string, detail: string, documentation: string, start: int, end: int, text: string }
+export global CodeAssist {
+    callback request(string, string, int, string);
+    callback navigate(string, int);
+    in-out property <string> live-path;
+    in-out property <string> live-source;
+    in-out property <int> live-cursor;
+    in-out property <string> path;
+    in-out property <string> source;
+    in-out property <int> cursor;
+    in-out property <[CodeSuggestion]> items;
+    in-out property <string> hint;
+    in-out property <string> status;
+    in-out property <int> selected;
+    in-out property <string> destination;
+    in-out property <int> offset;
+    in-out property <bool> arriving;
+}
+export component CodeAssistPanel inherits Rectangle {
+    callback choose(int);
+    property <string> help: CodeAssist.hint != "" ? CodeAssist.hint : (CodeAssist.items.length > 0
+        ? CodeAssist.items[CodeAssist.selected].documentation : "");
+    property <int> first: max(0, CodeAssist.selected - 5);
+    width: 440px;
+    height: min(6, CodeAssist.items.length) * 27px + (root.help != "" ? 90px : 0px) + 8px;
+    background: #251b36;
+    border-width: 1px; border-color: Theme.accent;
+    border-radius: 6px; clip: true;
+    for item[index] in CodeAssist.items: Rectangle {
+        visible: index >= root.first && index < root.first + 6;
+        x: 4px; y: 4px + (index - root.first) * 27px; height: 27px; width: parent.width - 8px;
+        background: CodeAssist.selected == index ? #684889 : transparent;
+        Text { x: 6px; width: parent.width - 12px; height: 27px; vertical-alignment: center;
+            text: item.label + (item.detail != "" ? "  ·  " + item.detail : "");
+            font-family: Theme.mono-font; font-size: 12px; color: #f0e8ff; overflow: elide;
+        }
+        TouchArea { clicked => { root.choose(index); } }
+    }
+    Text {
+        x: 10px; y: min(6, CodeAssist.items.length) * 27px + 6px;
+        width: parent.width - 20px; height: 82px;
+        visible: root.help != ""; text: root.help;
+        font-family: Theme.mono-font; font-size: 11px; color: #e2d4f5; wrap: word-wrap; overflow: elide;
+    }
+}

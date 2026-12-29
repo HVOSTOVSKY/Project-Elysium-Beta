@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Улица — для людей. Манифест жителей Заречной</title>
+<!-- Build a short statement around expressive lettering. Keep the message legible in the static version. -->
+
+<style>
+:root{
+  --yellow:#ffd21f; --black:#111110; --white:#f6f4ee; --grey:#6b675d;
+  --display:Unbounded,"Arial Black",sans-serif; --body:Onest,system-ui,sans-serif;
+  --ease:cubic-bezier(.2,.7,.2,1);
+  --pad:clamp(16px,6vw,110px);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--yellow);color:var(--black);font:400 18px/1.55 var(--body);
+  overflow-x:hidden;-webkit-font-smoothing:antialiased}
+
+section{min-height:100svh;display:grid;align-content:center;gap:clamp(18px,3vh,32px);
+  padding:clamp(60px,10vh,110px) var(--pad)}
+.y{background:var(--yellow);color:var(--black)}
+.k{background:var(--black);color:var(--yellow)}
+.w{background:var(--white);color:var(--black)}
+
+.meta{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;
+  font:600 14px/1.3 var(--body);border-bottom:2px solid currentColor;padding-bottom:12px}
+
+.kin{font-family:var(--display);font-weight:var(--w,800);font-size:clamp(52px,15vw,240px);
+  line-height:.86;letter-spacing:-.04em;text-transform:uppercase}
+
+.kin .soft{color:transparent;-webkit-text-stroke:.02em var(--stroke)}
+.y,.w{--stroke:var(--black)} .k{--stroke:var(--yellow)}
+.say{font-size:clamp(18px,1.9vw,26px);line-height:1.4;max-width:34ch;text-wrap:pretty}
+.say b{font-weight:700}
+.k .say{color:var(--white)}
+.aside{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(18px,4vw,70px);
+  align-items:end}
+
+.ch{display:inline-block;opacity:0;transform:translateY(.35em);
+  transition:opacity .5s var(--ease),transform .6s var(--ease)}
+.on .ch{opacity:1;transform:none}
+
+.facts{list-style:none;display:grid;border-top:2px solid currentColor}
+.facts li{display:grid;grid-template-columns:minmax(90px,.4fr) 1fr;gap:16px;
+  padding:12px 0;border-bottom:1px solid currentColor;font-size:clamp(16px,1.3vw,19px)}
+.facts b{font:800 clamp(22px,2.4vw,34px)/1 var(--display);letter-spacing:-.03em}
+
+.run{overflow:hidden;white-space:nowrap;background:var(--black);color:var(--white);
+  border-block:2px solid var(--black)}
+.run span{display:inline-block;padding:.34em 0;font:800 clamp(22px,3.6vw,48px)/1 var(--display);
+  text-transform:uppercase;letter-spacing:-.02em;animation:run 32s linear infinite}
+.run.hot{background:var(--white);color:var(--black)}
+.run.hot span{animation-direction:reverse}
+@keyframes run{to{transform:translateX(-50%)}}
+
+.sign{display:flex;flex-wrap:wrap;gap:10px 30px;font:600 15px/1.4 var(--body)}
+.sign span{border-top:2px solid currentColor;padding-top:8px;min-width:180px}
+
+@media(max-width:720px){
+  .aside{grid-template-columns:1fr}
+  .facts li{grid-template-columns:1fr;gap:4px}
+}
+@media(prefers-reduced-motion:reduce){
+  .ch{opacity:1;transform:none;transition:none}
+  .run span{animation:none}}
+</style>
+</head>
+<body>
+
+<section class="y">
+  <div class="meta"><span>Манифест жителей Заречной улицы</span><span>сентябрь 2026</span></div>
+  <h1 class="kin split">Улица<br>для<br>людей</h1>
+  <p class="say">Мы, <b>214 жителей домов 3–41</b>, просим закрыть Заречную для
+    сквозного проезда по выходным — с мая по сентябрь.</p>
+</section>
+
+<div class="run" aria-hidden="true"><span>пешком · на велосипеде · с коляской · на самокате · с собакой · пешком · на велосипеде · с коляской · на самокате · с собакой · </span></div>
+
+<section class="k">
+  <h2 class="kin split">Про<span class="soft">тив</span></h2>
+  <div class="aside">
+    <p class="say">улицы, по которой дети не ходят одни, и двора, где
+      разговаривают, перекрикивая моторы.</p>
+    <ul class="facts">
+      <li><b>1 900</b><span>машин в сутки проезжает по Заречной</span></li>
+      <li><b>1 600</b><span>из них едут мимо, срезая путь до трассы</span></li>
+      <li><b>0</b><span>пешеходных переходов на 700 метрах</span></li>
+    </ul>
+  </div>
+</section>
+
+<section class="w">
+  <h2 class="kin split">За</h2>
+  <p class="say">лавки в тени лип, прилавки с рассадой, мел на асфальте
+    и <b>тишину по воскресеньям</b>. Проезд для жителей, скорой и доставки остаётся.</p>
+</section>
+
+<div class="run hot" aria-hidden="true"><span>подписаться можно до 30 сентября · подписаться можно до 30 сентября · </span></div>
+
+<section class="y">
+  <h2 class="kin split">4 км/ч</h2>
+  <p class="say">Скорость, под которую должна быть рассчитана улица, где живут.
+    Не 60 — четыре: столько идёт человек с сумкой из булочной.</p>
+</section>
+
+<section class="k">
+  <h2 class="kin split">Под<span class="soft">пиши</span></h2>
+  <p class="say">Лист лежит у кассы булочной в доме 17 до 30 сентября.
+    Нужно 300 подписей — после этого вопрос рассматривает совет района.</p>
+  <div class="sign"><span>Инициативная группа Заречной</span><span>встреча — 27.09, 12:00, двор дома 21</span></div>
+</section>
+
+<script>
+
+function split(el){
+  const walk=node=>[...node.childNodes].map(n=>{
+    if(n.nodeType===3)return [...n.textContent].map(c=>
+      c===' '?' ':`<span class="ch">${c}</span>`).join('');
+    if(n.nodeType===1){
+      const tag=n.tagName.toLowerCase();
+      if(tag==='br')return '<br>';
+      return `<${tag}${n.className?` class="${n.className}"`:''}>${walk(n)}</${tag}>`;
+    }
+    return '';
+  }).join('');
+  el.setAttribute('aria-label',el.textContent.replace(/\s+/g,' ').trim());
+  el.innerHTML=walk(el);
+  el.querySelectorAll('.ch').forEach((c,i)=>{c.style.transitionDelay=`${i*45}ms`;c.setAttribute('aria-hidden','true')});
+}
+const K=[...document.querySelectorAll('.split')];
+K.forEach(split);
+const io=new IntersectionObserver(es=>es.forEach(e=>{
+  if(e.isIntersecting){e.target.classList.add('on');io.unobserve(e.target)}
+}),{threshold:.3});
+K.forEach(el=>io.observe(el));
+
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+let ticking=false;
+function weigh(){
+  ticking=false;
+  const mid=innerHeight/2;
+  K.forEach(el=>{
+    const r=el.getBoundingClientRect();
+    const d=Math.min(1,Math.abs(r.top+r.height/2-mid)/(innerHeight*.6));
+    el.style.setProperty('--w',Math.round(900-700*d*d));
+  });
+}
+if(!still){
+  addEventListener('scroll',()=>{if(!ticking){ticking=true;requestAnimationFrame(weigh)}},{passive:true});
+  addEventListener('resize',weigh); weigh();
+}
+</script>
+</body></html>

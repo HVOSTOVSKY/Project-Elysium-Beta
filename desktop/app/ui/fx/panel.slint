@@ -1,0 +1,414 @@
+import { Theme } from "../theme.slint";
+import { Icon } from "../widgets.slint";
+import { DawHint, DParam, DPItem, DBranch, DPt, DFxWin, Knob, Led, Btn } from "../daw_kit.slint";
+
+export component SpaceEffect inherits Rectangle {
+    in property <bool> delay;
+    in property <[DParam]> params;
+    in property <float> mix;
+    callback knob(string, float, bool);
+    callback close;
+    property <color> tint: root.delay ? #86dbd0 : #c1a9ef;
+    property <float> first: root.params.length > 0 ? root.params[0].value : 0;
+    property <float> second: root.params.length > 1 ? root.params[1].value : 0;
+    property <bool> stereo: root.delay && root.params.length > 2 && root.params[2].value >= 0.5;
+    background: #08070ccc;
+    TouchArea { clicked => { root.close(); } }
+    Rectangle {
+        width: min(parent.width - 24px, 510px);
+        height: min(parent.height - 12px, 240px);
+        border-radius: 10px;
+        background: #1a1827;
+        border-width: 1px;
+        border-color: root.tint.with-alpha(0.45);
+        clip: true;
+        TouchArea {}
+        VerticalLayout {
+            padding: 12px;
+            spacing: 6px;
+            HorizontalLayout {
+                spacing: 8px;
+                Text { text: root.delay ? "Задержка" : "Реверб"; color: Theme.ink; font-size: 18px;
+                    font-weight: 700; horizontal-stretch: 1; vertical-alignment: center; }
+                Btn { text: "Закрыть"; hint: "Вернуться в микшер"; clicked => { root.close(); } }
+            }
+            Rectangle {
+                min-height: 28px;
+                vertical-stretch: 1;
+                background: #0c0d17;
+                clip: true;
+                border-radius: 4px;
+                Rectangle { x: 12px; y: parent.height - 14px; width: parent.width - 24px; height: 1px; background: #ffffff25; }
+                for i in 6: Rectangle {
+                    x: 12px + i * (parent.width - 26px) / 6;
+                    y: 12px; width: 1px; height: parent.height - 24px;
+                    background: #ffffff14;
+                }
+                if root.delay: Rectangle {
+                    x: 12px; y: 10px; width: parent.width - 24px; height: parent.height - 24px;
+                    for i in 12: Rectangle {
+                        property <float> t: max(0.06, root.first) * (i + 1) / 4;
+                        visible: t <= 1.0;
+                        x: t * parent.width;
+                        y: parent.height - self.height;
+                        width: 3px;
+                        height: max(1px, parent.height * root.mix * Math.pow(root.second, i) * 0.77);
+                        background: root.stereo && Math.mod(i, 2) == 1 ? #8c9fef : root.tint;
+                    }
+                }
+                if !root.delay: Rectangle {
+                    x: 12px; y: 9px; width: parent.width - 24px; height: parent.height - 23px;
+                    for i in 36: Rectangle {
+                        x: i * parent.width / 36;
+                        y: parent.height - self.height;
+                        width: max(2px, parent.width / 46);
+                        height: max(1px, parent.height * root.mix * Math.pow(2.71828, -i / (4 + root.first * 16)) * (0.57 + Math.mod(i * 7, 13) / 30));
+                        background: root.tint.with-alpha(0.8 - root.second * 0.5);
+                    }
+                }
+            }
+            Text {
+                text: root.delay ? (root.stereo ? "Повторы L / R · 4 доли" : "Повторы · 4 доли") : "Схема затухания отражений";
+                font-size: 10px; color: Theme.dim; horizontal-alignment: right;
+            }
+            HorizontalLayout {
+                alignment: center; spacing: 12px;
+                for p in root.params: VerticalLayout {
+                    width: 90px; spacing: 2px;
+                    HorizontalLayout { alignment: center; Knob {
+                        size: 32px; value: p.value; lo: p.lo; hi: p.hi; def: p.def; unit: p.unit;
+                        label: p.label; tint: root.tint; log: p.log;
+                        changed(v, f) => { root.knob(p.id, v, f); }
+                    } }
+                    Text { text: p.label; color: Theme.ink; font-size: 11px; horizontal-alignment: center; }
+                }
+            }
+        }
+    }
+}
+
+export component FxPanel inherits Rectangle {
+    in property <[DParam]> params;
+    in property <string> name;
+    in property <string> curve;
+    in property <string> graph: "freq";
+    in property <string> curve2;
+    in property <float> mix;
+    in property <bool> on;
+    in property <int> ins;
+    in property <int> slot;
+    in property <[DBranch]> branches;
+    in property <[DPt]> nodes;
+    in property <string> curve3;
+    in property <[DPt]> ghosts;
+    in property <string> curve4;
+    in property <string> curve5;
+    in property <float> gr: -1;
+    in property <string> note;
+    callback act(string, int, int, float, string);
+    callback knob(string, float, bool);
+    background: @linear-gradient(180deg, #1a1730 0%, #110f1d 100%);
+    VerticalLayout {
+        padding: 14px;
+        spacing: 12px;
+        HorizontalLayout {
+            spacing: 8px;
+            height: 30px;
+            Led { y: 9px; width: 12px; height: 12px; on: root.on; hint: "Эффект: вкл / выкл"; clicked => { root.act("slot-on", root.slot, 0, 0, ""); } }
+            Text { text: root.name; font-family: Theme.display-font; font-size: 18px; font-weight: 700; color: Theme.ink; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+            Btn { y: 3px; text: "Пресеты ▾"; hint: "Стартовые настройки эффекта"; clicked => { root.act("slot-preset", 0, 0, 0, ""); } }
+            Btn { y: 3px; text: "Заменить ▾"; hint: "Другой эффект в этот слот"; clicked => { root.act("slot-menu", root.slot, 0, 0, ""); } }
+            VerticalLayout {
+                alignment: center;
+                Knob { size: 26px; value: root.mix; def: 1; label: root.name + " · сухой/мокрый (Mix)"; hint-extra: " · ПКМ — автоматизация"; changed(v, f) => { root.knob("fx:" + root.ins + ":" + root.slot + ":mix", v, f); } context => { root.act("auto-knob", 0, 0, 0, "fx:" + root.ins + ":" + root.slot + ":mix"); } }
+            }
+        }
+        if root.note != "": VerticalLayout {
+            spacing: 6px;
+            HorizontalLayout {
+                spacing: 10px;
+                height: 34px;
+                Text { text: "Слышу"; font-size: 11px; color: Theme.dim; vertical-alignment: center; }
+                Text { text: root.note; font-family: Theme.display-font; font-size: 22px; font-weight: 700; color: Theme.ink; vertical-alignment: center; }
+            }
+            HorizontalLayout {
+                spacing: 3px;
+                height: 24px;
+                Text { width: 54px; text: "Тоника"; font-size: 10.5px; color: Theme.dim; vertical-alignment: center; }
+                for name[i] in ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B", "пьеса"]: Btn {
+                    text: name;
+                    on: root.params.length > 3 && round(root.params[3].value) == i;
+                    clicked => { root.knob("fx:" + root.ins + ":" + root.slot + ":p:3", i, true); }
+                }
+            }
+            HorizontalLayout {
+                spacing: 3px;
+                height: 24px;
+                Text { width: 54px; text: "Лад"; font-size: 10.5px; color: Theme.dim; vertical-alignment: center; }
+                for name[i] in ["из пьесы", "хроматика", "мажор", "минор", "гарм. минор"]: Btn {
+                    text: name;
+                    on: root.params.length > 4 && round(root.params[4].value) == i;
+                    clicked => { root.knob("fx:" + root.ins + ":" + root.slot + ":p:4", i, true); }
+                }
+            }
+        }
+        if root.gr >= 0: HorizontalLayout {
+            height: 18px;
+            spacing: 8px;
+            Text { text: "Ослабление"; font-size: 10.5px; color: Theme.dim; vertical-alignment: center; }
+            Rectangle {
+                horizontal-stretch: 1;
+                border-radius: 4px;
+                background: #ffffff0a;
+                Rectangle {
+                    x: parent.width - self.width;
+                    width: parent.width * min(1, root.gr / 24);
+                    border-radius: 4px;
+                    background: @linear-gradient(90deg, #ffcf6b 0%, #ff8fb4 100%);
+                    animate width { duration: 60ms; }
+                }
+            }
+            Text { width: 64px; text: root.gr < 0.05 ? "0 дБ" : "−" + round(root.gr * 10) / 10 + " дБ"; font-size: 10.5px; color: Theme.ink; horizontal-alignment: right; vertical-alignment: center; }
+        }
+        if root.curve != "" || root.graph == "scope": Rectangle {
+            height: root.graph == "scope" || root.graph == "clip" ? 200px : root.graph == "eq" ? 230px : 130px;
+            border-radius: 8px;
+            background: #0b0a15;
+            border-width: 1px;
+            border-color: #ffffff12;
+            clip: true;
+            Rectangle { y: parent.height / 2; height: 1px; background: root.graph == "freq" ? #ffffff22 : #ffffff0c; }
+            Rectangle { y: parent.height * 0.25; height: 1px; background: #ffffff0c; }
+            Rectangle { y: parent.height * 0.75; height: 1px; background: #ffffff0c; }
+            if root.graph == "clip": Rectangle {
+                Text { x: 6px; y: 4px; text: "+6 дБ"; font-size: 9px; color: Theme.faint; }
+                Text { x: 6px; y: parent.height - 14px; text: "−24 дБ"; font-size: 9px; color: Theme.faint; }
+                Text { x: parent.width - 190px; y: 4px; text: "бледно — вход, ярко — выход, линия — потолок"; font-size: 9px; color: Theme.faint; }
+                Path {
+                    width: parent.width; height: parent.height;
+                    viewbox-width: 300; viewbox-height: 100;
+                    commands: root.curve2;
+                    stroke: #ff8fb470; stroke-width: 1px; fill: transparent;
+                }
+            }
+            if root.graph == "eq": Rectangle {
+                for f in [0.2330, 0.5663, 0.8997]: Rectangle { x: parent.width * f; width: 1px; background: #ffffff10; }
+                Text { x: 6px; y: 4px; text: "+18 дБ"; font-size: 9px; color: Theme.faint; }
+                Text { x: 6px; y: parent.height - 14px; text: "−18 дБ"; font-size: 9px; color: Theme.faint; }
+                Text { x: parent.width * 0.2330 + 3px; y: parent.height - 14px; text: "100"; font-size: 9px; color: Theme.faint; }
+                Text { x: parent.width * 0.5663 + 3px; y: parent.height - 14px; text: "1к"; font-size: 9px; color: Theme.faint; }
+                Text { x: parent.width * 0.8997 + 3px; y: parent.height - 14px; text: "10к"; font-size: 9px; color: Theme.faint; }
+                Text { x: parent.width - 236px; y: 4px; text: "тяни узел · колесо — ширина (у среза — 12/24)"; font-size: 9px; color: Theme.faint; }
+                Path {
+                    width: parent.width; height: parent.height;
+                    viewbox-width: 300; viewbox-height: 100;
+                    commands: root.curve2;
+                    stroke: #8fd3ff38; stroke-width: 1px; fill: transparent;
+                }
+                if root.curve3 != "": Path {
+                    width: parent.width; height: parent.height;
+                    viewbox-width: 300; viewbox-height: 100;
+                    commands: root.curve3;
+                    stroke: #ffcf6bb0; stroke-width: 1.5px; fill: transparent;
+                }
+                if root.curve3 != "": Btn {
+                    x: 6px; y: 18px; text: "Подогнать к эталону"; on: true;
+                    hint: "Жёлтое — чего не хватает миксу до эталона; выставить EQ по этой разнице";
+                    clicked => { root.act("ref-apply", root.ins, root.slot, 0, ""); }
+                }
+            }
+            if root.graph == "freq": Rectangle {
+                for f in [0.2330, 0.5663, 0.8997]: Rectangle { x: parent.width * f; width: 1px; background: #ffffff10; }
+                Text { x: 6px; y: 4px; text: "+18 дБ"; font-size: 9px; color: Theme.faint; }
+                Text { x: 6px; y: parent.height - 14px; text: "−18 дБ"; font-size: 9px; color: Theme.faint; }
+                Text { x: parent.width * 0.2330 + 3px; y: parent.height - 14px; text: "100"; font-size: 9px; color: Theme.faint; }
+                Text { x: parent.width * 0.5663 + 3px; y: parent.height - 14px; text: "1к"; font-size: 9px; color: Theme.faint; }
+                Text { x: parent.width * 0.8997 + 3px; y: parent.height - 14px; text: "10к"; font-size: 9px; color: Theme.faint; }
+            }
+            if root.graph == "time": Rectangle {
+                for f in [0.25, 0.5, 0.75]: Rectangle { x: parent.width * f; width: 1px; background: #ffffff10; }
+                Text { x: 6px; y: 4px; text: "0 дБ"; font-size: 9px; color: Theme.faint; }
+                Text { x: 6px; y: parent.height - 14px; text: "−60 дБ"; font-size: 9px; color: Theme.faint; }
+                Text { x: parent.width * 0.25 + 3px; y: parent.height - 14px; text: "0,5 с"; font-size: 9px; color: Theme.faint; }
+                Text { x: parent.width * 0.5 + 3px; y: parent.height - 14px; text: "1 с"; font-size: 9px; color: Theme.faint; }
+                Text { x: parent.width * 0.75 + 3px; y: parent.height - 14px; text: "1,5 с"; font-size: 9px; color: Theme.faint; }
+            }
+            if root.graph == "beat": Rectangle {
+                for f in [0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875]: Rectangle { x: parent.width * f; width: 1px; background: f == 0.5 ? #ffffff28 : #ffffff0e; }
+                Text { x: 6px; y: 4px; text: "громкость / откуда читать"; font-size: 9px; color: Theme.faint; }
+                Text { x: 6px; y: parent.height - 14px; text: "такт 1"; font-size: 9px; color: Theme.faint; }
+                Text { x: parent.width * 0.5 + 4px; y: parent.height - 14px; text: "такт 2"; font-size: 9px; color: Theme.faint; }
+            }
+            if root.graph == "scope": Rectangle {
+                for f[k] in [0.0997, 0.2330, 0.3333, 0.4663, 0.5663, 0.6667, 0.7997, 0.8997]: Rectangle {
+                    x: parent.width * f; width: 1px; background: Math.mod(k, 3) == 1 ? #ffffff14 : #ffffff09;
+                }
+                for d in 8: Rectangle { y: parent.height * (0.02 + (d + 1) * 0.12); height: 1px; background: #ffffff07; }
+                for t[k] in ["50", "100", "200", "500", "1к", "2к", "5к", "10к"]: Text {
+                    x: parent.width * [0.0997, 0.2330, 0.3333, 0.4663, 0.5663, 0.6667, 0.7997, 0.8997][k] + 3px;
+                    y: parent.height - 14px; text: t; font-size: 9px; color: Theme.faint;
+                }
+                Text { x: 6px; y: 4px; text: "0 дБ"; font-size: 9px; color: Theme.faint; }
+                Text { x: 6px; y: parent.height * 0.5 - 6px; text: "−48"; font-size: 9px; color: Theme.faint; }
+                if root.curve != "": Path {
+                    width: parent.width; height: parent.height;
+                    viewbox-width: 300; viewbox-height: 100;
+                    commands: root.curve + "L300 100 L0 100 Z";
+                    fill: @linear-gradient(180deg, #8fd3ff40 0%, #8fd3ff08 100%);
+                    stroke: transparent;
+                }
+                if root.curve5 != "": Path {
+                    width: parent.width; height: parent.height;
+                    viewbox-width: 300; viewbox-height: 100;
+                    commands: root.curve5;
+                    stroke: #ffffff45; stroke-width: 1px; fill: transparent;
+                }
+                Path {
+                    width: parent.width; height: parent.height;
+                    viewbox-width: 300; viewbox-height: 100;
+                    commands: root.curve2;
+                    stroke: #9be4bd60; stroke-width: 1px; fill: transparent;
+                }
+                if root.curve3 != "": Path {
+                    width: parent.width; height: parent.height;
+                    viewbox-width: 300; viewbox-height: 100;
+                    commands: root.curve4;
+                    stroke: #ffcf6b50; stroke-width: 1px; fill: transparent;
+                }
+                if root.curve3 != "": Path {
+                    width: parent.width; height: parent.height;
+                    viewbox-width: 300; viewbox-height: 100;
+                    commands: root.curve3;
+                    stroke: #ffcf6bd0; stroke-width: 1.5px; fill: transparent;
+                }
+                if root.curve3 != "": Text { x: parent.width - 200px; y: 4px; text: "голубой — эта вставка, жёлтый — ключ"; font-size: 9px; color: Theme.faint; }
+            }
+            if root.graph == "level": Rectangle {
+                Path {
+                    width: parent.width; height: parent.height;
+                    viewbox-width: 300; viewbox-height: 100;
+                    commands: "M0 89.3 L300 2";
+                    stroke: #ffffff26; stroke-width: 1px; fill: transparent;
+                }
+                Text { x: 6px; y: 4px; text: "выход 0 дБ"; font-size: 9px; color: Theme.faint; }
+                Text { x: 6px; y: parent.height - 14px; text: "вход −60 дБ"; font-size: 9px; color: Theme.faint; }
+                Text { x: parent.width - 40px; y: parent.height - 14px; text: "0 дБ"; font-size: 9px; color: Theme.faint; }
+            }
+            Path {
+                width: parent.width; height: parent.height;
+                viewbox-width: 300; viewbox-height: 100;
+                commands: root.curve;
+                stroke: @linear-gradient(90deg, #8fd3ff 0%, Theme.accent 60%, #ff8fb4 100%);
+                stroke-width: 2px;
+                fill: transparent;
+            }
+            if root.graph == "eq": Rectangle {
+                for g in root.ghosts: Rectangle {
+                    x: g.x * parent.width - 5px;
+                    y: g.y * parent.height - 5px;
+                    width: 10px; height: 10px; border-radius: 5px;
+                    border-width: 1.5px; border-color: #ffcf6b;
+                }
+                for n[i] in root.nodes: Rectangle {
+                    x: n.x * parent.width - 6px;
+                    y: n.y * parent.height - 6px;
+                    width: 12px; height: 12px; border-radius: 6px;
+                    background: (i == 0 || i == 6) ? #ffffff40 : Theme.accent;
+                    border-width: 1.5px; border-color: #ffffffd0;
+                }
+                eq-touch := TouchArea {
+                    pointer-event(ev) => {
+                        if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left {
+                            root.act("eq-down", root.ins, root.slot, 0, (self.mouse-x / self.width) + "," + (self.mouse-y / self.height));
+                        }
+                        if ev.kind == PointerEventKind.up && ev.button == PointerEventButton.left {
+                            root.act("eq-up", root.ins, root.slot, 0, (self.mouse-x / self.width) + "," + (self.mouse-y / self.height));
+                        }
+                    }
+                    moved => {
+                        if self.pressed {
+                            root.act("eq-move", root.ins, root.slot, 0, (self.mouse-x / self.width) + "," + (self.mouse-y / self.height));
+                        }
+                    }
+                    scroll-event(ev) => {
+                        root.act("eq-wheel", root.ins, root.slot, ev.delta-y / 1px, (self.mouse-x / self.width) + "," + (self.mouse-y / self.height));
+                        accept
+                    }
+                }
+            }
+        }
+        Rectangle {
+            height: Math.ceil(root.params.length / 5) * 92px;
+            for pm[j] in root.params: Rectangle {
+                x: Math.mod(j, 5) * (parent.width / 5);
+                y: Math.floor(j / 5) * 92px;
+                width: parent.width / 5;
+                height: 86px;
+                border-radius: 8px;
+                background: #ffffff06;
+                VerticalLayout {
+                    padding: 6px;
+                    spacing: 4px;
+                    HorizontalLayout { alignment: center; Knob { size: 46px; value: pm.value; lo: pm.lo; hi: pm.hi; def: pm.def; unit: pm.unit; log: pm.log; label: pm.label; hint-extra: " · ПКМ — автоматизация"; changed(v, f) => { root.knob(pm.id, v, f); } context => { root.act("auto-knob", 0, 0, 0, pm.id); } } }
+                    Text { text: pm.label; font-size: 10.5px; color: Theme.dim; horizontal-alignment: center; overflow: elide; }
+                }
+            }
+        }
+        if root.branches.length > 0: Flickable {
+            vertical-stretch: 1;
+            mouse-drag-pan-enabled: false;
+            content-width: self.width;
+            content-height: max(self.height, cols.preferred-height);
+            cols := HorizontalLayout {
+                width: parent.width;
+                spacing: 8px;
+                alignment: stretch;
+                for br[b] in root.branches: VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 6px;
+                    alignment: start;
+                    Text { text: br.title; font-size: 12px; font-weight: 700; color: Theme.ink; overflow: elide; }
+                    for it[n] in br.items: Rectangle {
+                        border-radius: 7px;
+                        background: #ffffff08;
+                        border-width: 1px;
+                        border-color: it.on ? #8fd3ff40 : #ffffff10;
+                        height: card.preferred-height;
+                        card := VerticalLayout {
+                            padding: 6px;
+                            spacing: 4px;
+                            HorizontalLayout {
+                                spacing: 5px;
+                                height: 18px;
+                                Led { y: 3px; width: 11px; height: 11px; on: it.on; hint: "Вкл / выкл"; clicked => { root.act("pfx-on", 0, 0, 0, root.ins + ":" + root.slot + ":" + b + ":" + n); } }
+                                Text { text: it.name; font-size: 11px; color: Theme.ink; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                                Knob { size: 16px; value: it.mix; def: 1; label: it.name + " · Mix"; changed(v, f) => { root.knob(it.mix-id, v, f); } }
+                                Text {
+                                    text: "×"; font-size: 13px; color: dx.has-hover ? Theme.red : Theme.faint; vertical-alignment: center;
+                                    dx := TouchArea { clicked => { root.act("pfx-del", 0, 0, 0, root.ins + ":" + root.slot + ":" + b + ":" + n); } }
+                                }
+                            }
+                            Rectangle {
+                                height: Math.ceil(it.params.length / 3) * 58px;
+                                for pm[j] in it.params: VerticalLayout {
+                                    x: Math.mod(j, 3) * (parent.width / 3);
+                                    y: Math.floor(j / 3) * 58px;
+                                    width: parent.width / 3;
+                                    height: 56px;
+                                    spacing: 2px;
+                                    HorizontalLayout { alignment: center; Knob { size: 32px; value: pm.value; lo: pm.lo; hi: pm.hi; def: pm.def; unit: pm.unit; log: pm.log; label: pm.label; changed(v, f) => { root.knob(pm.id, v, f); } } }
+                                    Text { text: pm.label; font-size: 9.5px; color: Theme.dim; horizontal-alignment: center; overflow: elide; }
+                                }
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        alignment: start;
+                        Btn { text: "+ эффект"; hint: "Добавить встроенный эффект в эту ветку"; clicked => { root.act("pfx-add", b, 0, 0, root.ins + ":" + root.slot); } }
+                    }
+                }
+            }
+        }
+        if root.branches.length == 0: Rectangle { vertical-stretch: 1; }
+    }
+}

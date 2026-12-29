@@ -1,0 +1,7 @@
+name = "codemap"
+version = "1.0.0"
+description = "Trace definitions, callers and dependencies in a source tree"
+provides = ["tool:project_map", "tool:where_is"]
+requires = []
+permissions = ["fs:read"]
+enabled = true

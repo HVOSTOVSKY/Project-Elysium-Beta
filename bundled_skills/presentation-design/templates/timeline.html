@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ХРОНОЛОГИЯ</title>
+<!-- Group events into eras and distinguish milestones. Preserve chronological order when the timeline becomes a single column. -->
+
+<style>
+:root{
+  --bg:#f4f0e8; --surface:#fffdf8; --ink:#1d1a16; --dim:#6b645a;
+  --line:#cfc6b6; --accent:#a8412a;
+  --display:Prata,Georgia,"Times New Roman",serif;
+  --body:"Golos Text","Segoe UI",system-ui,sans-serif;
+  --ease:cubic-bezier(.2,.7,.3,1);
+  --axis:50%;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font:400 17px/1.6 var(--body);
+  -webkit-font-smoothing:antialiased}
+
+.rv{opacity:0;transition:opacity .7s var(--ease),transform .7s var(--ease)}
+.ev.l.rv{transform:translateX(-26px)} .ev.r.rv{transform:translateX(26px)}
+.rv.on{opacity:1;transform:none!important}
+
+.intro{max-width:1200px;margin:0 auto;padding:clamp(36px,7vw,100px) clamp(18px,4vw,48px) clamp(30px,5vw,60px);
+  display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:clamp(20px,4vw,60px);align-items:end}
+h1{font:400 clamp(44px,7.4vw,112px)/.95 var(--display);letter-spacing:-.02em;text-wrap:balance}
+.intro p{color:var(--dim);max-width:40ch}
+.span{font:600 15px/1.3 var(--body);color:var(--ink);margin-top:14px;font-variant-numeric:tabular-nums}
+
+.tl{position:relative;overflow-x:clip}
+.tl::before,.tl::after{content:"";position:absolute;left:var(--axis);top:0;width:3px;
+  margin-left:-1.5px;background:var(--line);height:100%;z-index:1}
+.tl::after{background:var(--accent);height:calc(var(--p,0)*100%)}
+
+.era{position:relative;background:var(--tint);padding:clamp(40px,6vw,80px) 0}
+.era-head{position:relative;z-index:2;max-width:1200px;margin:0 auto;
+  padding:0 clamp(18px,4vw,48px);display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 clamp(40px,6vw,90px)}
+.era-year{font:400 clamp(72px,13vw,200px)/.8 var(--display);letter-spacing:-.04em;
+  color:var(--eraink);font-variant-numeric:tabular-nums lining-nums;text-align:right}
+.era-head h2{font:400 clamp(26px,3vw,40px)/1.1 var(--display);text-wrap:balance;align-self:end}
+.era-head p{grid-column:2;color:var(--dim);max-width:38ch;margin-top:8px}
+
+.events{list-style:none;max-width:1200px;margin:clamp(30px,4vw,56px) auto 0;
+  padding:0 clamp(18px,4vw,48px);display:grid;gap:clamp(18px,2.5vw,30px)}
+
+.events{--g:clamp(28px,4vw,56px)}
+.ev{position:relative}
+.ev.l{padding-right:calc(50% + var(--g))}
+.ev.r{padding-left:calc(50% + var(--g))}
+.ev::before{content:"";position:absolute;top:22px;left:50%;margin-left:-9.5px;width:13px;height:13px;
+  border-radius:50%;background:var(--bg);border:3px solid var(--accent);z-index:3}
+.ev .when{font:600 14px/1 var(--body);color:var(--accent);font-variant-numeric:tabular-nums;
+  display:block;margin:0 0 8px}
+.ev.l{text-align:right}
+.ev h3{font:600 clamp(19px,1.7vw,23px)/1.25 var(--body);text-wrap:balance}
+.ev p{color:var(--dim);margin-top:6px;font-size:16px}
+.ev.l p{margin-left:auto;max-width:44ch} .ev.r p{max-width:44ch}
+
+.ev.mile{--card:calc(50% - var(--g));padding-top:24px;padding-bottom:22px;
+  background:linear-gradient(var(--accent),var(--accent)) var(--side) top/var(--card) 4px no-repeat,
+             linear-gradient(var(--surface),var(--surface)) var(--side) top/var(--card) 100% no-repeat}
+.ev.l.mile{--side:left;padding-left:24px;padding-right:calc(50% + var(--g) + 24px)}
+.ev.r.mile{--side:right;padding-right:24px;padding-left:calc(50% + var(--g) + 24px)}
+.ev.mile::before{border-radius:0;transform:rotate(45deg);width:18px;height:18px;margin-left:-12px;
+  background:var(--accent);border-color:var(--accent);top:24px}
+.ev.mile h3{font:400 clamp(24px,2.4vw,32px)/1.15 var(--display)}
+.ev .fig{font:400 clamp(34px,3.6vw,50px)/1 var(--display);margin-top:12px;
+  font-variant-numeric:tabular-nums lining-nums}
+.ev .fig small{font:400 14px/1.3 var(--body);color:var(--dim);display:block;margin-top:4px}
+
+.outro{max-width:1200px;margin:0 auto;padding:clamp(40px,6vw,80px) clamp(18px,4vw,48px);
+  display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;align-items:baseline}
+.outro h2{font:400 clamp(28px,3.4vw,46px)/1.1 var(--display);max-width:22ch;text-wrap:balance}
+.outro p{color:var(--dim);max-width:40ch}
+
+@media(max-width:760px){
+  :root{--axis:22px}
+  .intro,.era-head{grid-template-columns:1fr}
+  .era-head{padding-left:48px}
+  .era-year{text-align:left}
+  .era-head p{grid-column:1}
+  .events{padding-left:48px;padding-right:18px}
+  .ev.l,.ev.r{padding-left:0;padding-right:0;text-align:left}
+  .ev.l p{margin-left:0}
+  .ev::before{left:-34px;margin-left:0}
+  .ev.mile::before{left:-37px;margin-left:0}
+  .ev.l.mile,.ev.r.mile{--card:100%;padding:22px 20px 20px}
+  .ev.l.rv,.ev.r.rv{transform:translateX(16px)}
+}
+@media(prefers-reduced-motion:reduce){
+  .rv{opacity:1;transform:none!important;transition:none}
+  .tl::after{height:100%}}
+</style>
+</head>
+<body>
+
+<header class="intro">
+  <h1>История в&nbsp;датах: от первого шага до сегодня</h1>
+  <div>
+    <p>Одна-две фразы о том, чью историю рассказываем и почему её
+      стоит пройти по порядку, а не прочитать итог.</p>
+    <p class="span">2009 — 2026 · три эпохи · 11 событий</p>
+  </div>
+</header>
+
+<div class="tl" id="tl">
+
+  <section class="era" style="--tint:#ece4d4;--eraink:#c9b89a">
+    <div class="era-head">
+      <div class="era-year">2009</div>
+      <div><h2>Эпоха первая: название по сути периода</h2></div>
+      <p>Чем эпоха отличается от следующей: не даты, а смысл.</p>
+    </div>
+    <ol class="events">
+      <li class="ev l rv"><span class="when">март 2009</span><h3>Первое событие</h3>
+        <p>Что случилось и почему это стало началом.</p></li>
+      <li class="ev r rv"><span class="when">2010</span><h3>Второе событие</h3>
+        <p>Коротко: одна-две строки. Подробности — в вехах.</p></li>
+      <li class="ev l rv mile"><span class="when">осень 2011</span><h3>Веха: переломный момент эпохи</h3>
+        <p>Почему именно здесь всё изменилось. Вех немного — одна-две на эпоху.</p>
+        <div class="fig">12 → 140<small>цифра, которая это подтверждает</small></div></li>
+      <li class="ev r rv"><span class="when">2013</span><h3>Событие после вехи</h3>
+        <p>Как перелом отразился на следующих шагах.</p></li>
+    </ol>
+  </section>
+
+  <section class="era" style="--tint:#dfe5d8;--eraink:#a9b89c">
+    <div class="era-head">
+      <div class="era-year">2015</div>
+      <div><h2>Эпоха вторая: рост и первые трудности</h2></div>
+      <p>Что двигало этот период и чем он закончился.</p>
+    </div>
+    <ol class="events">
+      <li class="ev l rv"><span class="when">2015</span><h3>Событие эпохи</h3>
+        <p>Одна строка описания, без лишних подробностей.</p></li>
+      <li class="ev r rv mile"><span class="when">июнь 2017</span><h3>Веха второй эпохи</h3>
+        <p>Главное событие периода и его последствия.</p>
+        <div class="fig">×8<small>во сколько раз вырос главный показатель</small></div></li>
+      <li class="ev l rv"><span class="when">2019</span><h3>Трудное решение</h3>
+        <p>Не только успехи: провалы делают хронологию правдивой.</p></li>
+    </ol>
+  </section>
+
+  <section class="era" style="--tint:#e6dfe0;--eraink:#bda8aa">
+    <div class="era-head">
+      <div class="era-year">2021</div>
+      <div><h2>Эпоха третья: где мы сейчас</h2></div>
+      <p>Последняя эпоха ещё не закончилась — так и напиши.</p>
+    </div>
+    <ol class="events">
+      <li class="ev r rv"><span class="when">2021</span><h3>Новый этап</h3>
+        <p>Что стало началом эпохи.</p></li>
+      <li class="ev l rv"><span class="when">2023</span><h3>Событие эпохи</h3>
+        <p>Одна-две строки о сути.</p></li>
+      <li class="ev r rv mile"><span class="when">сентябрь 2026</span><h3>Сегодня</h3>
+        <p>Последняя точка на оси — настоящее. Отсюда логично перейти к планам.</p></li>
+    </ol>
+  </section>
+</div>
+
+<footer class="outro">
+  <h2>Что дальше: следующая глава в одной фразе</h2>
+  <p>Подпись, источник дат, контакт для уточнений.</p>
+</footer>
+
+<script>
+
+const tl=document.getElementById("tl");
+let ticking=false;
+function paint(){
+  const r=tl.getBoundingClientRect(), mid=innerHeight*.6;
+  const p=Math.min(1,Math.max(0,(mid-r.top)/r.height));
+  tl.style.setProperty("--p",p.toFixed(4));ticking=false}
+addEventListener("scroll",()=>{if(!ticking){ticking=true;requestAnimationFrame(paint)}},{passive:true});
+addEventListener("resize",paint);paint();
+
+const io=new IntersectionObserver(es=>es.forEach(e=>{
+  if(e.isIntersecting){e.target.classList.add("on");io.unobserve(e.target)}}),{threshold:.2});
+document.querySelectorAll(".rv").forEach(el=>io.observe(el));
+</script>
+</body></html>

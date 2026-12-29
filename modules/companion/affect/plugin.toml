@@ -1,0 +1,6 @@
+name = "affect"
+version = "0.1.0"
+description = "Track mood and emotional context across interactions"
+provides = ["service:affect", "hook:creative.appraised", "hook:turn.start", "hook:turn.end", "hook:prompt.build", "tool:mood"]
+permissions = []
+enabled = true

@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Разбор сбоя 14.09 — очередь платежей стояла 47 минут</title>
+<!-- Use sample logs and code to explain a diagnosis. Preserve whitespace and allow long lines to scroll within the terminal. -->
+
+<style>
+:root{
+  --bg:#030803; --glass:#07130a; --line:#1b3f22;
+  --ink:#39ff72; --dim:#1f9a45; --hot:#caffb8; --warn:#ffc15e; --bad:#ff6b57;
+  --mono:"PT Mono",ui-monospace,monospace; --head:Handjet,ui-monospace,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#010301;color:var(--ink);font:400 16px/1.6 var(--mono);min-height:100vh;
+  padding:clamp(10px,3vw,40px);text-shadow:0 0 6px rgba(57,255,114,.45)}
+
+.tube{max-width:1080px;margin:0 auto;background:var(--glass);border-radius:22px;position:relative;
+  padding:clamp(16px,3.2vw,44px);box-shadow:0 0 0 10px #0d110d,0 0 0 12px #1b211b,inset 0 0 90px rgba(0,0,0,.85)}
+.tube::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:repeating-linear-gradient(0deg,rgba(0,0,0,.28) 0 1px,transparent 1px 3px)}
+@keyframes flick{0%,97%,100%{opacity:1}98%{opacity:.9}}
+.tube>*{animation:flick 8s infinite}
+
+.head{display:grid;grid-template-columns:1fr auto;gap:10px 20px;align-items:end;
+  border-bottom:1px dashed var(--line);padding-bottom:14px;margin-bottom:10px}
+h1{font:600 clamp(32px,5.4vw,66px)/.95 var(--head);letter-spacing:.02em;color:var(--hot);text-transform:uppercase;
+  text-wrap:balance}
+.stamp{font-size:13px;color:var(--dim);text-align:right;white-space:nowrap}
+.stamp b{display:block;font:600 clamp(44px,6vw,80px)/.9 var(--head);color:var(--bad);text-shadow:0 0 10px rgba(255,107,87,.55)}
+
+.cmd{margin-top:clamp(22px,3.4vw,40px)}
+.ps{white-space:pre-wrap;word-break:break-word}
+.ps .u{color:var(--dim)}
+.ps .c{color:var(--hot)}
+.ps .c::after{content:"";display:inline-block;width:.6em;height:1.05em;vertical-align:-.15em;background:var(--ink);margin-left:2px;
+  animation:caret .9s steps(1) infinite}
+.done .ps .c::after{display:none}
+@keyframes caret{50%{opacity:0}}
+.out{margin-top:8px;opacity:0;transition:opacity .35s}
+.done .out{opacity:1}
+.note{color:var(--dim);font-size:14px;margin-top:6px}
+
+pre{font:inherit;white-space:pre;overflow-x:auto;padding:4px 0}
+.w{color:var(--warn);text-shadow:0 0 6px rgba(255,193,94,.5)}
+.r{color:var(--bad);text-shadow:0 0 6px rgba(255,107,87,.5)}
+.h{color:var(--hot)}
+mark{background:var(--ink);color:var(--bg);text-shadow:none;padding:0 3px}
+
+.q{display:grid;grid-template-columns:max-content minmax(0,1fr) max-content;gap:0 12px;font-size:14px;line-height:1.35}
+.q i{display:block;font-style:normal;white-space:nowrap;overflow:hidden}
+.q .r i{color:var(--bad)}
+
+.checks{list-style:none;display:grid;gap:4px}
+.checks li{display:grid;grid-template-columns:4ch 1fr max-content;gap:10px}
+.checks li span:last-child{color:var(--dim)}
+
+.big{font:600 clamp(56px,8vw,110px)/.9 var(--head);color:var(--hot)}
+.row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;border-top:1px dashed var(--line);padding-top:10px}
+.row div span{display:block;color:var(--dim);font-size:13px}
+
+footer{margin-top:clamp(26px,4vw,48px);border-top:1px dashed var(--line);padding-top:12px;display:flex;justify-content:space-between;
+  flex-wrap:wrap;gap:10px;font-size:13px;color:var(--dim)}
+
+@media(max-width:640px){
+  body{font-size:14px}
+  .head{grid-template-columns:1fr}.stamp{text-align:left}
+  .row{grid-template-columns:1fr}
+  .checks li{grid-template-columns:4ch 1fr}.checks li span:last-child{grid-column:2}
+}
+@media(prefers-reduced-motion:reduce){.tube>*,.ps .c::after{animation:none}.out{opacity:1;transition:none}}
+</style>
+</head>
+<body>
+<main class="tube">
+
+<header class="head">
+  <h1>Разбор сбоя: платежи стояли 47 минут</h1>
+  <div class="stamp"><b>47:12</b>14.09.2026 · 19:03–19:50 МСК<br>серьёзность: SEV-2</div>
+</header>
+
+<section class="cmd" data-cmd="cat summary.txt">
+  <div class="out"><p>В понедельник вечером очередь исходящих платежей перестала разбираться.
+    <mark>2 318</mark> платежей клиентов ждали от 1 до 47 минут; ни один не потерян, дубли не отправлены.
+    Причина — истёкший сертификат соединения с банком-партнёром, который обработчик
+    повторял бесконечно вместо того, чтобы упасть.</p></div>
+</section>
+
+<section class="cmd" data-cmd="grep -E 'WARN|ERROR' payout-worker.log | head -8">
+  <div class="out"><pre><span class="dim">19:02:58</span> INFO  batch 88121 sent, 41 items
+<span class="w">19:03:04 WARN  tls: certificate has expired (bank-gw.partner:443)</span>
+<span class="w">19:03:04 WARN  retry 1/∞ in 2s</span>
+<span class="w">19:03:06 WARN  retry 2/∞ in 2s</span>
+<span class="r">19:11:40 ERROR queue depth 800 > threshold 500, alert → #payments-oncall</span>
+<span class="r">19:26:02 ERROR queue depth 2 318, oldest item 23m</span>
+<span class="h">19:44:31 INFO  cert rotated manually by d.ivanov</span>
+<span class="h">19:50:16 INFO  queue drained, depth 0</span></pre>
+  <p class="note"># ретраи без предела — первое, что чиним: см. пункт 1 ниже</p></div>
+</section>
+
+<section class="cmd" data-cmd="./queue-depth --from 19:00 --to 19:55 --step 5m">
+  <div class="out"><div class="q" id="q" aria-label="Длина очереди по пять минут"></div></div>
+</section>
+
+<section class="cmd" data-cmd="cat timeline.md">
+  <div class="out"><pre>19:03  сертификат истёк, обработчик ушёл в повторы
+19:11  <span class="r">сработал алерт</span>, дежурный в метро, без ноутбука
+19:24  второй дежурный подтвердил, начал поиск
+19:38  нашли причину по строке «certificate has expired»
+19:44  <span class="h">сертификат заменён вручную</span>
+19:50  очередь пуста, всем клиентам ушли уведомления</pre>
+  <p class="note"># 27 минут из 47 ушло на то, чтобы добраться до ноутбука и найти строку в логе</p></div>
+</section>
+
+<section class="cmd" data-cmd="todo --incident 2026-09-14">
+  <div class="out"><ul class="checks">
+    <li><span class="h">[x]</span><span>Ретраи ограничены: 5 попыток, дальше — падение и алерт SEV-1</span><span>d.ivanov · 16.09</span></li>
+    <li><span class="h">[x]</span><span>Алерт за 14 и за 3 дня до истечения любого сертификата</span><span>a.lee · 17.09</span></li>
+    <li><span class="w">[ ]</span><span>Второй дежурный подключается автоматически через 10 минут</span><span>m.orlova · до 30.09</span></li>
+    <li><span class="w">[ ]</span><span>Страница статуса для клиентов обновляется из алерта</span><span>до 15.10</span></li>
+  </ul></div>
+</section>
+
+<section class="cmd" data-cmd="echo $IMPACT">
+  <div class="out"><div class="row">
+    <div><div class="big">2 318</div><span>платежей задержано</span></div>
+    <div><div class="big">0</div><span>потеряно или отправлено дважды</span></div>
+    <div><div class="big">14</div><span>обращений в поддержку</span></div>
+  </div></div>
+</section>
+
+<footer><span>разбор без поиска виноватых · составил: команда платежей</span><span>ред. 3 · 18.09.2026</span></footer>
+</main>
+
+<script>
+
+const Q=[['19:00',12],['19:05',210],['19:10',640],['19:15',1060],['19:20',1510],['19:25',2290],['19:30',2318],
+         ['19:35',2318],['19:40',2318],['19:45',1320],['19:50',0],['19:55',8]];
+const mx=Math.max(...Q.map(q=>q[1])), W=46;
+document.getElementById('q').innerHTML=Q.map(([t,v])=>{
+  const full=Math.floor(v/mx*W), half=(v/mx*W-full)>=.5?'▌':'';
+  return `<span class="dim">${t}</span><span class="${v>500?'r':''}"><i>${'█'.repeat(full)+half||'·'}</i></span><span>${v.toLocaleString('ru-RU')}</span>`;
+}).join('');
+
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+document.querySelectorAll('.cmd').forEach(sec=>{
+  const line=document.createElement('div'); line.className='ps';
+  line.innerHTML='<span class="u">oncall@payments:~$ </span><span class="c"></span>';
+  sec.prepend(line);
+  const c=line.querySelector('.c'), text=sec.dataset.cmd;
+  if(still){c.textContent=text;sec.classList.add('done');return}
+  const io=new IntersectionObserver(es=>{if(!es[0].isIntersecting)return;io.disconnect();
+    let i=0;const t=setInterval(()=>{c.textContent=text.slice(0,++i);
+      if(i>=text.length){clearInterval(t);setTimeout(()=>sec.classList.add('done'),180)}},22);
+  },{threshold:.2});
+  io.observe(sec);
+});
+</script>
+</body></html>

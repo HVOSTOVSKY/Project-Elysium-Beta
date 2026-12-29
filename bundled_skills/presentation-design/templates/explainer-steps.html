@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Как это устроено</title>
+<!-- Keep the process diagram visible and highlight the current step. Define unfamiliar terms where they first appear. -->
+
+<style>
+:root{
+  --bg:#fbf8f1; --surface:#f1ebdd; --ink:#1f2430; --dim:#626877; --line:#ddd3bf;
+  --accent:#0b7285; --accent-soft:#d3ecef; --mark:#ffd43b; --bad:#c0392b;
+  --display:"Roboto Slab",Rockwell,Georgia,serif;
+  --body:Commissioner,"Segoe UI",system-ui,sans-serif;
+  --ease:cubic-bezier(.2,.7,.2,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font:400 18px/1.62 var(--body);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit}
+.wrap{max-width:1180px;margin:0 auto;padding-left:clamp(16px,4vw,48px);padding-right:clamp(16px,4vw,48px)}
+.rv{opacity:0;transform:translateY(16px);transition:opacity .7s var(--ease),transform .7s var(--ease)}
+.rv.on{opacity:1;transform:none}
+
+header{padding-top:clamp(30px,6vw,80px);padding-bottom:clamp(24px,4vw,44px);
+  display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:24px;align-items:end}
+h1{font:700 clamp(36px,5.6vw,80px)/1 var(--display);letter-spacing:-.03em;text-wrap:balance}
+header p{color:var(--dim);max-width:40ch;text-wrap:pretty}
+
+.map{background:var(--surface);border-top:1px solid var(--line);border-bottom:1px solid var(--line);
+  position:sticky;top:0;z-index:5}
+.map .wrap{padding-top:18px;padding-bottom:14px}
+#diagram{height:120px}
+#diagram svg{display:block;width:100%;height:100%;overflow:visible}
+.node{cursor:pointer}
+.node rect{fill:var(--bg);stroke:var(--line);stroke-width:1.5;transition:fill .35s,stroke .35s}
+.node text{font:500 13px var(--body);fill:var(--dim);transition:fill .35s}
+.node .n{font:700 15px var(--display);fill:var(--ink)}
+.node.done rect{stroke:var(--accent)}
+.node.done .n{fill:var(--accent)}
+.node.on rect{fill:var(--accent);stroke:var(--accent)}
+.node.on text,.node.on .n{fill:#fff}
+.node:focus-visible rect{stroke:var(--ink);stroke-width:3}
+.link{stroke:var(--line);stroke-width:2;transition:stroke .35s}
+.link.done{stroke:var(--accent)}
+.packet{fill:var(--mark);stroke:var(--ink);stroke-width:1.5;transition:transform .7s var(--ease)}
+
+.stage{padding-top:clamp(36px,6vw,80px);padding-bottom:clamp(30px,5vw,60px);min-height:62vh}
+.panel{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(20px,5vw,72px)}
+.panel[hidden]{display:none}
+.panel.enter .head,.panel.enter .text{animation:in .55s var(--ease) both}
+.panel.enter .text{animation-delay:.08s}
+@keyframes in{from{opacity:0;transform:translateX(14px)}}
+.num{font:300 clamp(96px,13vw,190px)/.8 var(--display);color:var(--accent);letter-spacing:-.05em;
+  font-variant-numeric:tabular-nums}
+.num small{font-size:.22em;color:var(--dim);letter-spacing:0;margin-left:.15em;font-weight:400}
+.head h2{font:600 clamp(26px,3vw,40px)/1.1 var(--display);letter-spacing:-.02em;margin-top:18px;text-wrap:balance}
+.text p{max-width:56ch;text-wrap:pretty}
+.text p+p{margin-top:.9em}
+.check{margin-top:26px;background:var(--accent-soft);padding:14px 18px;font-size:16px;border-left:3px solid var(--accent)}
+.check b{font-weight:600}
+
+.term{background:none;border:0;border-bottom:1.5px dotted var(--accent);color:var(--accent);
+  cursor:help;padding:0;font-weight:500}
+#tip{position:fixed;z-index:30;max-width:min(300px,calc(100vw - 24px));background:var(--ink);color:var(--bg);
+  font-size:15px;line-height:1.45;padding:12px 14px;pointer-events:none;opacity:0;transition:opacity .15s}
+#tip.show{opacity:1}
+#tip b{display:block;color:var(--mark);font-weight:600;margin-bottom:2px}
+
+.nav{display:flex;gap:10px;align-items:center;margin-top:clamp(28px,4vw,48px)}
+.nav button{border:1.5px solid var(--ink);background:none;padding:11px 18px;cursor:pointer;font-weight:600;font-size:16px;white-space:nowrap}
+.nav button.next{background:var(--ink);color:var(--bg)}
+.nav button:disabled{opacity:.3;cursor:default}
+.nav span{margin-left:auto;font-size:14px;color:var(--dim)}
+
+.quiz{scroll-margin-top:170px;border-top:2px solid var(--ink);padding-top:clamp(30px,5vw,60px);padding-bottom:clamp(40px,6vw,90px);
+  display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(20px,5vw,72px)}
+.quiz h2{font:600 clamp(28px,3.4vw,46px)/1.05 var(--display);letter-spacing:-.02em;text-wrap:balance}
+.quiz .score{margin-top:14px;font:600 20px/1.3 var(--display);color:var(--accent);font-variant-numeric:tabular-nums}
+fieldset{border:0;padding:0 0 26px}
+fieldset+fieldset{border-top:1px solid var(--line);padding-top:22px}
+
+legend{float:left;width:100%;font-weight:600;margin-bottom:10px;padding:0}
+fieldset label{clear:both;display:flex;gap:12px;align-items:flex-start;padding:8px 10px;cursor:pointer;border-radius:4px}
+fieldset label:hover{background:var(--surface)}
+fieldset input{margin-top:.35em;accent-color:var(--accent);width:18px;height:18px;flex:none}
+label.right{background:var(--accent-soft)}
+label.wrong{background:#f6dcd8;color:var(--bad)}
+.why{display:none;font-size:15px;color:var(--dim);margin-top:8px;padding-left:10px;text-wrap:pretty}
+fieldset.done .why{display:block}
+
+footer{border-top:1px solid var(--line);padding-top:20px;padding-bottom:36px;font-size:14px;color:var(--dim)}
+
+@media(max-width:820px){
+  header,.panel,.quiz{grid-template-columns:1fr}
+  #diagram{height:96px}
+  .node text{font-size:11px}
+  .head{display:flex;gap:16px;align-items:flex-end}
+  .head h2{margin:0}
+  .num{font-size:88px}
+  .nav span{display:none}
+}
+@media(prefers-reduced-motion:reduce){
+  .rv{opacity:1;transform:none;transition:none}
+  .panel.enter .head,.panel.enter .text{animation:none}
+  .packet{transition:none}}
+</style>
+</head>
+<body>
+
+<header class="wrap">
+  <h1 class="rv">Как запрос проходит через систему</h1>
+  <p class="rv">Подзаголовок: для кого объяснение и что человек сможет
+    после него. Процесс здесь из пяти шагов — замени на свои.</p>
+</header>
+
+<nav class="map" aria-label="Схема процесса">
+  <div class="wrap"><div id="diagram"></div></div>
+</nav>
+
+<main class="wrap stage">
+
+  <article class="panel" data-node="Запрос">
+    <div class="head"><div class="num">1<small>/5</small></div><h2>Человек отправляет запрос</h2></div>
+    <div class="text">
+      <p>Что происходит на этом шаге — простыми словами, как объяснил бы
+        коллеге у доски. Термин, который может быть незнаком, оформи
+        так: <button class="term" data-tip="Короткое определение в одну-две строки. Без ссылок на другие термины.">запрос</button>.</p>
+      <p>Второй абзац — почему шаг нужен: что сломается, если его пропустить.</p>
+      <div class="check"><b>Как понять, что шаг прошёл:</b> видимый признак, который можно проверить.</div>
+    </div>
+  </article>
+  <article class="panel" data-node="Разбор" hidden>
+    <div class="head"><div class="num">2<small>/5</small></div><h2>Система разбирает, чего от неё хотят</h2></div>
+    <div class="text">
+      <p>Пояснение шага. Здесь появляется второй термин —
+        <button class="term" data-tip="Определение термина. Если его нельзя объяснить в две строки — это отдельный шаг.">разбор</button> —
+        и связь с предыдущим шагом.</p>
+      <div class="check"><b>Частая ошибка:</b> что обычно путают на этом шаге.</div>
+    </div>
+  </article>
+  <article class="panel" data-node="Поиск" hidden>
+    <div class="head"><div class="num">3<small>/5</small></div><h2>Находит нужные данные</h2></div>
+    <div class="text">
+      <p>Центральный шаг — обычно самый долгий. Объясни, откуда берутся
+        данные и что такое <button class="term" data-tip="Место, где данные лежат заранее подготовленными, чтобы их не искать каждый раз заново.">индекс</button>.</p>
+      <p>Если у шага есть развилка — назови её здесь, а не рисуй вторую схему.</p>
+    </div>
+  </article>
+  <article class="panel" data-node="Ответ" hidden>
+    <div class="head"><div class="num">4<small>/5</small></div><h2>Собирает ответ</h2></div>
+    <div class="text">
+      <p>Как из найденного получается результат. Один конкретный пример
+        лучше трёх общих слов.</p>
+      <div class="check"><b>Как понять, что шаг прошёл:</b> признак готовности.</div>
+    </div>
+  </article>
+  <article class="panel" data-node="Проверка" hidden>
+    <div class="head"><div class="num">5<small>/5</small></div><h2>Проверяет себя и отдаёт</h2></div>
+    <div class="text">
+      <p>Последний шаг замыкает процесс. Скажи, что происходит, если
+        проверка не пройдена, — это вопрос, который задают чаще всего.</p>
+    </div>
+  </article>
+
+  <div class="nav">
+    <button class="prev" id="prev">← Назад</button>
+    <button class="next" id="next">Дальше →</button>
+    <span>или стрелки на клавиатуре</span>
+  </div>
+</main>
+
+<section class="wrap quiz" id="quiz">
+  <div class="rv">
+    <h2>Проверь себя</h2>
+    <p style="color:var(--dim);margin-top:12px;max-width:34ch">Три вопроса по шагам выше. Ответ и пояснение появятся сразу.</p>
+    <div class="score" id="score">0 из 3</div>
+  </div>
+  <div class="rv">
+
+    <fieldset data-answer="b"><legend>Вопрос по первому шагу?</legend>
+      <label><input type="radio" name="q1" value="a">Правдоподобный, но неверный вариант</label>
+      <label><input type="radio" name="q1" value="b">Верный вариант</label>
+      <label><input type="radio" name="q1" value="c">Частое заблуждение</label>
+      <p class="why">Пояснение: почему верно именно это — со ссылкой на шаг 1.</p></fieldset>
+    <fieldset data-answer="a"><legend>Что будет, если пропустить третий шаг?</legend>
+      <label><input type="radio" name="q2" value="a">Верный вариант</label>
+      <label><input type="radio" name="q2" value="b">Неверный вариант</label>
+      <p class="why">Пояснение со ссылкой на шаг 3.</p></fieldset>
+    <fieldset data-answer="c"><legend>Какой шаг отвечает за проверку результата?</legend>
+      <label><input type="radio" name="q3" value="a">Разбор</label>
+      <label><input type="radio" name="q3" value="b">Поиск</label>
+      <label><input type="radio" name="q3" value="c">Проверка</label>
+      <p class="why">Пояснение со ссылкой на шаг 5.</p></fieldset>
+  </div>
+</section>
+
+<footer class="wrap">Автор объяснения · где почитать подробнее</footer>
+<div id="tip" role="tooltip"></div>
+
+<script>
+const P=[...document.querySelectorAll('.panel')], dia=document.getElementById('diagram');
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let i=0, pos=[];
+
+function build(){
+  const W=dia.clientWidth, H=dia.clientHeight, n=P.length;
+  const gap=W<500?8:26, bw=(W-gap*(n-1))/n, bh=Math.min(64,H-26), y=(H-bh)/2;
+  pos=P.map((_,k)=>({x:k*(bw+gap),cx:k*(bw+gap)+bw/2}));
+  let s='';
+  pos.slice(1).forEach((p,k)=>s+=`<line class="link" data-k="${k+1}" x1="${pos[k].x+bw}" x2="${p.x}" y1="${H/2}" y2="${H/2}"/>`);
+  P.forEach((p,k)=>{
+    s+=`<g class="node" data-k="${k}" tabindex="0" role="button" aria-label="Шаг ${k+1}: ${p.dataset.node}">
+      <rect x="${pos[k].x}" y="${y}" width="${bw}" height="${bh}" rx="6"/>
+      <text class="n" x="${pos[k].x+10}" y="${y+22}">${k+1}</text>
+      <text x="${pos[k].x+10}" y="${y+bh-12}">${p.dataset.node}</text></g>`;
+  });
+  s+=`<circle class="packet" id="packet" cx="0" cy="${y}" r="6"/>`;
+  dia.innerHTML=`<svg viewBox="0 0 ${W} ${H}">${s}</svg>`;
+  dia.querySelectorAll('.node').forEach(g=>{
+    g.addEventListener('click',()=>show(+g.dataset.k));
+    g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();show(+g.dataset.k)}});
+  });
+  paint();
+}
+function paint(){
+  dia.querySelectorAll('.node').forEach(g=>{const k=+g.dataset.k;
+    g.classList.toggle('on',k===i);g.classList.toggle('done',k<i)});
+  dia.querySelectorAll('.link').forEach(l=>l.classList.toggle('done',+l.dataset.k<=i));
+  const pk=document.getElementById('packet'); if(pk)pk.style.transform=`translateX(${pos[i].cx}px)`;
+}
+function show(n,focus){
+  n=Math.max(0,Math.min(P.length-1,n)); if(n===i&&P[n].hidden===false&&!focus){paint();return}
+  i=n;
+  P.forEach((p,k)=>{p.hidden=k!==i;p.classList.remove('enter')});
+  if(!reduce){void P[i].offsetWidth;P[i].classList.add('enter')}
+  document.getElementById('prev').disabled=i===0;
+  const nx=document.getElementById('next');
+  nx.textContent=i===P.length-1?'К проверке ↓':'Дальше →';
+  paint();
+}
+document.getElementById('prev').onclick=()=>show(i-1);
+document.getElementById('next').onclick=()=>{
+  if(i===P.length-1)document.getElementById('quiz').scrollIntoView({behavior:reduce?'auto':'smooth'});
+  else show(i+1);
+};
+addEventListener('keydown',e=>{
+  if(e.target.matches('input'))return;
+  if(e.key==='ArrowRight')show(i+1); if(e.key==='ArrowLeft')show(i-1);
+});
+build(); show(0,true);
+let rt; addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(build,120)});
+
+const tip=document.getElementById('tip');
+function openTip(t){
+  tip.innerHTML=`<b>${t.textContent}</b>${t.dataset.tip}`; tip.classList.add('show');
+  const r=t.getBoundingClientRect(), w=tip.offsetWidth, h=tip.offsetHeight;
+  tip.style.left=Math.max(12,Math.min(innerWidth-w-12,r.left))+'px';
+  tip.style.top=(r.bottom+h+10<innerHeight?r.bottom+8:r.top-h-8)+'px';
+}
+const closeTip=()=>tip.classList.remove('show');
+document.querySelectorAll('.term').forEach(t=>{
+  t.addEventListener('mouseenter',()=>openTip(t)); t.addEventListener('focus',()=>openTip(t));
+  t.addEventListener('click',()=>openTip(t));
+  t.addEventListener('mouseleave',closeTip); t.addEventListener('blur',closeTip);
+});
+addEventListener('scroll',closeTip,{passive:true});
+
+const F=[...document.querySelectorAll('#quiz fieldset')], score=document.getElementById('score');
+F.forEach(f=>f.addEventListener('change',e=>{
+  f.querySelectorAll('label').forEach(l=>l.classList.remove('right','wrong'));
+  const ok=e.target.value===f.dataset.answer;
+  e.target.closest('label').classList.add(ok?'right':'wrong');
+  if(!ok)f.querySelector(`input[value="${f.dataset.answer}"]`).closest('label').classList.add('right');
+  f.classList.add('done'); f.dataset.ok=ok?1:0;
+  const done=F.filter(x=>x.classList.contains('done')), right=F.filter(x=>x.dataset.ok==='1').length;
+  score.textContent=right+' из '+F.length+(done.length===F.length?(right===F.length?' — всё верно':' — перечитай отмеченные шаги'):'');
+}));
+
+const io=new IntersectionObserver(es=>es.forEach(e=>{
+  if(e.isIntersecting){e.target.classList.add('on');io.unobserve(e.target)}}),{threshold:.15});
+document.querySelectorAll('.rv').forEach(x=>io.observe(x));
+</script>
+</body></html>

@@ -1,0 +1,309 @@
+import { UiLang } from "language.slint";
+import { Theme } from "theme.slint";
+
+export component Icon inherits Path {
+    in property <string> d;
+    in property <brush> tint: Theme.dim;
+    commands: d;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    width: 22px;
+    height: 22px;
+    stroke: tint;
+    stroke-width: 1.6px;
+    fill: transparent;
+    stroke-line-cap: round;
+    stroke-line-join: round;
+}
+
+export component Asphodel inherits Rectangle {
+    in property <bool> hot;
+    in property <length> size: 34px;
+    property <float> t: Theme.calm ? 0 : Theme.clock;
+    width: size;
+    height: size;
+    Rectangle {
+        width: parent.width * 1.6;
+        height: self.width;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: @radial-gradient(circle, Theme.accent.with-alpha(root.hot ? 0.45 : 0.18) 0%, Theme.accent.transparentize(1) 70%);
+        animate background { duration: Theme.base; }
+    }
+    Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 32;
+        viewbox-height: 32;
+        commands: "M16 2c2 6 2 8 0 14-2-6-2-8 0-14Zm0 28c-2-6-2-8 0-14 2 6 2 8 0 14ZM2 16c6-2 8-2 14 0-6 2-8 2-14 0Zm28 0c-6 2-8 2-14 0 6-2 8-2 14 0ZM6 6c5 2 7 4 10 10C10 13 8 11 6 6Zm20 20c-5-2-7-4-10-10 6 3 8 5 10 10ZM26 6c-2 5-4 7-10 10 3-6 5-8 10-10ZM6 26c2-5 4-7 10-10-3 6-5 8-10 10Z";
+        stroke: @linear-gradient(135deg, Theme.accent 0%, Theme.rose 100%);
+        stroke-width: 1.3px;
+        fill: Theme.accent.with-alpha(root.hot ? 0.18 : 0.05);
+        transform-rotation: root.t * 8deg + (root.hot ? 36deg : 0deg);
+        transform-scale: root.hot ? 1.1 : 1;
+        animate transform-scale { duration: Theme.base; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
+    }
+}
+
+export component Tile inherits Rectangle {
+    in property <int> order;
+    in property <bool> hot: hover.has-hover;
+    property <bool> shown;
+    init => { self.shown = true; }
+    opacity: shown ? 1 : 0;
+    animate opacity { duration: 520ms; delay: order * 80ms; easing: ease-out; }
+    hover := TouchArea { }
+    card := Rectangle {
+        y: root.shown ? 0px : 22px;
+        height: parent.height;
+        border-radius: Theme.r;
+        background: Theme.panel;
+        border-width: 1px;
+        border-color: root.hot ? Theme.line-2 : Theme.line;
+        drop-shadow-blur: root.hot ? 34px : 16px;
+        drop-shadow-offset-y: root.hot ? 14px : 6px;
+        drop-shadow-color: Theme.shade;
+        animate y { duration: 560ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+        animate border-color, drop-shadow-blur, drop-shadow-offset-y { duration: Theme.base; }
+        Rectangle {
+            height: 1px;
+            y: 0;
+            x: 18px;
+            width: parent.width - 36px;
+            background: @linear-gradient(90deg, #ffffff00 0%, #ffffff30 50%, #ffffff00 100%);
+        }
+        @children
+    }
+}
+
+export component Label inherits Text {
+    font-size: 11px;
+    letter-spacing: 0.9px;
+    color: Theme.faint;
+}
+
+export component Chip inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    height: 30px;
+    border-radius: 15px;
+    background: Theme.panel;
+    border-width: 1px;
+    border-color: Theme.line;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 7px;
+        Text {
+            text: root.label;
+            font-size: 12px;
+            color: Theme.faint;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.value;
+            font-size: 12px;
+            font-weight: 600;
+            color: Theme.ink;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export global Tip {
+    in-out property <string> text;
+    in-out property <length> x;
+    in-out property <length> y;
+}
+
+export component Button inherits Rectangle {
+    in property <string> text;
+    in property <string> kind: "primary";
+    in property <bool> small;
+    in property <bool> enabled: true;
+    in property <string> about;
+    callback clicked;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    forward-focus: keys;
+    keys := FocusScope {
+        enabled: root.enabled;
+        key-pressed(e) => {
+            if e.text == Key.Return || e.text == " " {
+                if !e.repeat { root.clicked(); }
+                return accept;
+            }
+            reject
+        }
+    }
+    property <bool> hov: ta.has-hover;
+    changed hov => {
+        if root.about != "" {
+            if self.hov {
+                Tip.text = root.about;
+                Tip.x = self.absolute-position.x;
+                Tip.y = self.absolute-position.y + self.height + 6px;
+            } else if Tip.text == root.about {
+                Tip.text = "";
+            }
+        }
+    }
+    height: small ? 30px : 40px;
+    width: label.preferred-width + (small ? 24px : 34px);
+    border-radius: small ? 15px : 14px;
+    background: kind == "primary" ? @linear-gradient(135deg, Theme.accent 0%, Theme.rose 100%)
+        : kind == "danger" ? Theme.danger-bg : (ta.has-hover ? Theme.hover : Theme.panel);
+    border-width: keys.has-focus ? 2px : kind == "primary" ? 0 : 1px;
+    border-color: keys.has-focus ? Theme.ink : Theme.line;
+    drop-shadow-blur: kind == "primary" && ta.has-hover ? 24px : 0px;
+    drop-shadow-color: Theme.accent.with-alpha(0.55);
+    transform-scale: Theme.calm ? 1 : ta.pressed ? 0.98 : (ta.has-hover ? 1.01 : 1);
+    animate transform-scale { duration: 220ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
+    animate drop-shadow-blur { duration: Theme.base; }
+    label := Text {
+        text: root.text;
+        font-size: root.small ? 12.5px : 14px;
+        font-weight: 600;
+        color: root.kind == "primary" ? Theme.on-accent : root.kind == "danger" ? Theme.danger-ink : Theme.ink;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    opacity: root.enabled ? 1 : 0.45;
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component PetalRain inherits Rectangle {
+    in property <int> seq;
+    property <bool> on;
+    property <duration> start;
+    property <float> t: on ? (animation-tick() - start) / 1s : 99;
+    changed seq => { self.start = animation-tick(); self.on = true; }
+    Timer { interval: 10s; running: root.on; triggered => { root.on = false; } }
+    if root.on: Rectangle {
+        for i in 46: Rectangle {
+            property <float> r1: Math.mod(i * 0.6180339 + 0.13, 1);
+            property <float> r2: Math.mod(i * 0.7548776 + 0.41, 1);
+            property <float> delay: r2 * 1.6;
+            property <float> life: 4 + r1 * 4;
+            property <float> p: max(0, (root.t - delay) / life);
+            x: r1 * root.width + sin((root.t * 1.4 + i) * 1rad) * 40px + (r2 - 0.5) * 160px * p;
+            y: -30px + p * (root.height + 60px);
+            width: 18px + r2 * 10px;
+            height: self.width;
+            opacity: p > 0 && p < 1 ? 0.9 : 0;
+            transform-rotation: (root.t * 90 + i * 37) * 1deg;
+            Asphodel { size: parent.width; hot: false; }
+        }
+    }
+}
+
+export component TextArea inherits Rectangle {
+    in property <bool> enabled: true;
+    in property <string> initial;
+    in property <length> font-size: 13px;
+    out property <string> text: ti.text;
+    callback edited(string);
+    border-radius: 12px;
+    background: Theme.panel;
+    border-width: 1px;
+    border-color: ti.has-focus ? Theme.accent.with-alpha(0.6) : Theme.line;
+    animate border-color { duration: Theme.fast; }
+    clip: true;
+    fl := Flickable {
+        mouse-drag-pan-enabled: false;
+        x: 12px;
+        y: 10px;
+        width: parent.width - 24px;
+        height: parent.height - 20px;
+        content-height: max(self.height, ti.preferred-height + 6px);
+        ti := TextInput {
+            key-pressed(e) => { if e.modifiers.control { if e.text == "м" || e.text == "М" { self.paste(); return accept; } if e.text == "с" || e.text == "С" { self.copy(); return accept; } if e.text == "ч" || e.text == "Ч" { self.cut(); return accept; } if e.text == "ф" || e.text == "Ф" { self.select-all(); return accept; } } reject }
+            width: parent.width;
+            text: root.initial;
+            enabled: root.enabled;
+            single-line: false;
+            wrap: word-wrap;
+            font-size: root.font-size;
+            color: Theme.ink;
+            selection-background-color: Theme.accent.with-alpha(0.35);
+            edited => { root.edited(self.text); }
+            cursor-position-changed(pos) => {
+                if pos.y + fl.content-y > fl.height - 22px {
+                    fl.content-y = fl.height - 22px - pos.y;
+                }
+                if pos.y + fl.content-y < 0 {
+                    fl.content-y = -pos.y;
+                }
+            }
+        }
+    }
+}
+
+export component ScrollEdge inherits Rectangle {
+    height: 30px;
+    Rectangle {
+        y: 0;
+        height: parent.height;
+        background: @linear-gradient(180deg, Theme.bg.with-alpha(0.5) 0%, Theme.bg.with-alpha(0) 100%);
+    }
+    Rectangle {
+        y: 0;
+        height: 1px;
+        background: @linear-gradient(90deg, Theme.line.with-alpha(0) 0%, Theme.line-2 15%, Theme.line-2 85%, Theme.line.with-alpha(0) 100%);
+    }
+}
+
+export global ScrollFade {
+    pure public function k(top: length, h: length, view: length) -> float {
+        return Math.pow(clamp((clamp(min(top + h, view) - max(top, 0px), 0px, h)
+            / max(min(h, view), 1px) - 0.1) / 0.5, 0, 1), 1.5);
+    }
+}
+
+export component ShelfState inherits Rectangle {
+    in property <string> error;
+    in property <bool> loading;
+    in property <string> heading;
+    in property <string> hint;
+    in property <string> glyph;
+    callback retry;
+    property <bool> failed: error != "" && !loading;
+    height: 224px;
+    border-radius: 18px;
+    border-width: 1px;
+    border-color: failed ? Theme.red.with-alpha(0.6) : Theme.line;
+    background: Theme.panel;
+    VerticalLayout {
+        alignment: center;
+        padding: 14px;
+        spacing: 12px;
+        Rectangle {
+            height: 44px;
+            Rectangle {
+                width: 44px; height: 44px; border-radius: 14px;
+                background: (root.failed ? Theme.red : Theme.accent).with-alpha(0.13);
+                Icon { d: root.failed ? "M12 4L22 21H2ZM12 10v4M12 17v1" : root.glyph; tint: root.failed ? Theme.red : Theme.accent; }
+            }
+        }
+        Text {
+            text: root.loading ? UiLang.t("loading") : root.failed ? UiLang.t("load_failed") : root.heading;
+            color: Theme.ink; font-size: 18px; font-weight: 600; horizontal-alignment: center; overflow: elide;
+        }
+        Text {
+            text: root.loading ? UiLang.t("waiting") : root.failed ? root.error : root.hint;
+            color: root.failed ? Theme.red : Theme.dim;
+            horizontal-alignment: center; font-size: 14px; wrap: word-wrap; overflow: elide;
+            max-height: 52px;
+        }
+        if !root.loading: HorizontalLayout {
+            alignment: center;
+            Button { small: true; kind: "ghost"; text: root.failed ? UiLang.t("retry") : UiLang.t("refresh"); clicked => { root.retry(); } }
+        }
+    }
+}

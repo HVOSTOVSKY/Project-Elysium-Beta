@@ -1,0 +1,15 @@
+import { CodeAssist, CodeSuggestion } from "code-assist.slint";
+export { CodeAssist, CodeSuggestion }
+export { CodeTools, CodeToken, CodeLine, CodeIssue, CodePosition, CodeEdit } from "code-editor.slint";
+import { CodeEditor } from "code-editor.slint";
+export component AppWindow inherits Window {
+    title: "Проверка редактора Элизиума";
+    width: 900px; height: 560px;
+    background: #100c1d;
+    in-out property <string> source;
+    out property <string> text: editor.text;
+    out property <bool> cursor-visible: editor.cursor-visible;
+    public function focus-editor() { editor.focus-editor(); }
+    public function select-range(a: int, b: int) { editor.select-range(a, b); }
+    editor := CodeEditor { path: "sample.py"; initial: root.source; }
+}

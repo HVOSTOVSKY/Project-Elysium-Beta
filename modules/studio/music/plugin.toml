@@ -1,0 +1,6 @@
+name = "music"
+version = "0.1.0"
+description = "Compose, edit, render and analyze music in Euterpe"
+provides = ["tool:music_pieces", "tool:music_new", "tool:music_show", "tool:music_write", "tool:music_change", "tool:music_analyze", "tool:music_chord", "tool:music_listen", "tool:music_midi", "tool:music_history", "tool:music_patch", "tool:music_samples", "tool:music_clip", "tool:music_vst", "tool:music_instrument"]
+permissions = ["fs_write"]
+enabled = true

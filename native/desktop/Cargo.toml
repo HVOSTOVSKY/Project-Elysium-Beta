@@ -1,0 +1,11 @@
+[package]
+name = "ely-desktop"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+slint = { version = "=1.19.0", default-features = false, features = ["std", "backend-winit", "renderer-software", "compat-1-2"] }
+serde_json = "1"
+
+[dev-dependencies]
+i-slint-backend-testing = "=1.19.0"

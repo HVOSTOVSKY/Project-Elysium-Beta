@@ -1,0 +1,6 @@
+name = "research"
+version = "0.1.0"
+description = "Research questions and maintain a source-backed knowledge base"
+provides = ["tool:research", "tool:kb_add", "tool:kb_search", "service:research"]
+permissions = ["net"]
+enabled = true

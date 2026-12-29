@@ -1,0 +1,226 @@
+import { UiLang } from "language.slint";
+import { Theme } from "theme.slint";
+import { Tile, Button } from "widgets.slint";
+
+export struct Flower {
+    idx: int,
+    x: float,          // Fraction of the field width
+    y: float,          // Pixels from the top of the field
+    size: float,
+    sway: float,
+    warm: bool,
+    c1: color,
+    c2: color,
+    c3: color,
+    title: string,
+}
+
+export struct GardenMoment {
+    has: bool,
+    id: int,
+    title: string,
+    when: string,
+    why: string,
+    mood: string,
+    summary: string,
+    art: image,
+}
+
+component Bloom inherits Rectangle {
+    in property <float> s;
+    in property <color> c1;
+    in property <color> c2;
+    in property <color> c3;
+    in property <bool> warm;
+    width: s * 2.4px;
+    height: s * 2.4px;
+    for i in 6: Rectangle {
+        width: parent.width;
+        height: parent.height;
+        transform-rotation: (i + 1) * 60deg;
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: parent.height / 2 - root.s * 1.1px;
+            width: root.s * 0.44px;
+            height: root.s * 1.1px;
+            border-radius: self.width / 2;
+            background: Math.mod(i, 2) == 1 ? root.c1 : root.c2;
+            opacity: 0.92;
+        }
+    }
+    Rectangle {
+        width: root.s * 0.4px;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: root.c3;
+        drop-shadow-blur: root.warm ? root.s * 0.9px : 0px;
+        drop-shadow-color: root.c1;
+    }
+}
+
+export component GardenView inherits Rectangle {
+    in property <[Flower]> flowers;
+    in property <length> field-height;
+    in property <GardenMoment> open;
+    in property <bool> playing;
+    in property <int> count;
+    callback pick(int);
+    callback play();
+    callback recall();
+    property <float> t: Theme.calm ? 0 : Theme.clock;
+    property <int> hover: -1;
+
+    Flickable {
+        mouse-drag-pan-enabled: false;
+        content-height: max(self.height, body.preferred-height);
+        body := VerticalLayout {
+            padding: 30px;
+            padding-top: 14px;
+            spacing: 16px;
+            alignment: start;
+            HorizontalLayout {
+                spacing: 12px;
+                Text { text: UiLang.t("garden"); font-family: Theme.display-font; font-size: 26px; color: Theme.ink; }
+                Text {
+                    text: UiLang.t("garden_note");
+                    font-size: 12.5px;
+                    color: Theme.faint;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                    horizontal-stretch: 1;
+                }
+                Text { text: root.count + UiLang.t("moments"); font-size: 12px; color: Theme.faint; vertical-alignment: center; }
+            }
+            field := Tile {
+                order: 0;
+                height: root.field-height;
+                Rectangle {
+                    clip: true;
+                    border-radius: Theme.r;
+                    background: @linear-gradient(180deg, #070512 0%, #120c26 45%, #23163a 80%, #2d1c40 100%);
+                    Rectangle {
+                        x: parent.width - 150px;
+                        y: 26px;
+                        width: 220px;
+                        height: 220px;
+                        border-radius: 110px;
+                        background: @radial-gradient(circle, #f6e9ff40 0%, #c9a7ff18 35%, transparent 70%);
+                    }
+                    Rectangle {
+                        x: parent.width - 62px;
+                        y: 112px;
+                        width: 44px;
+                        height: 44px;
+                        border-radius: 22px;
+                        background: @radial-gradient(circle, #fff8ec 0%, #f2dcf5 60%, #d9c2ef 100%);
+                        drop-shadow-blur: 30px;
+                        drop-shadow-color: #f2dcf5aa;
+                    }
+                    for k in 34: Rectangle {
+                        property <float> r1: Math.mod(k * 0.7548776 + 0.31, 1);
+                        property <float> r2: Math.mod(k * 0.5698403 + 0.17, 1);
+                        x: r1 * parent.width;
+                        y: r2 * parent.height * 0.45;
+                        width: k < 6 ? 2.4px : 1.4px;
+                        height: self.width;
+                        border-radius: self.width / 2;
+                        background: white;
+                        opacity: 0.25 + 0.5 * (0.5 + 0.5 * sin((root.t * (0.6 + r2) + k) * 1rad));
+                    }
+                    Rectangle { x: -parent.width * 0.25; y: parent.height * 0.5; width: parent.width * 0.85; height: self.width; border-radius: self.width / 2; background: @linear-gradient(180deg, #34245a 0%, #1d1433 30%); opacity: 0.55; }
+                    Rectangle { x: parent.width * 0.4; y: parent.height * 0.56; width: parent.width * 0.9; height: self.width; border-radius: self.width / 2; background: @linear-gradient(180deg, #2c1f4c 0%, #191129 30%); opacity: 0.7; }
+                    Rectangle { x: parent.width * 0.05; y: parent.height * 0.7; width: parent.width * 1.1; height: self.width; border-radius: self.width / 2; background: @linear-gradient(180deg, #241838 0%, #140d22 25%); opacity: 0.9; }
+                    for f in root.flowers: Rectangle {
+                        opacity: 0.45 + 0.55 * clamp(f.y / (root.field-height / 1px), 0, 1);
+                        property <float> sw: sin((root.t * 0.8 + f.sway) * 1rad) * 2;
+                        property <bool> hot: root.hover == f.idx;
+                        Rectangle {
+                            x: f.x * field.width - 0.6px;
+                            y: f.y * 1px;
+                            width: 1.2px;
+                            height: max(0px, root.field-height - f.y * 1px);
+                            background: @linear-gradient(180deg, #a0beaa70 0%, #a0beaa20 100%);
+                        }
+                        Bloom {
+                            x: f.x * field.width + sw * 1px - self.width / 2;
+                            y: f.y * 1px - self.height / 2;
+                            s: f.size * (hot ? 1.25 : 1);
+                            c1: f.c1;
+                            c2: f.c2;
+                            c3: f.c3;
+                            warm: f.warm;
+                            transform-rotation: sin((root.t * 0.5 + f.sway) * 1rad) * 4.6deg;
+                            animate s { duration: 180ms; easing: ease-out; }
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                changed has-hover => { root.hover = self.has-hover ? f.idx : (root.hover == f.idx ? -1 : root.hover); }
+                                clicked => { root.pick(f.idx); }
+                            }
+                        }
+                        if hot: Rectangle {
+                            x: max(6px, min(field.width - self.width - 6px, f.x * field.width - self.width / 2));
+                            y: max(6px, f.y * 1px - f.size * 1.6px - 34px);
+                            width: tip.preferred-width + 20px;
+                            height: 28px;
+                            border-radius: 10px;
+                            background: Theme.panel-solid;
+                            border-width: 1px;
+                            border-color: Theme.line-2;
+                            tip := Text { text: f.title; font-size: 12px; color: Theme.ink; }
+                        }
+                    }
+                    Rectangle {
+                        y: parent.height - 70px;
+                        height: 70px;
+                        background: @linear-gradient(180deg, transparent 0%, #c9a7ff14 60%, #c9a7ff22 100%);
+                    }
+                    for k in 22: Rectangle {
+                        property <float> r1: Math.mod(k * 0.6180339 + 0.07, 1);
+                        property <float> r2: Math.mod(k * 0.4142135 + 0.53, 1);
+                        property <float> ph: root.t * (0.18 + r2 * 0.25) + k;
+                        x: (r1 + 0.04 * sin(ph * 1rad * 2)) * parent.width;
+                        y: (0.35 + 0.6 * r2 + 0.05 * cos(ph * 1rad * 3)) * parent.height;
+                        width: 4px;
+                        height: 4px;
+                        border-radius: 2px;
+                        background: #ffe9a8;
+                        drop-shadow-blur: 8px;
+                        drop-shadow-color: #ffd36acc;
+                        opacity: 0.15 + 0.85 * max(0, sin((root.t * (0.7 + r1) + k * 1.7) * 1rad));
+                    }
+                }
+            }
+            if root.open.has: Tile {
+                order: 1;
+                min-height: max(380px, moment.preferred-height);
+                moment := HorizontalLayout {
+                    padding: 20px;
+                    spacing: 22px;
+                    Rectangle {
+                        width: 340px;
+                        height: 340px;
+                        border-radius: 16px;
+                        clip: true;
+                        Image { width: parent.width; height: parent.height; source: root.open.art; image-fit: cover; }
+                    }
+                    details := VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 10px;
+                        alignment: start;
+                        Text { text: root.open.when; font-size: 12px; color: Theme.faint; horizontal-stretch: 1; overflow: elide; }
+                        Text { text: root.open.title; font-family: Theme.display-font; font-size: 24px; color: Theme.ink; wrap: word-wrap; horizontal-stretch: 1; }
+                        if root.open.why != "": Text { text: UiLang.t("reason") + root.open.why; font-family: Theme.prose-font; font-size: 14.5px; font-italic: true; color: Theme.accent; wrap: word-wrap; horizontal-stretch: 1; }
+                        if root.open.mood != "": Text { text: UiLang.t("mood") + root.open.mood; font-size: 12.5px; color: Theme.faint; wrap: word-wrap; horizontal-stretch: 1; }
+                        Text { text: root.open.summary; font-family: Theme.prose-font; font-size: 14.5px; color: Theme.dim; wrap: word-wrap; horizontal-stretch: 1; }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+                            Button { text: root.playing ? UiLang.t("mute") : UiLang.t("listen"); kind: "ghost"; small: true; clicked => { root.play(); } }
+                            Button { text: UiLang.t("remember"); small: true; clicked => { root.recall(); } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

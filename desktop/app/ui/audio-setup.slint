@@ -1,0 +1,144 @@
+
+import { ConsoleTheme as Theme } from "theme.slint";
+
+export struct DAudio {
+    open: bool,
+    out: string,
+    inp: string,
+    buffer: int,
+    lead: int,
+    threads: int,
+    cores: int,
+    period: int,
+    rate: int,
+    latency: string,
+    load: float,
+    xruns: int,
+}
+
+export component Chip inherits Rectangle {
+    in property <string> text;
+    in property <bool> on;
+    in property <string> hint;
+    callback clicked();
+    height: 26px;
+    min-width: 44px;
+    max-width: 360px;
+    preferred-width: min(360px, label.preferred-width + 16px);
+    border-radius: 6px;
+    background: root.on ? Theme.accent.with-alpha(0.85) : (ta.has-hover ? #ffffff18 : #ffffff0a);
+    border-width: 1px;
+    border-color: root.on ? Theme.accent : #ffffff22;
+    label := Text {
+        overflow: elide;
+        text: root.text;
+        font-size: 11.5px;
+        font-weight: root.on ? 700 : 500;
+        color: root.on ? Theme.on-accent : Theme.ink;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    ta := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.clicked(); } }
+}
+
+export component Row inherits HorizontalLayout {
+    in property <string> label;
+    spacing: 8px;
+    alignment: start;
+    Text { text: root.label; width: 120px; font-size: 12px; color: Theme.dim; vertical-alignment: center; }
+    @children
+}
+
+export component AudioSetup inherits Rectangle {
+    in property <DAudio> a;
+    callback act(string, int, int, float, string);
+    background: #120e1b;
+    Flickable {
+        content-width: max(self.width, 604px);
+        content-height: max(self.height, panel.preferred-height);
+        panel := VerticalLayout {
+            width: parent.content-width;
+            padding: 14px;
+            spacing: 8px;
+            alignment: start;
+            Text { text: "Аудиоустройство и рендер"; font-size: 12px; color: Theme.faint; wrap: word-wrap; }
+            Row {
+                label: "Выход";
+                Chip { text: root.a.out == "" ? "По умолчанию" : root.a.out; on: false; clicked => { root.act("aud-out", 0, 0, 0, ""); } }
+            }
+            Row {
+                label: "Вход";
+                Chip { text: root.a.inp == "" ? "По умолчанию" : root.a.inp; on: false; clicked => { root.act("aud-in", 0, 0, 0, ""); } }
+            }
+            Row {
+                label: "Буфер, кадры";
+                for b in [64, 128, 256, 512, 1024, 2048]: Chip {
+                    text: b;
+                    on: root.a.buffer == b;
+                    clicked => { root.act("aud-buffer", b, 0, 0, ""); }
+                }
+            }
+            Row {
+                label: "Запас, блоки";
+                for k in [1, 2, 3, 4, 6]: Chip {
+                    text: k;
+                    on: root.a.lead == k;
+                    clicked => { root.act("aud-lead", k, 0, 0, ""); }
+                }
+            }
+            Row {
+                label: "Потоки рендера";
+                Chip { text: "Авто"; on: root.a.threads == 0; clicked => { root.act("aud-threads", 0, 0, 0, ""); } }
+                for t in [1, 2, 4, 6, 8, 12, 16]: Chip {
+                    visible: t <= root.a.cores;
+                    width: self.visible ? 44px : 0px;
+                    text: t;
+                    on: root.a.threads == t;
+                    clicked => { root.act("aud-threads", t, 0, 0, ""); }
+                }
+            }
+            Rectangle { height: 1px; background: #ffffff14; }
+            Row {
+                label: "Устройство";
+                Text {
+                    text: root.a.rate > 0 && root.a.period > 0 ?
+                        root.a.rate + " Гц · " + root.a.period + " кадров · задержка " + root.a.latency :
+                        "Ожидаю данные устройства";
+                    overflow: elide;
+                    font-size: 12px;
+                    color: Theme.ink;
+                    vertical-alignment: center;
+                }
+            }
+            Row {
+                label: "Нагрузка рендера";
+                Rectangle {
+                    width: 240px;
+                    height: 14px;
+                    border-radius: 4px;
+                    background: #ffffff10;
+                    Rectangle {
+                        x: 0;
+                        width: parent.width * min(1.0, root.a.load);
+                        height: parent.height;
+                        border-radius: 4px;
+                        background: root.a.load < 0.6 ? Theme.teal : root.a.load < 0.9 ? Theme.gold : Theme.red;
+                    }
+                }
+                Text { text: root.a.rate > 0 ? round(root.a.load * 100) + " %" : "—"; font-size: 12px; color: Theme.ink; vertical-alignment: center; }
+            }
+            Row {
+                label: "Срывы звука";
+                Text { text: root.a.xruns; font-size: 13px; font-weight: 700; color: root.a.xruns > 0 ? Theme.red : Theme.teal; vertical-alignment: center; }
+                Chip { text: "Сбросить"; on: false; clicked => { root.act("aud-xruns", 0, 0, 0, ""); } }
+            }
+            Text {
+                text: root.a.xruns > 0 ? "Если счётчик растёт, увеличь запас на один блок и повтори воспроизведение. Задержка немного вырастет." :
+                    "Меньше буфер — быстрее отклик. Больше запас — меньше риск срывов при скачках нагрузки.";
+                font-size: 12px;
+                color: Theme.faint;
+                wrap: word-wrap;
+            }
+        }
+    }
+}

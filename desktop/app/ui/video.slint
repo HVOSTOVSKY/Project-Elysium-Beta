@@ -1,0 +1,466 @@
+import { Theme } from "theme.slint";
+import { Button, Icon } from "widgets.slint";
+import { ImText, ImField, Seg, Pick } from "imagine-kit.slint";
+import { ScrollView } from "std-widgets.slint";
+
+export struct VClip { name: string, info: string, thumb: image, wave: image, video: bool, linked: bool, audio: bool, pos: float, span: float, lane: int }
+export global VStudio {
+    in-out property <[VClip]> clips;
+    in-out property <[string]> projects;
+    in-out property <[string]> keys;
+    in-out property <bool> chooser;
+    in-out property <image> frame;
+    in-out property <bool> seeking;
+    in-out property <int> audio-count;
+    in-out property <int> selected: -1;
+    in-out property <string> status: "Загружаю проект…";
+    in-out property <string> title;
+    in-out property <string> total;
+    in-out property <string> start;
+    in-out property <string> duration;
+    in-out property <string> offset;
+    in-out property <string> gain;
+    in-out property <string> caption;
+    in-out property <string> prompt;
+    in-out property <string> cut;
+    in-out property <int> format;
+    in-out property <bool> fade;
+    in-out property <bool> busy;
+    in-out property <bool> waiting;
+    in-out property <bool> failed;
+    in-out property <bool> portrait;
+    in-out property <int> quality: 2;
+    in-out property <int> upscaler: 1;
+    in-out property <bool> enhance-film;
+    in-out property <int> destination;
+    in-out property <[bool]> muted;
+    in-out property <bool> playing;
+    in-out property <bool> loaded;
+    in-out property <int> session;
+    in-out property <float> from;
+    in-out property <string> seed;
+    in-out property <bool> advanced;
+    in-out property <string> scene-seconds: "Авто";
+    in-out property <string> shot-seconds: "Авто";
+    in-out property <bool> director;
+    in-out property <bool> music;
+    in-out property <string> brief;
+    in-out property <int> brief-stamp;
+    in-out property <string> seconds: "30";
+    in-out property <string> track;
+    in-out property <string> track-name;
+    in-out property <string> summary;
+    in-out property <[string]> shots;
+    in-out property <[string]> scripts;
+    in-out property <[bool]> links;
+    in-out property <int> shot;
+    in-out property <string> script;
+    in-out property <bool> linked;
+    in-out property <int> stamp;
+    in-out property <float> scale: 1;
+    in-out property <float> playhead;
+    in-out property <float> target;
+    callback act(string, int);
+}
+component Action inherits Button {
+    in property <string> op;
+    small: true; kind: "ghost";
+    enabled: !VStudio.waiting && (!VStudio.busy || op == "cancel" || op == "state");
+    clicked => { VStudio.act(op, VStudio.selected); }
+}
+component Panel inherits Rectangle {
+    clip: true; border-radius: 10px; background: Theme.panel-solid; border-color: Theme.line; border-width: 1px;
+}
+component Label inherits Text { font-size: 12px; color: Theme.dim; vertical-alignment: center; }
+component Header inherits Text { font-size: 14px; font-weight: 600; color: Theme.ink; vertical-alignment: center; overflow: elide; }
+component StatusLine inherits HorizontalLayout {
+    spacing: 8px;
+    horizontal-stretch: 1;
+    Label {
+        horizontal-stretch: 1;
+        text: VStudio.waiting && VStudio.failed ? "Обновляю состояние монтажа…" : VStudio.status;
+        color: VStudio.failed ? Theme.red : Theme.dim;
+        font-size: 13px; wrap: word-wrap; overflow: elide;
+    }
+    if VStudio.failed: Action { text: "Обновить"; op: "state"; about: "Проверить состояние без повторного запуска операции"; }
+}
+
+component DurationPicker inherits VerticalLayout {
+    in property <bool> film;
+    property <string> value: root.film ? VStudio.shot-seconds : VStudio.scene-seconds;
+    function change(v:string) {
+        if root.film { VStudio.shot-seconds = v; } else { VStudio.scene-seconds = v; }
+    }
+    spacing: 5px;
+    Label { text: root.film ? "Максимум на план  ·  4–15 с" : "Длительность  ·  2–15 с"; }
+    HorizontalLayout { spacing: 4px;
+        ImField { value: root.value; hint: "Авто"; suffix: "с"; edit(v) => {root.change(v);} }
+        Button { small: true; text: "Авто"; clicked => { root.change("Авто"); } }
+        Button { small: true; text: "10"; clicked => { root.change("10"); } }
+        Button { small: true; text: "15"; clicked => { root.change("15"); } }
+    }
+    Label { wrap: word-wrap; text: root.value == "Авто" || root.value == "" ? "Авто  ·  " + (root.film && VStudio.music ? (VStudio.quality == 2 ? "до 6 с" : "до 8 с") + " по акцентам трека" : (root.film ? "до " : "") + (VStudio.quality == 2 ? "6 с" : root.film && VStudio.quality == 0 ? "15 с" : "10 с")) : root.film ? "Планы распределятся по общей длительности." : "24 кадра/с  ·  точная длина до кадра"; }
+    if VStudio.quality == 2 && root.value.to-float() > 6: Label { text: "Длинные планы HD требуют больше памяти и времени."; wrap: word-wrap; }
+}
+component Enhance inherits VerticalLayout {
+    in property <bool> single;
+    spacing: 6px;
+    Rectangle { height: 1px; background: Theme.line; }
+    Header { text: "Детализация  ·  1080p"; }
+    Seg { items: ["Мягко","Резко","Аниме"]; current: VStudio.upscaler - 1; picked(i) => { VStudio.upscaler = i + 1; } }
+    Label { text: (VStudio.upscaler == 1 ? "RealESRGAN" : VStudio.upscaler == 2 ? "UltraSharp" : "AnimeSharp") + "  ·  стабилизация деталей"; wrap: word-wrap; }
+    if root.single: Action { text: "Улучшить клип до 1080p"; op: "enhance"; }
+    Pick { text: "Улучшать весь фильм при экспорте"; on: VStudio.enhance-film; clicked => { VStudio.enhance-film = !VStudio.enhance-film; } }
+    if VStudio.enhance-film: Label { text: "Обработка видео на GPU увеличит время сборки. Исходники сохранятся."; wrap: word-wrap; }
+}
+component Director inherits Rectangle {
+    background: #090817cc;
+    TouchArea {}
+    Panel {
+        width: min(870px,parent.width - 32px); height: min(600px,parent.height - 32px);
+        x: (parent.width - self.width)/2; y: (parent.height - self.height)/2;
+        background: Theme.panel-solid;
+        VerticalLayout { padding: 18px; spacing: 12px;
+            HorizontalLayout { height: 34px;
+                Header { text: "Фильм по описанию"; font-size: 19px; horizontal-stretch: 1; }
+                Button { text: "К монтажу"; small: true; kind: "ghost"; clicked => { VStudio.director = false; } }
+            }
+            HorizontalLayout { spacing: 18px;
+                ScrollView { width: min(342px,parent.width * 0.45);
+                    VerticalLayout { width: parent.width - 16px; alignment: start; spacing: 9px;
+                        Seg { items: ["Сюжет","Клип"]; current: VStudio.music ? 1 : 0; picked(i) => { VStudio.music = i == 1; } }
+                        ImText { height: 124px; stamp: VStudio.brief-stamp; hint: "Кто в кадре, что происходит, чем всё закончится? Опиши на русском."; value: VStudio.brief; edit(t) => { VStudio.brief = t; } }
+                        if VStudio.music: Action { text: "Выбрать песню"; op: "soundtrack"; }
+                        if VStudio.music && VStudio.track != "": Label { text: VStudio.track-name; overflow: elide; }
+                        if !VStudio.music: ImField { value: VStudio.seconds; hint: "Длительность"; suffix: "с"; edit(t) => { VStudio.seconds = t; } }
+                        Label { text: VStudio.music ? "Длина и склейки по выбранной песне" : "От 2 до 600 секунд · новый проект"; }
+                        Seg { items: ["16:9","9:16"]; current: VStudio.portrait ? 1 : 0; picked(i) => { VStudio.portrait = i == 1; } }
+                        Seg { items: ["Черновик","480p","HD"]; current: VStudio.quality; picked(i) => { VStudio.quality = i; } }
+                            Label { text: "Генерация  ·  " + (VStudio.quality == 2 ? (VStudio.portrait ? "736 × 1280" : "1280 × 736") : VStudio.quality == 1 ? (VStudio.portrait ? "480 × 864" : "864 × 480") : (VStudio.portrait ? "320 × 576" : "576 × 320")); }
+                        DurationPicker { film: true; }
+                        Action { text: "Сначала раскадровка"; op: "story-plan"; }
+                        Enhance {}
+                        Action { text: "Создать фильм сразу"; op: "story-auto"; kind: "primary"; }
+                        Label { text: "Каждая сцена занимает несколько минут. Готовые сцены сохраняются по ходу работы."; wrap: word-wrap; }
+                    }
+                }
+                Rectangle { width: 1px; background: Theme.line; }
+                VerticalLayout { spacing: 8px;
+                    Header { text: "Раскадровка проекта"; height: 24px; }
+                    Label { text: VStudio.summary == "" ? "Здесь появятся сцены, длительность и оценка времени." : VStudio.summary; wrap: word-wrap; }
+                    ScrollView {
+                        VerticalLayout { width: parent.width - 16px; alignment: start; spacing: 3px;
+                            for title[i] in VStudio.shots: Rectangle {
+                                height: 35px; border-radius: 7px;
+                                background: VStudio.shot == i ? Theme.accent.with-alpha(0.25) : hit.has-hover ? Theme.hover : Theme.panel;
+                                Label { x: 9px; width: parent.width - 18px; text: title; overflow: elide; color: Theme.ink; }
+                                hit := TouchArea { clicked => { VStudio.shot = i; VStudio.script = VStudio.scripts[i]; VStudio.linked = VStudio.links[i]; VStudio.stamp += 1; } }
+                            }
+                        }
+                    }
+                    if VStudio.shots.length > 0: VerticalLayout { spacing: 6px;
+                        ImText { height: 82px; value: VStudio.script; stamp: VStudio.stamp; edit(t) => { VStudio.script = t; } }
+                        if VStudio.shot > 0: Pick { text: "Продолжить с последнего кадра"; on: VStudio.linked; clicked => { VStudio.linked = !VStudio.linked; } }
+                        HorizontalLayout { spacing: 6px;
+                            Action { text: "Сохранить сцену"; op: "story-edit"; }
+                            Action { text: "Переснять"; op: "story-retake"; }
+                        }
+                        Action { text: "Продолжить и собрать MP4"; op: "story-resume"; kind: "primary"; }
+                    }
+                }
+            }
+            HorizontalLayout { height: 40px; spacing: 6px;
+                StatusLine {}
+                if VStudio.busy: Action { op: "cancel"; text: "Остановить"; }
+            }
+        }
+    }
+}
+export component VideoPage inherits Rectangle {
+    property <bool> audio: VStudio.selected >= 0 && VStudio.clips[VStudio.selected].audio;
+    keys-focus := FocusScope {
+        width: 0px; height: 0px;
+        key-pressed(e) => {
+            if e.text == " " { VStudio.act("preview",-1); return accept; }
+            if e.text == Key.LeftArrow || e.text == Key.RightArrow {
+                VStudio.target = clamp(VStudio.playhead + (e.text == Key.LeftArrow ? -1 : 1) / 24,0,VStudio.scale);
+                VStudio.act("seek",-1); return accept;
+            }
+            if e.text == "s" || e.text == "ы" { VStudio.act("cut-head",VStudio.selected); return accept; }
+            reject
+        }
+    }
+    property <int> tab;
+    property <float> zoom: 1;
+    property <length> dy;
+    property <length> dx;
+    property <length> step: 62px;
+    property <length> ruler: 25px;
+    property <length> limit-y: max(0px,VStudio.audio-count * root.step + root.ruler - area.height);
+    property <length> limit-x: max(0px,rail.width - area.width);
+    function wheel(x:length,y:length,shift:bool,ctrl:bool){
+        if ctrl {root.zoom = clamp(root.zoom * (y > 0px ? 1.25 : 0.8),1,32);}
+        else if shift || abs(x) > abs(y) {root.dx = clamp(root.dx - (shift ? y : x),0px,root.limit-x);}
+        else {root.dy = clamp(root.dy - y,0px,root.limit-y);}
+    }
+    changed limit-y => {root.dy = min(root.dy,root.limit-y);}
+    changed limit-x => {root.dx = min(root.dx,root.limit-x);}
+    property <length> cursor: VStudio.playhead / max(1,VStudio.scale) * rail.width;
+    changed cursor => { if VStudio.loaded && (root.cursor > root.dx + area.width || root.cursor < root.dx) { root.dx = clamp(root.cursor - 24px,0px,root.limit-x); } }
+
+    property <bool> wide: self.width > 1040px;
+    clip: true;
+    VerticalLayout {
+        padding: 12px; spacing: 9px;
+        HorizontalLayout { spacing: 7px; height: 36px;
+            ImField { horizontal-stretch: 1; min-width: 70px; value: VStudio.title; hint: "Название проекта"; edit(v) => { VStudio.title = v; } commit(v) => { VStudio.act("rename",0); } }
+            if root.wide: Action { text: "Сохранить"; op: "rename"; }
+            Button { small: true; kind: "ghost"; text: "Открыть"; enabled: !VStudio.busy && !VStudio.waiting; clicked => { VStudio.chooser = true; } }
+            Action { text: "Новый"; op: "new"; }
+            Action { text: "+ Файлы"; op: "import"; }
+            Button { small: true; text: "Фильм по описанию"; enabled: !VStudio.waiting; clicked => { VStudio.director = true; } }
+            Action { text: VStudio.enhance-film ? "MP4 + AI" : "Экспорт MP4"; op: "export"; kind: "primary"; }
+        }
+        HorizontalLayout { spacing: 9px; vertical-stretch: 1;
+            if root.wide: Panel { width: clamp(root.width * 0.18,210px,238px);
+                VerticalLayout { padding: 12px; spacing: 8px;
+                    Header { text: "Медиатека   ·   " + VStudio.clips.length; height: 24px; }
+                    ScrollView {
+                        VerticalLayout { width: parent.width - 12px; spacing: 4px; alignment: start;
+                            for c[i] in VStudio.clips: Rectangle {
+                                height: 52px; border-radius: 6px; clip: true;
+                                background: VStudio.selected == i ? Theme.accent.with-alpha(0.2) : over.has-hover ? Theme.hover : Theme.panel;
+                                if !c.audio: Image { x: 5px; y: 5px; height: 42px; width: 55px; source: c.thumb; image-fit: cover; }
+                                if c.audio: Header { x: 14px; text: "A" + (c.lane + 1); color: Theme.teal; }
+                                Label { x: 67px; y: 5px; height: 21px; width: parent.width - 74px; text: c.name; color: Theme.ink; overflow: elide; }
+                                Label { x: 67px; y: 26px; height: 20px; text: c.info; }
+                                over := TouchArea { clicked => { VStudio.act("select",i); root.tab = 0; } }
+                            }
+                        }
+                    }
+                    Action { text: "Из Imagine"; op: "images"; }
+                    HorizontalLayout { spacing: 4px;
+                        Action { text: "Музыка"; op: "music"; }
+                        Action { text: "Озвучка"; op: "voices"; }
+                    }
+                }
+            }
+            Panel { horizontal-stretch: 1; min-width: 150px;
+                VerticalLayout { padding: 10px; spacing: 8px;
+                    HorizontalLayout { height: 24px;
+                        Header { text: "Монитор"; horizontal-stretch: 1; }
+                        Label { text: "24 fps   /   " + VStudio.total; }
+                    }
+                    Rectangle { background: #080710; clip: true; vertical-stretch: 1;
+                        if VStudio.selected >= 0: Image { source: VStudio.seeking ? VStudio.frame : VStudio.clips[VStudio.selected].thumb; image-fit: contain; }
+                        if VStudio.selected < 0: Header { color: #f1ecf9; text: root.audio ? "Звуковая дорожка" : "Добавь файлы или создай фильм по описанию"; horizontal-alignment: center; }
+                        if !VStudio.loaded && !root.audio && VStudio.selected >= 0 && VStudio.caption != "": Rectangle {
+                            y: parent.height - 48px; height: 36px; background: #00000090;
+                            Label { text: VStudio.caption; horizontal-alignment: center; color: white; overflow: elide; }
+                        }
+                    }
+                    HorizontalLayout { height: 34px; spacing: 6px;
+                        Label { text: round(VStudio.playhead * 100)/100 + " с"; color: Theme.accent; }
+                        Button { small: true; text: "↤"; clicked => { keys-focus.focus(); VStudio.target = 0; VStudio.act("seek",-1); } }
+                        Action { text: VStudio.playing ? "Пауза" : "Играть"; op: "preview"; clicked => { keys-focus.focus(); VStudio.act("preview",-1); } about: "Воспроизвести монтаж со звуком"; }
+                        if root.width > 885px: Seg { items: ["16:9","9:16","1:1"]; current: VStudio.format; picked(i) => { VStudio.act("format",i); } }
+                    }
+                }
+            }
+            Panel { width: 322px;
+                VerticalLayout { padding: 10px; spacing: 9px;
+                    Seg { items: ["Свойства","Генерация"]; current: root.tab; picked(i) => { root.tab = i; } }
+                    ScrollView {
+                        VerticalLayout { width: parent.width - 14px; alignment: start; spacing: 8px;
+                            if root.tab == 1: VerticalLayout { spacing: 8px;
+                        Text { text: "H3 Flash  ·  Sakura"; color: Theme.ink; font-weight: 600; font-size: 16px; }
+                        ImText { height: 86px; hint: "Сцена и движение на английском"; value: VStudio.prompt; edit(v) => { VStudio.prompt = v; } }
+                        HorizontalLayout { spacing: 5px; alignment: start;
+                            Pick { text: VStudio.portrait ? "Вертикально" : "Горизонтально"; on: VStudio.portrait; clicked => { VStudio.portrait = !VStudio.portrait; } }
+                        }
+                        DurationPicker {}
+                        HorizontalLayout { spacing: 6px; alignment: start;
+                            Action { text: "По тексту"; about: "Создать сцену со звуком по описанию"; op: "generate"; kind: "primary"; }
+                            Action { text: "По фото"; op: "image"; about: "Оживить изображение"; }
+                            Action { text: "Два кадра"; op: "pair"; about: "Выбрать начало и конец сцены"; }
+                        }
+                        Pick { text: "Параметры генерации"; on: VStudio.advanced; clicked => { VStudio.advanced = !VStudio.advanced; } }
+                        if VStudio.advanced: VerticalLayout { spacing: 6px;
+                            Seg { items: ["Черновик","480p","HD"]; current: VStudio.quality; picked(i) => { VStudio.quality = i; } }
+                            Label { text: "Генерация  ·  " + (VStudio.quality == 2 ? (VStudio.portrait ? "736 × 1280" : "1280 × 736") : VStudio.quality == 1 ? (VStudio.portrait ? "480 × 864" : "864 × 480") : (VStudio.portrait ? "320 × 576" : "576 × 320")); }
+                            ImField { hint: "Seed · пусто для случайного"; value: VStudio.seed; edit(v) => { VStudio.seed = v; } }
+                            Label { text: "6 шагов · 24 кадра/с · звук H3"; }
+                        }
+
+                            }
+                            if root.tab == 0: VerticalLayout { spacing: 8px;
+                                if VStudio.selected < 0: Label { text: "Выбери клип на шкале времени."; wrap: word-wrap; }
+                                if !root.wide: Action { text: "Сохранить название"; op: "rename"; }
+                        if VStudio.selected >= 0: VerticalLayout { spacing: 7px;
+                            Rectangle { height: 1px; background: Theme.line; }
+                            Text { text: VStudio.clips[VStudio.selected].name; color: Theme.ink; overflow: elide; font-size: 14px; }
+                            HorizontalLayout { spacing: 8px;
+                                VerticalLayout { spacing: 3px; Label { text: "Откуда, с"; } ImField { value: VStudio.start; edit(v) => { VStudio.start = v; } } }
+                                VerticalLayout { spacing: 3px; Label { text: "Длина, с"; } ImField { value: VStudio.duration; edit(v) => { VStudio.duration = v; } } }
+                                VerticalLayout { spacing: 3px; Label { text: "Звук, %"; } ImField { value: VStudio.gain; edit(v) => { VStudio.gain = v; } } }
+                            }
+                            if !root.audio: HorizontalLayout { spacing: 5px;
+                                Action { text: VStudio.clips[VStudio.selected].lane == 0 ? "На V1" : "На V2"; op: "layer";
+                                    clicked => { VStudio.destination = VStudio.clips[VStudio.selected].lane; VStudio.act("layer",VStudio.selected); } }
+                                if VStudio.clips[VStudio.selected].linked: Action { text: "Отделить звук"; op: "detach"; }
+                            }
+                            if root.audio || VStudio.clips[VStudio.selected].lane == 0: Label { text: "Начало на шкале, с"; }
+                            if root.audio || VStudio.clips[VStudio.selected].lane == 0: ImField { value: VStudio.offset; hint: "Вступление, с"; suffix: "с"; edit(v) => { VStudio.offset = v; } }
+                            if !root.audio: ImField { value: VStudio.caption; hint: "Титр на время сцены"; edit(v) => { VStudio.caption = v; } }
+                            HorizontalLayout { spacing: 6px; alignment: start;
+                                Action { text: "Применить"; op: "edit"; kind: "primary"; }
+                                Action { text: "Дубль"; op: "duplicate"; }
+                                Action { text: "Убрать"; op: "remove"; kind: "danger"; }
+                            }
+                            HorizontalLayout { spacing: 6px;
+                                ImField { value: VStudio.cut; hint: "Секунда"; suffix: "с"; edit(v) => { VStudio.cut = v; } }
+                                if !root.audio: Action { text: "Кадр"; op: "frame"; about: "Посмотреть кадр на указанной секунде клипа"; }
+                                Action { text: "Разрезать"; op: "split"; }
+                            }
+                        }
+                                Enhance { single: VStudio.selected >= 0 && !root.audio && VStudio.clips[VStudio.selected].video; }
+                                Pick { text: "Затемнения между сценами"; on: VStudio.fade; clicked => { VStudio.act("fade",0); } }
+                                if !root.wide: HorizontalLayout { spacing: 4px;
+                                    Action { text: "Imagine"; op: "images"; }
+                                    Action { text: "Музыка"; op: "music"; }
+                                    Action { text: "Озвучка"; op: "voices"; }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Panel { height: clamp(root.height * 0.36,200px,380px);
+            VerticalLayout { padding: 10px; spacing: 7px;
+                HorizontalLayout { height: 32px; spacing: 6px;
+                    Header { text: "Монтаж"; }
+                    Label { horizontal-stretch: 1; text: root.width > 1200px ? "Колесо · дорожки     Shift · сдвиг     Ctrl · масштаб" : ""; overflow: elide; }
+                    Action { text: "Отменить"; op: "undo"; }
+                    if root.wide: Action { text: "Раньше"; op: "left"; }
+                    if root.wide: Action { text: "Позже"; op: "right"; }
+                    Action { text: "Разрезать"; op: "cut-head"; about: "Разрезать под курсором"; }
+                    Button { small: true; text: "−"; clicked => { root.zoom = max(1,root.zoom / 1.5); } }
+                    Label { text: round(root.zoom * 100) + "%"; }
+                    Button { small: true; text: "+"; clicked => { root.zoom = min(32,root.zoom * 1.5); } }
+                    Action { text: "Результаты"; op: "folder"; }
+                }
+                HorizontalLayout { spacing: 4px; vertical-stretch: 1;
+                    Rectangle { width: 98px; clip: true; background: Theme.bg;
+                        TouchArea { scroll-event(e) => { root.wheel(e.delta-x,e.delta-y,e.modifiers.shift,e.modifiers.control); accept } }
+                        for off[j] in VStudio.muted: Rectangle {
+                            x: 0px; y: root.ruler + j * root.step - root.dy; height: root.step - 2px;
+                            background: (j < 2 ? Theme.accent : Theme.teal).with-alpha(0.10);
+                            Label { x: 7px; y: 0px; height: parent.height; width: 34px; text: j < 2 ? "V" + (2 - j) : "A" + (j - 1); color: j < 2 ? Theme.accent : Theme.teal; }
+                            Button { x: 37px; y: 14px; width: 56px; small: true; text: off ? "Выкл" : "Вкл"; kind: off ? "danger" : "ghost"; clicked => { VStudio.act("mute",j); } }
+                        }
+                        Rectangle { x: 0px; y: 0px; height: root.ruler; background: Theme.panel-solid; Label { text: "Дорожки"; horizontal-alignment: center; } }
+                    }
+                    area := Rectangle { horizontal-stretch: 1; background: Theme.bg; clip: true;
+                        rail := Rectangle { x: -root.dx; y: 0px; width: max(area.width * root.zoom,VStudio.clips.length * 68px); height: area.height;
+                            for off[j] in VStudio.muted: Rectangle { x: 0px; y: root.ruler + j * root.step - root.dy; height: root.step - 2px; background: (j < 2 ? Theme.accent : Theme.teal).with-alpha(0.07); }
+                            TouchArea {
+                                scroll-event(e) => { root.wheel(e.delta-x,e.delta-y,e.modifiers.shift,e.modifiers.control); accept }
+                                clicked => { keys-focus.focus(); VStudio.target = self.mouse-x / rail.width * VStudio.scale; VStudio.act("seek",-1); }
+                            }
+                            for c[i] in VStudio.clips: Rectangle {
+                                x: c.pos * rail.width; y: root.ruler + c.lane * root.step - root.dy;
+                                width: max(3px,c.span * rail.width - 2px); height: root.step - 2px;
+                                clip: true; opacity: VStudio.muted[c.lane] ? 0.36 : 1;
+                                border-radius: 4px; border-width: VStudio.selected == i ? 2px : 1px; border-color: VStudio.selected == i ? Theme.ink : Theme.line;
+                                background: Theme.light ? (c.audio ? #d4eae8 : #e2d6f9) : (c.audio ? #215251 : #493765);
+                                if !c.audio: Image { x: 4px; y: 4px; width: max(1px,min(90px,parent.width - 8px)); height: 52px; source: c.thumb; image-fit: cover; }
+                                if c.audio: Image { x: 2px; y: 20px; width: max(1px,parent.width - 4px); height: 37px; source: c.wave; image-fit: fill; }
+                                Label { x: c.audio ? 6px : 100px; y: 2px; height: 20px; width: max(1px,parent.width - self.x - 4px); text: c.info + "   " + c.name; overflow: elide; color: Theme.ink; }
+                                drag := TouchArea {
+                                    property <length> anchor;
+                                    property <length> ay;
+                                    mouse-cursor: MouseCursor.grab;
+                                    scroll-event(e) => { root.wheel(e.delta-x,e.delta-y,e.modifiers.shift,e.modifiers.control); accept }
+                                    pointer-event(e) => {
+                                        if e.kind == PointerEventKind.down { self.anchor = self.mouse-x; self.ay = self.mouse-y; }
+                                        if e.kind == PointerEventKind.up && e.button == PointerEventButton.left {
+                                            keys-focus.focus(); root.tab = 0;
+                                            VStudio.target = clamp((c.pos + (self.mouse-x - (abs(self.mouse-x - self.anchor) > 5px ? self.anchor : 0px)) / rail.width) * VStudio.scale,0,VStudio.scale);
+                                            if c.audio && abs(self.mouse-y - self.ay) > root.step / 2 {
+                                                VStudio.destination = clamp(c.lane + round((self.mouse-y - self.ay)/root.step),4,VStudio.audio-count);
+                                                VStudio.target = max(0,(c.pos + (self.mouse-x - self.anchor)/rail.width)*VStudio.scale);
+                                                VStudio.act("drop-audio",i);
+                                            } else if !c.audio && abs(self.mouse-y - self.ay) > root.step / 2 {
+                                                VStudio.destination = self.mouse-y < self.ay ? 1 : 0;
+                                                VStudio.target = max(0,(c.pos + (self.mouse-x - self.anchor)/rail.width)*VStudio.scale);
+                                                VStudio.act("drop-layer",i);
+                                            } else {VStudio.act(abs(self.mouse-x - self.anchor) > 5px ? "move" : "seek",i);}
+                                        }
+                                    }
+                                    moved => { if self.pressed { VStudio.playhead = clamp((c.pos + self.mouse-x/rail.width)*VStudio.scale,0,VStudio.scale); } }
+                                }
+                            }
+                            for c[i] in VStudio.clips: Rectangle {
+                                visible: c.linked;
+                                x: c.pos * rail.width; y: root.ruler + (3 - c.lane) * root.step - root.dy;
+                                width: max(3px,c.span * rail.width - 2px); height: root.step - 2px; clip: true;
+                                opacity: VStudio.muted[max(0,3 - c.lane)] ? 0.36 : 1;
+                                background: Theme.light ? #d4eae8 : #164744; border-radius: 4px; border-width: 1px; border-color: i == VStudio.selected ? Theme.teal : Theme.line;
+                                Image { x: 2px; y: 20px; width: max(1px,parent.width - 4px); height: 37px; source: c.wave; image-fit: fill; }
+                                Label { x: 5px; y: 1px; height: 20px; text: "Звук  ·  " + c.name; overflow: elide; color: Theme.teal; }
+                                TouchArea {
+                                    scroll-event(e) => { root.wheel(e.delta-x,e.delta-y,e.modifiers.shift,e.modifiers.control); accept }
+                                    clicked => { keys-focus.focus(); VStudio.target = (c.pos + self.mouse-x/rail.width) * VStudio.scale; VStudio.act("seek",i); }
+                                }
+                            }
+                            Rectangle { x: 0px; y: 0px; height: root.ruler; background: Theme.panel-solid;
+                                for tick[k] in 11: Rectangle { x: k * rail.width / 10; y: 0px; width: 1px; height: area.height; background: Theme.line;
+                                    Label { x: 4px; y: 0px; height: 23px; text: round(VStudio.scale * k * 10)/100 + " с"; }
+                                }
+                                TouchArea {
+                                    scroll-event(e) => { root.wheel(e.delta-x,e.delta-y,e.modifiers.shift,e.modifiers.control); accept }
+                                    moved => { if self.pressed { VStudio.playhead = clamp(self.mouse-x / rail.width * VStudio.scale,0,VStudio.scale); } }
+                                    pointer-event(e) => { if e.kind == PointerEventKind.up { keys-focus.focus(); VStudio.target = clamp(self.mouse-x / rail.width * VStudio.scale,0,VStudio.scale); VStudio.act("seek",-1); } }
+                                }
+                            }
+                            Rectangle { x: min(rail.width - 2px,root.cursor); y: 0px; height: area.height; width: 2px; background: Theme.rose; }
+                        }
+                        Rectangle { x: parent.width - 5px; y: root.dy / max(1px,root.limit-y) * (area.height - self.height); width: 4px; height: area.height * (area.height / (area.height + root.limit-y)); background: Theme.accent.with-alpha(0.72); }
+                    }
+                }
+            }
+        }
+        HorizontalLayout { spacing: 8px; height: 34px;
+            StatusLine {}
+            if VStudio.busy: Action { op: "cancel"; text: "Остановить"; }
+        }
+    }
+    if VStudio.director: Director {}
+    if VStudio.chooser: Rectangle {
+        background: #090817bb;
+        TouchArea { clicked => { VStudio.chooser = false; } }
+        Panel {
+            width: min(490px, parent.width - 48px); height: min(430px, parent.height - 40px);
+            x: (parent.width - self.width)/2; y: (parent.height - self.height)/2;
+            background: Theme.panel-solid;
+            VerticalLayout { padding: 20px; spacing: 12px;
+                HorizontalLayout { height: 30px;
+                    Text { text: "Проекты"; color: Theme.ink; font-size: 18px; }
+                    Button { small: true; kind: "ghost"; text: "Закрыть"; clicked => { VStudio.chooser = false; } }
+                }
+                if VStudio.projects.length == 0: Label { text: "Сохранённых проектов пока нет"; }
+                ScrollView {
+                    VerticalLayout { spacing: 5px; alignment: start;
+                        for name[i] in VStudio.projects: Rectangle {
+                            height: 42px; border-radius: 10px;
+                            background: hit.has-hover ? Theme.hover : Theme.panel;
+                            Label { x: 12px; width: parent.width - 24px; text: name; overflow: elide; color: Theme.ink; }
+                            hit := TouchArea { clicked => { VStudio.chooser = false; VStudio.act("open",i); } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

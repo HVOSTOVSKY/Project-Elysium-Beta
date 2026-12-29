@@ -1,0 +1,347 @@
+"""Durable per-party frame queue. Rendering holds no campaign or database lock."""
+
+import json
+import logging
+import secrets
+import threading
+import time
+from pathlib import Path
+
+from ely.core.personal import owner_chat_id
+from ely.core.scope import current_role, current_scope, reset_scope, set_scope
+
+from . import keyart
+
+log = logging.getLogger(__name__)
+IDLE_SECONDS = 600
+MODES = ("off", "idle", "now")
+
+
+class Album:
+    def setup_album(self):
+        self._album_lock = threading.Lock()
+        self._album_worker = None
+        self._album_claim = None
+        self._album_stop = threading.Event()
+        self._album_signal = threading.Event()
+        self.db.execute("""CREATE TABLE IF NOT EXISTS gm_album(
+            scope TEXT, campaign TEXT, data TEXT NOT NULL, due REAL,
+            PRIMARY KEY(scope,campaign))""")
+
+    def _stop_album(self):
+        with self._album_lock:
+            self._album_stop.set()
+            self._album_signal.set()
+            worker = self._album_worker
+            claim = self._album_claim
+        if worker and worker is not threading.current_thread():
+            worker.join(timeout=2)
+        if claim:
+            scope, key, lease = claim
+            token = set_scope(scope)
+            try:
+                with self.db.transaction("gm.frames.interrupt"):
+                    self.db.execute(
+                        "UPDATE gm_album SET due=due WHERE scope=? AND campaign=?", (scope, key)
+                    )
+                    data = self._album(key)
+                    if data.get("lease") == lease:
+                        data.pop("lease")
+                        data.pop("only", None)
+                        data.pop("due", None)
+                        data["failed"] = True
+                        self._save_album(key, data)
+            finally:
+                reset_scope(token)
+
+    def _studio(self):
+        entry = self.app.registry.plugins.get("imagegen") if self.app else None
+        studio = entry.instance if entry else None
+        return studio if callable(getattr(studio, "draw_album", None)) else None
+
+    def _allowed(self, scope):
+        if not self.app:
+            return False
+        web = self.app.registry.plugins.get("local_web")
+        if not web or getattr(web.instance, "role", "") != "admin":
+            return False
+        if scope == "default":
+            return True
+        tg = self.app.registry.plugins.get("telegram")
+        bot = tg.instance if tg else None
+        owner = owner_chat_id(bot)
+        return bool(
+            owner and scope == f"telegram:{owner}" and bot.role_of(owner) == "admin"
+        )
+
+    def _album(self, key):
+        row = self.db.execute(
+            "SELECT data FROM gm_album WHERE scope=? AND campaign=?",
+            (current_scope(), key),
+        ).fetchone()
+        return json.loads(row[0]) if row else {}
+
+    def _save_album(self, key, data):
+        due = data.get("due") if data.get("queue") else None
+        if due is None:
+            data.pop("due", None)
+        self.db.execute(
+            """INSERT INTO gm_album VALUES(?,?,?,?) ON CONFLICT(scope,campaign)
+            DO UPDATE SET data=excluded.data, due=excluded.due""",
+            (current_scope(), key, json.dumps(data, ensure_ascii=False), due),
+        )
+        if due is not None:
+            self._wake_album()
+
+    def album_view(self, key):
+        if (
+            current_role() != "admin"
+            or not self._allowed(current_scope())
+            or not self._studio()
+        ):
+            return None
+        data = self._album(key)
+        labels = self.lines["album"]
+        unavailable = data.get("due") is not None and self._wake_album() is False
+        busy = not unavailable and (
+            bool(data.get("lease")) or data.get("due", float("inf")) <= time.time()
+        )
+        status = "failed" if unavailable or data.get("failed") else "busy" if busy else ""
+        return {
+            **{
+                k: labels[k]
+                for k in (
+                    "title",
+                    "draw",
+                    "portrait_label",
+                    "scene_label",
+                    "open",
+                    "refresh",
+                )
+            },
+            "mode": labels[data.get("mode", "off")],
+            "status": labels.get(status, ""),
+            "busy": busy,
+            "queue": len(data.get("queue", [])),
+            "frames": keyart.gallery(data, Path(self.ctx.home) / "imagegen" / "out"),
+        }
+
+    def album_action(self, key, action, revision, who):
+        if not self._studio():
+            return {"error": "offline"}
+        if current_role() != "admin" or not self._allowed(current_scope()):
+            return {"error": "denied"}
+        with self.db.transaction("gm.album"):
+            self.db.execute(
+                "UPDATE gm_album SET due=due WHERE scope=? AND campaign=?",
+                (current_scope(), key),
+            )
+            state = self._read(key)
+            if not state or state.get("mode") != "open" or state.get("awaiting_hero"):
+                return {"error": "missing"}
+            if state["turn"] != revision:
+                return {"error": "stale"}
+            if not isinstance(who, str) or who and who not in keyart.actors(state):
+                return {"error": "invalid"}
+            data = self._album(key)
+            mode = data.setdefault("mode", "off")
+            if action != "keyart" and data.get("lease"):
+                return {"error": self.lines["album"]["busy"]}
+            data.pop("failed", None)
+            data.pop("lease", None)
+            data.pop("only", None)
+            data.pop("waiting_turn", None)
+            result = "busy"
+            if action == "keyart":
+                result = data["mode"] = MODES[(MODES.index(mode) + 1) % len(MODES)]
+                data.pop("due", None)
+                if result != "off":
+                    data["due"] = time.time() + (
+                        IDLE_SECONDS if result == "idle" else 0
+                    )
+            elif action in ("portrait", "scene_frame"):
+                name = (who or state["name"]) if action == "portrait" else ""
+                keyart.enqueue(data, state, name)
+                data["only"] = data["queue"][-1]["id"]
+                data["due"] = time.time()
+            elif action == "keyart_draw" and data.get("queue"):
+                data["due"] = time.time()
+            else:
+                return {"error": "empty"}
+            self._save_album(key, data)
+            return {"result": self.lines["album"][result]}
+
+    def capture_turn(self, key, before, state, *, boundary=None):
+        data = self._album(key)
+        if not data:
+            return
+        data.pop("lease", None)
+        data.pop("only", None)
+        data.pop("due", None)
+        data.pop("waiting_turn", None)
+        if boundary is not None:
+            for field in ("queue", "drawn"):
+                data[field] = [f for f in data.get(field, []) if f["turn"] <= boundary]
+            if before is None and state.get("pending_scene"):
+                for frame in data.get("queue", ()):
+                    if not frame["who"] and frame["turn"] == boundary:
+                        frame["turn"] = state["turn"]
+            data["place"] = state["location"]
+            data["last"] = min(boundary, data.get("last", 0))
+            data["started"] = bool(data["queue"] or data["drawn"])
+        if data["mode"] != "off" and before is not None:
+            try:
+                keyart.capture(data, before, state)
+            except (KeyError, TypeError, ValueError, AttributeError):
+                log.warning("Skipped incompatible campaign frame")
+                data["failed"] = True
+        if data["mode"] != "off" and not data.get("failed"):
+            if state.get("pending_scene") and any(
+                not f["who"] and f["turn"] == state["turn"] for f in data.get("queue", ())
+            ):
+                data["waiting_turn"] = state["turn"]
+            else:
+                data["due"] = time.time() + (IDLE_SECONDS if data["mode"] == "idle" else 0)
+        self._save_album(key, data)
+
+    def finish_capture(self, key, state):
+        """Release the pending scene only after the matching narration was saved."""
+        data = self._album(key)
+        if data.get("waiting_turn") != state["turn"]:
+            return
+        data.pop("waiting_turn")
+        for frame in data["queue"]:
+            if not frame["who"] and frame["turn"] == state["turn"]:
+                try:
+                    frame.update(keyart.compose_frame(state, direction=frame.get("reason", "")))
+                except (KeyError, TypeError, ValueError, AttributeError):
+                    data["failed"] = True
+                else:
+                    data["due"] = time.time() + (IDLE_SECONDS if data["mode"] == "idle" else 0)
+        self._save_album(key, data)
+
+    def _wake_album(self) -> bool:
+        with self._album_lock:
+            if self._album_stop.is_set():
+                return False
+            self._album_signal.set()
+            if not self._album_worker or not self._album_worker.is_alive():
+                worker = threading.Thread(
+                    target=self._run_album, daemon=True, name="ely-gm-album"
+                )
+                try:
+                    worker.start()
+                except RuntimeError as exc:
+                    self._album_worker = None
+                    log.warning("Album queue could not start (%s)", type(exc).__name__)
+                    return False
+                self._album_worker = worker
+            return True
+
+    def _run_album(self):
+        while not self._album_stop.is_set():
+            self._album_signal.clear()
+            if self._album_stop.is_set():
+                break
+            try:
+                row = self.db.execute(
+                    "SELECT scope,campaign,due FROM gm_album WHERE due IS NOT NULL ORDER BY due LIMIT 1"
+                ).fetchone()
+                if not row or row[2] > time.time():
+                    self._album_signal.wait(
+                        max(0, row[2] - time.time()) if row else None
+                    )
+                    continue
+                token = set_scope(row[0])
+                try:
+                    self._draw_batch(row[1])
+                    with self._album_lock:
+                        self._album_claim = None
+                finally:
+                    reset_scope(token)
+            except Exception:
+                log.exception("Cannot process campaign album")
+                self._album_stop.wait(10)
+
+    def _draw_batch(self, key):
+        ctx = self.ctx
+        if ctx is None or self._album_stop.is_set():
+            return
+        scope = current_scope()
+        lease = secrets.token_hex(16)
+        with self.db.transaction("gm.frames.claim"):
+            with self._album_lock:
+                if self._album_stop.is_set():
+                    return
+                self._album_claim = scope, key, lease
+            changed = self.db.execute(
+                "UPDATE gm_album SET due=NULL WHERE scope=? AND campaign=? AND due<=?",
+                (scope, key, time.time()),
+            )
+            if not changed.rowcount:
+                return
+            data = self._album(key)
+            studio = self._studio()
+            if not studio or not self._allowed(scope) or not self._read(key):
+                data.pop("lease", None)
+                data.pop("due", None)
+                data["failed"] = True
+                self._save_album(key, data)
+                return
+            frames = [
+                f
+                for f in data["queue"]
+                if not data.get("only") or f["id"] == data["only"]
+            ]
+            data.update(lease=lease, due=time.time() + 3600)
+            self._save_album(key, data)
+
+        def cancelled():
+            return (
+                self._album_stop.is_set()
+                or self.ctx is not ctx
+                or self._studio() is not studio
+                or not self._allowed(scope)
+                or self._album(key).get("lease") != lease
+            )
+
+        done = []
+        root = Path(ctx.home) / "imagegen" / "out"
+        try:
+            jobs = list(keyart.with_references(data, frames, root))
+            if not cancelled():
+                studio.draw_album(scope, jobs, cancelled, done)
+        except Exception:
+            log.exception("Imagine failed to draw campaign frames")
+        if self.ctx is not ctx or self._album_stop.is_set():
+            return
+        with self.db.transaction("gm.frames.finish"):
+            self.db.execute(
+                "UPDATE gm_album SET due=due WHERE scope=? AND campaign=?", (scope, key)
+            )
+            data = self._album(key)
+            if data.get("lease") != lease:
+                return
+            data.pop("lease")
+            data.pop("only", None)
+            data.pop("due", None)
+            saved = set()
+            if self._studio() is studio and self._allowed(scope):
+                for frame, filename in done:
+                    name = keyart.output(root, filename)
+                    if name:
+                        card = {
+                            k: frame[k]
+                            for k in ("id", "turn", "who", "place", "identity", "seed")
+                        }
+                        data.setdefault("drawn", []).append({**card, "file": name})
+                        saved.add(frame["id"])
+            data["drawn"] = data.get("drawn", [])[-keyart.DRAWN_MAX :]
+            data["queue"] = [f for f in data["queue"] if f["id"] not in saved]
+            if len(saved) != len(frames):
+                data["failed"] = True
+            elif data["queue"] and data.get("mode") != "off":
+                data["due"] = time.time() + (
+                    IDLE_SECONDS if data["mode"] == "idle" else 0
+                )
+            self._save_album(key, data)

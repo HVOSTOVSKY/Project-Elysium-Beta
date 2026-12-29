@@ -1,0 +1,319 @@
+import { ConsoleTheme as Theme } from "theme.slint";
+import { Icon } from "widgets.slint";
+
+export global DawHint {
+    in-out property <string> text;
+}
+
+export struct DFit {
+    seq: int,
+    a: float,
+    b: float,
+}
+
+export global DawView {
+    in-out property <DFit> pl-fit;
+    in-out property <DFit> roll-fit;
+    in-out property <float> pl-a;
+    in-out property <float> pl-b;
+    in-out property <float> roll-a;
+    in-out property <float> roll-b;
+    in-out property <string> roll-lane-name: "Сила";
+    in-out property <bool> roll-lane-bi;
+    in-out property <bool> roll-lane-deaf;
+}
+
+export global DawGrid {
+    pure public function step(ppb: length, bpb: float) -> float {
+        return ppb * 0.0625 >= 12px ? 0.0625 : (ppb * 0.125 >= 12px ? 0.125 : (ppb * 0.25 >= 12px ? 0.25
+            : (ppb * 0.5 >= 12px ? 0.5 : (ppb >= 12px ? 1 : (ppb * bpb >= 12px ? bpb
+            : (ppb * bpb * 4 >= 12px ? bpb * 4 : (ppb * bpb * 16 >= 12px ? bpb * 16 : bpb * 64)))))));
+    }
+}
+
+export struct DParam {
+    id: string,
+    label: string,
+    value: float,
+    lo: float,
+    hi: float,
+    def: float,
+    unit: string,
+    log: bool,
+    choice: string,
+    automatable: bool,
+    mod-amt: float,
+    mod-bi: bool,
+    modable: bool,
+}
+
+export struct DPItem {
+    name: string,
+    on: bool,
+    mix: float,
+    mix-id: string,
+    params: [DParam],
+}
+
+export struct DBranch {
+    title: string,
+    items: [DPItem],
+}
+
+export struct DPt {
+    x: float,
+    y: float,
+}
+
+export struct DFxWin {
+    ins: int,
+    slot: int,
+    name: string,
+    title: string,
+    params: [DParam],
+    curve: string,
+    curve2: string, // Analyzer waveform
+    graph: string,  // freq / time / level / scope
+    mix: float,
+    on: bool,
+    branches: [DBranch],
+    nodes: [DPt],   // EQ graph nodes in normalized coordinates
+    ghosts: [DPt],  // Current bell positions including modulation
+    curve3: string, // Analyzer overlay
+    curve4: string, // Overlay waveform
+    curve5: string, // Spectrum peak hold
+    gr: float,      // Compressor gain reduction in dB
+    note: string,   // Currently audible pitch
+}
+
+export component Knob inherits Rectangle {
+    in property <float> value;
+    in property <float> lo: 0;
+    in property <float> hi: 1;
+    in property <float> def: 0;
+    in property <string> label;
+    in property <string> unit: "%";
+    in property <string> hint-extra;
+    in property <bool> log;
+    in property <length> size: 26px;
+    in property <color> tint: Theme.accent;
+    in property <float> mod-amt;
+    in property <bool> mod-bi;
+    in property <bool> armed;
+    in property <color> mod-tint: #6ee7ff;
+    callback changed(float, bool);
+    callback context();
+    callback mod-changed(float, bool);
+    callback mod-clear();
+    out property <string> readout: root.armed ? ("→ " + round(root.m * 100) + "%") : root.fmt(root.v);
+    out property <string> value-text: root.fmt(root.v);
+    property <float> mod-drag: -1000;
+    property <float> start-mod;
+    property <float> m: mod-drag > -999 ? mod-drag : mod-amt;
+    property <float> m0: clamp(mod-bi ? norm - abs(m) : min(norm, norm + m), 0, 1);
+    property <float> m1: clamp(mod-bi ? norm + abs(m) : max(norm, norm + m), 0, 1);
+    property <float> drag: -1000000;
+    property <float> v: drag > -999999 ? drag : value;
+    property <float> norm: clamp(log ? Math.log(max(v, lo) / lo, 10) / Math.log(hi / lo, 10) : (v - lo) / (hi - lo), 0, 1);
+    property <float> start-norm;
+    property <bool> fine;
+    property <float> zero: (lo < 0 && hi > 0) ? (0 - lo) / (hi - lo) : 0;
+    property <angle> a: (-135 + 270 * norm) * 1deg;
+    property <angle> a0: (-135 + 270 * zero) * 1deg;
+    width: size;
+    height: size;
+    pure function from-norm(n: float) -> float {
+        return log ? lo * Math.pow(hi / lo, clamp(n, 0, 1)) : lo + clamp(n, 0, 1) * (hi - lo);
+    }
+    pure function fmt(x: float) -> string {
+        if unit == "%" { return round(x * 100) + "%"; }
+        if unit == "pan" { return abs(x) < 0.005 ? "центр" : (round(abs(x) * 100) + (x < 0 ? "% Л" : "% П")); }
+        if unit == "Гц" { return x >= 1000 ? (round(x / 100) / 10) + " кГц" : round(x) + " Гц"; }
+        if unit == "Hz" { return x >= 1000 ? (round(x / 100) / 10) + " kHz" : (x < 10 ? (round(x * 100) / 100) : round(x)) + " Hz"; }
+        if unit == "s" { return x < 1 ? round(x * 1000) + " ms" : (round(x * 100) / 100) + " s"; }
+        if unit == "vol" { return x < 0.0001 ? "−∞ дБ" : (round(20 * Math.log(x / 0.8, 10) * 10) / 10) + " дБ"; }
+        if unit == "с" { return x < 1 ? round(x * 1000) + " мс" : (round(x * 100) / 100) + " с"; }
+        return (round(x * 100) / 100) + (unit == "" ? "" : " " + unit);
+    }
+    function hint() {
+        DawHint.text = root.label + " · " + root.fmt(root.v) + root.hint-extra;
+    }
+    Rectangle {
+        border-radius: self.width / 2;
+        background: #0c0914;
+        border-width: 1px;
+        border-color: ta.has-hover ? Theme.line-2 : Theme.line;
+    }
+    Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 100;
+        viewbox-height: 100;
+        commands: "M 21.7 78.3 A 40 40 0 1 1 78.3 78.3";
+        stroke: #ffffff18;
+        stroke-width: 3px;
+    }
+    Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 100;
+        viewbox-height: 100;
+        commands: "M " + (50 + 40 * sin(root.a0)) + " " + (50 - 40 * cos(root.a0)) + " A 40 40 0 " + (abs((root.a - root.a0) / 1deg) > 180 ? 1 : 0) + " " + (root.a > root.a0 ? 1 : 0) + " " + (50 + 40 * sin(root.a)) + " " + (50 - 40 * cos(root.a));
+        stroke: root.tint;
+        stroke-width: 3px;
+    }
+    Rectangle {
+        x: parent.width * (0.5 + 0.28 * sin(root.a)) - 2px;
+        y: parent.height * (0.5 - 0.28 * cos(root.a)) - 2px;
+        width: 4px;
+        height: 4px;
+        border-radius: 2px;
+        background: Theme.ink;
+    }
+    if abs(root.m) > 0.004 || root.armed: Path {
+        property <angle> b0: (-135 + 270 * root.m0) * 1deg;
+        property <angle> b1: (-135 + 270 * max(root.m1, root.m0 + 0.003)) * 1deg;
+        width: parent.width + 8px;
+        height: parent.height + 8px;
+        x: -4px;
+        y: -4px;
+        viewbox-width: 100;
+        viewbox-height: 100;
+        commands: "M " + (50 + 46 * sin(self.b0)) + " " + (50 - 46 * cos(self.b0)) + " A 46 46 0 " + ((self.b1 - self.b0) / 1deg > 180 ? 1 : 0) + " 1 " + (50 + 46 * sin(self.b1)) + " " + (50 - 46 * cos(self.b1));
+        stroke: root.armed ? root.mod-tint : root.mod-tint.with-alpha(0.75);
+        stroke-width: 3px;
+    }
+    if root.armed: Rectangle {
+        border-radius: self.width / 2;
+        border-width: 1px;
+        border-color: root.mod-tint.with-alpha(0.6);
+    }
+    ta := TouchArea {
+        mouse-cursor: ns-resize;
+        changed has-hover => {
+            if self.has-hover {
+                if root.armed { DawHint.text = root.label + " · тяни: глубина модуляции " + round(root.m * 100) + "% · ПКМ — снять"; }
+                else { root.hint(); }
+            }
+        }
+        pointer-event(ev) => {
+            if root.armed {
+                if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right {
+                    root.mod-clear();
+                } else if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left {
+                    root.start-mod = root.mod-amt;
+                    root.fine = ev.modifiers.control;
+                } else if ev.kind == PointerEventKind.up && ev.button == PointerEventButton.left && root.mod-drag > -999 {
+                    root.mod-changed(root.mod-drag, true);
+                    root.mod-drag = -1000;
+                }
+                return;
+            }
+            if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right {
+                root.context();
+            } else if ev.kind == PointerEventKind.down && (ev.button == PointerEventButton.middle || (ev.button == PointerEventButton.left && ev.modifiers.alt)) {
+                root.changed(root.def, true);
+                root.drag = -1000000;
+            } else if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left {
+                root.start-norm = root.norm;
+                root.fine = ev.modifiers.control;
+            } else if ev.kind == PointerEventKind.up && ev.button == PointerEventButton.left && root.drag > -999999 {
+                root.changed(root.drag, true);
+                root.drag = -1000000;
+            }
+        }
+        moved => {
+            if self.pressed && root.armed {
+                root.mod-drag = clamp(root.start-mod + (self.pressed-y - self.mouse-y) / (root.fine ? 900px : 160px), -1, 1);
+                root.mod-changed(root.mod-drag, false);
+                DawHint.text = root.label + " · глубина " + round(root.mod-drag * 100) + "%";
+            } else if self.pressed {
+                root.drag = root.from-norm(root.start-norm + (self.pressed-y - self.mouse-y) / (root.fine ? 900px : 160px));
+                root.changed(root.drag, false);
+                root.hint();
+            }
+        }
+        double-clicked => { if !root.armed { root.changed(root.def, true); } }
+        scroll-event(ev) => {
+            if ev.delta-y == 0px || root.armed { return reject; }
+            root.drag = root.from-norm(root.norm + (ev.delta-y > 0px ? 0.02 : -0.02) * (ev.modifiers.control ? 0.25 : 1));
+            root.changed(root.drag, false);
+            root.wheel-at = animation-tick();
+            root.wheel-on = true;
+            root.hint();
+            accept
+        }
+    }
+    property <duration> wheel-at;
+    property <bool> wheel-on;
+    Timer {
+        interval: 120ms;
+        running: root.wheel-on;
+        triggered => {
+            if animation-tick() - root.wheel-at >= 350ms {
+                root.wheel-on = false;
+                root.changed(root.drag, true);
+                root.drag = -1000000;
+            }
+        }
+    }
+}
+
+export component Led inherits Rectangle {
+    in property <bool> on;
+    in property <color> tint: #6fe39a;
+    in property <string> hint;
+    callback clicked;
+    callback right;
+    width: 12px;
+    height: 12px;
+    border-radius: 6px;
+    background: on ? tint : #2a2433;
+    border-width: 1px;
+    border-color: on ? tint.brighter(0.3) : #00000080;
+    drop-shadow-blur: on ? 6px : 0px;
+    drop-shadow-color: tint.with-alpha(0.6);
+    TouchArea {
+        x: -4px;
+        y: -4px;
+        width: parent.width + 8px;
+        height: parent.height + 8px;
+        mouse-cursor: MouseCursor.pointer;
+        changed has-hover => { if self.has-hover && root.hint != "" { DawHint.text = root.hint; } }
+        pointer-event(ev) => {
+            if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right { root.right(); }
+        }
+        clicked => { root.clicked(); }
+    }
+}
+
+export component Btn inherits Rectangle {
+    in property <string> text;
+    in property <bool> on;
+    in property <string> hint;
+    in property <color> tint: Theme.accent;
+    in property <length> pad: 9px;
+    in property <string> font;
+    callback clicked;
+    callback right;
+    callback wheel(int);
+    height: 24px;
+    width: max(24px, t.preferred-width + root.pad * 2);
+    border-radius: 6px;
+    background: on ? tint.with-alpha(0.32) : (ta.has-hover ? #ffffff14 : #ffffff08);
+    border-width: 1px;
+    border-color: on ? tint : #ffffff14;
+    t := Text { text: root.text; font-size: 11.5px; font-family: root.font; color: root.on ? Theme.ink : Theme.dim; vertical-alignment: center; horizontal-alignment: center; }
+    ta := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        changed has-hover => { if self.has-hover && root.hint != "" { DawHint.text = root.hint; } }
+        clicked => { root.clicked(); }
+        pointer-event(ev) => {
+            if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right { root.right(); }
+        }
+        scroll-event(ev) => {
+            root.wheel(ev.delta-y > 0 ? -1 : 1);
+            accept
+        }
+    }
+}

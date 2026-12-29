@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Улун «Тёплый камень» — коробка, которую хочется повертеть</title>
+<!-- Build a product from transformed CSS surfaces. Check the silhouette from each angle and provide a stable resting view. -->
+
+<style>
+:root{
+  --paper:#efe7d8; --ink:#1f2622; --dim:#6a6a5e; --line:#d6ccb8;
+  --tea:#24453b; --tea2:#2f5a4d; --clay:#b5532f; --gold:#c7a25a; --cream:#f7f1e4;
+  --display:"Yeseva One",Georgia,serif; --body:Lora,Georgia,serif;
+  --ease:cubic-bezier(.2,.7,.2,1);
+  --w:min(200px,42vw); --h:calc(var(--w) * 1.55); --d:calc(var(--w) * .62);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--paper);color:var(--ink);font:400 18px/1.6 var(--body);-webkit-font-smoothing:antialiased;overflow-x:hidden}
+.wrap{max-width:1220px;margin:0 auto;padding:0 clamp(16px,4vw,48px)}
+.sc{font:600 13px/1.3 var(--body);letter-spacing:.04em;color:var(--clay)}
+
+.hero{display:grid;grid-template-columns:5fr 7fr;gap:clamp(20px,4vw,60px);align-items:center;min-height:100svh;padding:40px 0}
+h1{font:400 clamp(44px,6vw,92px)/.98 var(--display);letter-spacing:-.01em;margin:14px 0 20px;text-wrap:balance}
+.lede{color:var(--dim);max-width:38ch}
+.buy{display:flex;align-items:center;gap:18px;margin-top:28px;flex-wrap:wrap}
+.buy b{font:400 34px/1 var(--display)}
+.buy a{background:var(--tea);color:var(--cream);text-decoration:none;padding:14px 22px;border-radius:3px;font-weight:600;min-height:48px;display:inline-flex;align-items:center}
+.buy a:focus-visible{outline:2px solid var(--clay);outline-offset:3px}
+.buy small{color:var(--dim);font-size:14px}
+
+.scene{perspective:1100px;display:grid;place-items:center;min-height:clamp(380px,60vh,560px);touch-action:pan-y;cursor:grab;position:relative}
+.scene:active{cursor:grabbing}
+.scene::after{content:"";position:absolute;bottom:8%;width:calc(var(--w) * 1.3);height:26px;border-radius:50%;
+  background:radial-gradient(closest-side,rgba(31,38,34,.28),transparent);pointer-events:none}
+.box{width:var(--w);height:var(--h);position:relative;transform-style:preserve-3d;
+  transform:rotateX(var(--rx,-12deg)) rotateY(var(--ry,-28deg))}
+.face{position:absolute;left:50%;top:50%;backface-visibility:hidden;overflow:hidden}
+.fr,.bk{width:var(--w);height:var(--h);margin:calc(var(--h) / -2) 0 0 calc(var(--w) / -2)}
+.sd,.sd2{width:var(--d);height:var(--h);margin:calc(var(--h) / -2) 0 0 calc(var(--d) / -2)}
+.tp,.bt{width:var(--w);height:var(--d);margin:calc(var(--d) / -2) 0 0 calc(var(--w) / -2)}
+.fr{transform:translateZ(calc(var(--d) / 2))}
+.bk{transform:rotateY(180deg) translateZ(calc(var(--d) / 2))}
+.sd{transform:rotateY(90deg) translateZ(calc(var(--w) / 2))}
+.sd2{transform:rotateY(-90deg) translateZ(calc(var(--w) / 2))}
+.tp{transform:rotateX(90deg) translateZ(calc(var(--h) / 2))}
+.bt{transform:rotateX(-90deg) translateZ(calc(var(--h) / 2))}
+
+.fr{background:var(--tea);color:var(--cream);padding:9% 10%;display:flex;flex-direction:column;
+  background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.04) 0 2px,transparent 2px 9px)}
+.fr .brand{font:600 calc(var(--w) * .055)/1 var(--body);letter-spacing:.2em;text-transform:uppercase;color:var(--gold)}
+.fr .name{font:400 calc(var(--w) * .15)/.98 var(--display);margin-top:auto}
+.fr .kind{font:italic 400 calc(var(--w) * .07)/1.3 var(--body);margin-top:6%}
+.fr .seal{width:30%;aspect-ratio:1;border-radius:50%;border:2px solid var(--gold);margin-top:10%;display:grid;place-content:center;
+  text-align:center;font:600 calc(var(--w) * .045)/1.2 var(--body);color:var(--gold)}
+.fr .wt{margin-top:auto;display:flex;justify-content:space-between;font-size:calc(var(--w) * .055);border-top:1px solid rgba(247,241,228,.3);padding-top:5%}
+.sd,.sd2{background:var(--tea2);color:var(--cream);padding:10% 12%;font-size:calc(var(--w) * .05);line-height:1.4}
+.sd b,.sd2 b{display:block;font:400 calc(var(--w) * .07)/1.1 var(--display);margin-bottom:8%}
+.sd ol{padding-left:1.1em;display:grid;gap:6%}
+.bk{background:var(--cream);color:var(--ink);padding:9% 10%;font-size:calc(var(--w) * .05);line-height:1.45;display:flex;flex-direction:column;gap:5%}
+.bk b{font:400 calc(var(--w) * .075)/1.1 var(--display)}
+.code{margin-top:auto;height:18%;background:repeating-linear-gradient(90deg,var(--ink) 0 2px,transparent 2px 4px,var(--ink) 4px 5px,transparent 5px 8px,var(--ink) 8px 11px,transparent 11px 12px)}
+.tp,.bt{background:var(--tea);display:grid;place-content:center}
+.tp span{width:36%;aspect-ratio:1;border-radius:50%;border:2px solid var(--gold);display:grid;place-content:center;color:var(--gold);font:400 calc(var(--w) * .08)/1 var(--display)}
+.drag{position:absolute;bottom:0;font-size:13px;color:var(--dim)}
+
+section{padding:clamp(56px,8vw,110px) 0;border-top:1px solid var(--ink)}
+h2{font:400 clamp(30px,3.6vw,52px)/1.05 var(--display);max-width:18ch}
+.sorts{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(14px,2vw,28px);margin-top:36px}
+.sort{border-radius:4px;padding:22px;min-height:300px;display:flex;flex-direction:column;gap:10px;color:var(--cream);
+  transform:perspective(900px) rotateX(var(--tx,0)) rotateY(var(--ty,0));transition:transform .35s var(--ease);transform-style:preserve-3d}
+.sort h3{font:400 30px/1.05 var(--display);transform:translateZ(30px)}
+.sort p{font-size:15px;opacity:.9;transform:translateZ(18px)}
+.sort .meta{margin-top:auto;display:flex;justify-content:space-between;border-top:1px solid rgba(247,241,228,.3);padding-top:10px;font-size:14px;transform:translateZ(24px)}
+.s1{background:var(--tea)} .s2{background:var(--clay)} .s3{background:#3b3a52}
+
+.inside{display:grid;grid-template-columns:5fr 7fr;gap:clamp(20px,4vw,60px);align-items:center}
+.stack{position:relative;height:360px;perspective:1000px}
+.stack>div{position:absolute;left:50%;top:50%;width:min(300px,76vw);height:170px;margin:-85px 0 0 calc(min(300px,76vw) / -2);
+  border-radius:4px;display:flex;align-items:flex-end;padding:14px 16px;font-size:15px;font-weight:600;
+  transform:rotateX(58deg) rotateZ(-38deg) translateZ(calc(var(--i) * 14px));transition:transform .6s var(--ease);box-shadow:0 1px 0 rgba(0,0,0,.2)}
+.stack:hover>div,.stack:focus-within>div{transform:rotateX(58deg) rotateZ(-38deg) translateZ(calc(var(--i) * 58px))}
+.stack .l0{background:#cdbf9f;--i:0} .stack .l1{background:#9aa39a;--i:1;color:#fff}
+.stack .l2{background:#c0c4c8;--i:2} .stack .l3{background:var(--tea);--i:3;color:var(--cream)}
+.list{list-style:none;border-top:1px solid var(--ink)}
+.list li{display:grid;grid-template-columns:2.2em 1fr;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}
+.list li b{font:400 20px/1.2 var(--display)}
+.list li span{grid-column:2;color:var(--dim);font-size:15px}
+.list i{grid-row:span 2;width:1.4em;height:1.4em;border-radius:2px;display:block;margin-top:4px}
+
+@media(max-width:860px){
+  .hero,.inside{grid-template-columns:1fr}
+  .hero{min-height:auto;padding-top:48px}
+  .sorts{grid-template-columns:1fr}
+  .sort{min-height:220px}
+}
+@media(prefers-reduced-motion:reduce){.sort,.stack>div{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <div>
+    <p class="sc">Чайная лавка «Камелия» · осенний сбор 2026</p>
+    <h1>Улун «Тёплый камень»</h1>
+    <p class="lede">Тёмный улун средней ферментации с Уишаня. Обжарен на углях три раза —
+      во вкусе печёная груша, какао и немного дыма. Выдерживает семь проливов.</p>
+    <div class="buy"><b>1 450 ₽</b><a href="#">В корзину</a><small>100 г · хватит на 25 чайников</small></div>
+  </div>
+  <div class="scene" id="scene" aria-label="Коробка чая, её можно поворачивать">
+    <div class="box" id="box">
+      <div class="face fr"><span class="brand">Камелия</span><span class="name">Тёплый камень</span>
+        <span class="kind">улун, трижды обжаренный на углях</span><span class="seal">сбор<br>2026</span>
+        <span class="wt"><span>100 г</span><span>№ 07</span></span></div>
+      <div class="face bk"><b>Состав</b><span>Листовой улун (Camellia sinensis), провинция Фуцзянь, горы Уишань. Сбор — апрель 2026.</span>
+        <span>Хранить в сухом месте, вдали от пряностей.</span><div class="code"></div></div>
+      <div class="face sd"><b>Как заваривать</b><ol><li>95 °C, не кипяток</li><li>5 г на 100 мл</li><li>Первый пролив — 15 с</li><li>Каждый следующий +5 с</li></ol></div>
+      <div class="face sd2"><b>Вкус</b>Печёная груша, какао, лёгкий дым. Послевкусие — сладкое, долгое.</div>
+      <div class="face tp"><span>К</span></div>
+      <div class="face bt"></div>
+    </div>
+    <span class="drag">потяни, чтобы повернуть</span>
+  </div>
+</header>
+
+<section>
+  <h2>Три сорта осеннего сбора</h2>
+  <div class="sorts">
+    <article class="sort s1" data-tilt><h3>Тёплый камень</h3><p>Тёмный улун, угольная обжарка. Для холодных вечеров и долгих разговоров.</p><div class="meta"><span>100 г</span><b>1 450 ₽</b></div></article>
+    <article class="sort s2" data-tilt><h3>Красная глина</h3><p>Красный чай из Юньнани, мёд и сухофрукты. Можно с молоком.</p><div class="meta"><span>100 г</span><b>980 ₽</b></div></article>
+    <article class="sort s3" data-tilt><h3>Туман на склоне</h3><p>Светлый улун, цветочный и сливочный. Лучше всего — во второй половине дня.</p><div class="meta"><span>100 г</span><b>1 250 ₽</b></div></article>
+  </div>
+</section>
+
+<section class="inside">
+  <div><h2>Что внутри коробки</h2>
+    <ul class="list" style="margin-top:28px">
+      <li><i style="background:var(--tea)"></i><b>Коробка</b><span>Картон 1,5 мм, печать без ламинации — уходит в макулатуру.</span></li>
+      <li><i style="background:#c0c4c8"></i><b>Пакет с замком</b><span>Фольга и крафт, закрывается заново до последнего листа.</span></li>
+      <li><i style="background:#9aa39a"></i><b>Лист</b><span>100 г скрученного листа, без пыли и сечки.</span></li>
+      <li><i style="background:#cdbf9f"></i><b>Карточка</b><span>С температурой, временем проливов и именем мастера обжарки.</span></li>
+    </ul></div>
+  <div class="stack" tabindex="0" aria-label="Слои упаковки, наведи чтобы раскрыть">
+    <div class="l0">Карточка</div><div class="l1">Лист</div><div class="l2">Пакет с замком</div><div class="l3">Коробка</div>
+  </div>
+</section>
+
+</div>
+<script>
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+const box=document.getElementById('box'), scene=document.getElementById('scene');
+let ry=-28, rx=-12, drag=null, idle=true;
+scene.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,ry,rx};idle=false;scene.setPointerCapture(e.pointerId)});
+scene.addEventListener('pointermove',e=>{if(!drag)return;ry=drag.ry+(e.clientX-drag.x)*.5;rx=Math.max(-40,Math.min(30,drag.rx-(e.clientY-drag.y)*.3));paint()});
+scene.addEventListener('pointerup',()=>{drag=null;setTimeout(()=>idle=true,2500)});
+function paint(){box.style.setProperty('--ry',ry+'deg');box.style.setProperty('--rx',rx+'deg')}
+(function spin(){if(idle&&!still){ry+=.12;paint()}requestAnimationFrame(spin)})();
+
+document.querySelectorAll('[data-tilt]').forEach(c=>{
+  if(still)return;
+  c.addEventListener('pointermove',e=>{const r=c.getBoundingClientRect();
+    c.style.setProperty('--ty',((e.clientX-r.left)/r.width-.5)*14+'deg');
+    c.style.setProperty('--tx',(.5-(e.clientY-r.top)/r.height)*10+'deg')});
+  c.addEventListener('pointerleave',()=>{c.style.setProperty('--tx','0deg');c.style.setProperty('--ty','0deg')});
+});
+</script>
+</body></html>

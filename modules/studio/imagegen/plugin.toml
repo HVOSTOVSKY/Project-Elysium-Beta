@@ -1,0 +1,7 @@
+name = "imagegen"
+version = "0.1.0"
+description = "Generate and edit images with local models and CivitAI assets"
+provides = ["tool:image_registry", "tool:imagine_draw"]
+permissions = ["net"]
+enabled = true
+requires = ['comfyui']

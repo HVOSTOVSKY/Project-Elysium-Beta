@@ -1,0 +1,1356 @@
+import { Theme } from "theme.slint";
+import { Icon, Button, ShelfState } from "widgets.slint";
+import { Btn, DawHint } from "daw_kit.slint";
+import { ListView } from "std-widgets.slint";
+
+export struct DzDoc { id: string, title: string, preset: string, frames: int, size: string, when: string, thumb: image }
+
+export struct DzLayer { id: string, name: string, icon: string, depth: int, selected: bool, visible: bool, locked: bool, index: int }
+
+export struct DzBox { x: float, y: float, w: float, h: float, rot: float }
+
+export struct DzSwatch { name: string, hex: string, color: color }
+
+export struct DzShape { key: string, name: string, d: string }
+
+export struct DzBrush { size: float, smooth: float, taper: float, opacity: float, color: string, swatch: color, pen: bool }
+
+export struct DzEdit { on: bool, x: float, y: float, w: float, h: float, text: string, size: float, font: string, color: color }
+
+export struct DzPick { on: bool, target: string, h: float, s: float, v: float, a: float }
+
+export struct DzHist { label: string, k: int, done: bool, current: bool }
+
+export struct DzOver { id: string, name: string, text: string }
+
+export struct DzAnim { on: bool, t: float, dur: float, fps: int, playing: bool, onion: bool,
+    has-prev: bool, has-next: bool, prev: image, next: image, sel-keys: bool, ease: string }
+
+export struct DzEliza { open: bool, busy: bool }
+
+export struct DzSay { me: bool, text: string }
+
+export struct DzPt { x: float, y: float, el: int, which: int, anchor: bool }
+
+export struct DzLive { on: bool, x: float, y: float, w: float, h: float, img: image }
+
+export struct DzRaster { on: bool, size: float, hard: float, opacity: float, spacing: float, smooth: float, tol: float, mode: string, lock: bool, on-mask: bool }
+
+export struct DzProps {
+    has: bool, kind: string, name: string,
+    x: float, y: float, w: float, h: float, rot: float, opacity: float, radius: float,
+    blend: string, blend-name: string,
+    fill: string, fill-color: color, has-fill: bool, fill-kind: int, fill2: string, fill2-color: color,
+    stroke: string, stroke-color: color, stroke-w: float, round: bool, dash: bool,
+    text: string, font: string, size: float, weight: int, italic: bool, line: float, tracking: float, align: int,
+    shadow: bool, sx: float, sy: float, sblur: float, scolor: string, blur: float,
+    is-text: bool, is-shape: bool, is-poly: bool, sides: int, star: float, count: int,
+    raster: bool, clip: bool, lock-alpha: bool, wrap: bool,
+    component: bool, is-instance: bool, instances: int, overridden: bool, has-mask: bool, mask-edit: bool,
+    container: bool, layout: string, gap: float, pad: float, lalign: string, hug: bool, boolean: string,
+    brightness: float, contrast: float, saturation: float, hue: float, sharpen: float, invert: bool,
+}
+
+
+component Field inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <string> hint;
+    callback commit(string);
+    callback edit(string);
+    height: 26px;
+    border-radius: 6px;
+    background: #ffffff0a;
+    border-width: 1px;
+    border-color: inp.has-focus ? Theme.accent : (fta.has-hover ? Theme.line-2 : Theme.line);
+    changed value => { inp.text = root.value; }
+    fta := TouchArea { changed has-hover => { if self.has-hover && root.hint != "" { DawHint.text = root.hint; } } }
+    HorizontalLayout {
+        padding-left: 7px;
+        padding-right: 6px;
+        spacing: 5px;
+        if root.label != "": Text { text: root.label; color: Theme.faint; font-size: 10.5px; vertical-alignment: center; }
+        inp := TextInput {
+            text: root.value;
+            color: Theme.ink;
+            font-size: 12px;
+            vertical-alignment: center;
+            single-line: true;
+            selection-background-color: Theme.accent.with-alpha(0.35);
+            accepted => { root.commit(self.text); }
+            edited => { root.edit(self.text); }
+        }
+    }
+}
+
+component Slider inherits Rectangle {
+    in property <float> min: 0;
+    in property <float> max: 100;
+    in property <float> value;
+    in property <string> label;
+    in property <string> shown;
+    callback changed-to(float);
+    height: 26px;
+    min-width: 120px;
+    HorizontalLayout {
+        spacing: 6px;
+        Text { text: root.label; color: Theme.faint; font-size: 11px; vertical-alignment: center; }
+        track := Rectangle {
+            min-width: 80px;
+            horizontal-stretch: 1;
+            Rectangle { y: (parent.height - 4px) / 2; height: 4px; border-radius: 2px; background: #ffffff18; }
+            Rectangle { y: (parent.height - 4px) / 2; height: 4px; border-radius: 2px; background: Theme.accent;
+                width: parent.width * (root.value - root.min) / (root.max - root.min); }
+            Rectangle {
+                x: parent.width * (root.value - root.min) / (root.max - root.min) - 6px;
+                y: (parent.height - 12px) / 2; width: 12px; height: 12px; border-radius: 6px;
+                background: white; border-width: 2px; border-color: Theme.accent;
+            }
+            TouchArea {
+                mouse-cursor: MouseCursor.ew-resize;
+                pointer-event(e) => {
+                    if e.kind == PointerEventKind.down { root.changed-to(root.min + clamp(self.mouse-x / self.width, 0, 1) * (root.max - root.min)); }
+                }
+                moved => { root.changed-to(root.min + clamp(self.mouse-x / self.width, 0, 1) * (root.max - root.min)); }
+                scroll-event(e) => { root.changed-to(clamp(root.value + (e.delta-y > 0 ? 1 : -1) * (root.max - root.min) / 50, root.min, root.max)); accept }
+            }
+        }
+        Text { text: root.shown; color: Theme.dim; font-size: 11px; vertical-alignment: center; min-width: 34px; }
+    }
+}
+
+component ToolBtn inherits Rectangle {
+    in property <string> d;
+    in property <bool> on;
+    in property <string> hint;
+    in property <bool> more;
+    callback clicked;
+    callback right;
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    background: on ? Theme.accent.with-alpha(0.32) : (ta.has-hover ? #ffffff12 : transparent);
+    Icon { d: root.d; tint: root.on ? Theme.ink : Theme.dim; x: 7px; y: 7px; }
+    if root.more: Path { x: parent.width - 9px; y: parent.height - 9px; width: 5px; height: 5px; commands: "M5 0L5 5L0 5Z"; fill: Theme.faint; viewbox-width: 5; viewbox-height: 5; }
+    ta := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        changed has-hover => { if self.has-hover { DawHint.text = root.hint; } }
+        clicked => { root.clicked(); }
+        pointer-event(e) => { if e.kind == PointerEventKind.down && e.button == PointerEventButton.right { root.right(); } }
+    }
+}
+
+component Chip inherits Rectangle {
+    in property <color> c;
+    in property <string> hint;
+    callback clicked;
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    Rectangle { border-radius: 6px; background: #c8c8d0; clip: true;
+        Rectangle { x: 0; y: 0; width: 50%; height: 50%; background: #ffffff; }
+        Rectangle { x: parent.width / 2; y: parent.height / 2; width: 50%; height: 50%; background: #ffffff; } }
+    Rectangle { border-radius: 6px; background: root.c; border-width: 1px; border-color: Theme.line-2; }
+    TouchArea { mouse-cursor: MouseCursor.pointer; changed has-hover => { if self.has-hover && root.hint != "" { DawHint.text = root.hint; } } clicked => { root.clicked(); } }
+}
+
+component Section inherits VerticalLayout {
+    in property <string> title;
+    spacing: 6px;
+    padding-top: 4px;
+    padding-bottom: 8px;
+    Rectangle { height: 1px; background: Theme.line; }
+    Text { text: root.title; color: Theme.ink; font-size: 11.5px; font-weight: 700; }
+    @children
+}
+
+component IconBtn inherits Rectangle {
+    in property <string> d;
+    in property <string> hint;
+    in property <bool> on;
+    callback clicked;
+    width: 28px;
+    height: 26px;
+    border-radius: 6px;
+    background: on ? Theme.accent.with-alpha(0.3) : (ta.has-hover ? #ffffff14 : #ffffff06);
+    Icon { d: root.d; width: 16px; height: 16px; x: 6px; y: 5px; tint: Theme.dim; }
+    ta := TouchArea { mouse-cursor: MouseCursor.pointer; changed has-hover => { if self.has-hover { DawHint.text = root.hint; } } clicked => { root.clicked(); } }
+}
+
+
+export component DesignHome inherits Rectangle {
+    in property <bool> loading;
+    in property <string> error;
+    in property <[DzDoc]> docs;
+    callback act(string, string, float);
+    property <bool> creating;
+    property <string> cat: "Презентации";
+    property <string> nm: "Без названия";
+    property <string> nw: "1920";
+    property <string> nh: "1080";
+    property <string> bg: "white";
+    property <string> bghex: "#1b1430";
+    property <string> ren-id;
+    property <string> ren-title;
+    property <string> del-id;
+    property <string> del-title;
+    VerticalLayout {
+        padding: 24px;
+        spacing: 14px;
+        HorizontalLayout {
+            spacing: 10px;
+            Text { text: "Ирида · Документы"; font-size: 26px; color: Theme.ink; font-family: Theme.display-font; vertical-alignment: center; }
+            Rectangle { horizontal-stretch: 1; }
+            if root.docs.length > 0: Button { text: "Обновить"; kind: "ghost"; enabled: !root.loading; clicked => { root.act("list", "", 0); } }
+            Button { text: "Открыть файл…"; kind: "ghost"; about: "PNG, JPEG, WebP, GIF или SVG — документ по размеру картинки"; clicked => { root.act("open-file", "", 0); } }
+            Button { text: "+ Новый документ"; clicked => { root.creating = true; } }
+        }
+        if root.docs.length > 0: Text {
+            text: root.loading ? "Обновляю список…" : root.error != "" ? "Не удалось обновить · " + root.error : "Недавние · " + root.docs.length;
+            font-size: 14px; color: root.error == "" ? Theme.dim : Theme.red; overflow: elide;
+        }
+        if root.docs.length == 0: Rectangle {
+            vertical-stretch: 1;
+            ShelfState {
+                width: min(550px, parent.width - 16px);
+                loading: root.loading; error: root.error;
+                heading: "Первый документ";
+                hint: "Создай макет для презентации или открой изображение. Подойдут PNG, JPEG, WebP, GIF и SVG.";
+                glyph: "M3 4h18v16H3zM3 17l5-6 5 5 3-3 5 5M15 8h1";
+                retry => { root.act("list", "", 0); }
+            }
+        }
+        if root.docs.length > 0: Flickable {
+            vertical-stretch: 1;
+            property <int> cols: max(1, Math.floor((self.width / 1px + 16) / 266));
+            content-height: Math.ceil(root.docs.length / self.cols) * 254px;
+            for d[i] in root.docs: Rectangle {
+                x: Math.mod(i, parent.cols) * (self.width + 16px);
+                y: Math.floor(i / parent.cols) * 254px;
+                width: (parent.width + 16px) / parent.cols - 16px;
+                height: 238px;
+                border-radius: 12px;
+                background: card.has-hover ? Theme.hover : Theme.panel;
+                border-width: 1px;
+                border-color: keys.has-focus ? Theme.ink : card.has-hover ? Theme.accent : Theme.line;
+                accessible-role: button;
+                accessible-label: "Открыть " + d.title;
+                accessible-action-default => { root.act("open", d.id, 0); }
+                keys := FocusScope {
+                    key-pressed(e) => {
+                        if e.text == Key.Return || e.text == " " { if !e.repeat { root.act("open", d.id, 0); } return accept; }
+                        reject
+                    }
+                }
+                card := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.act("open", d.id, 0); } }
+                Rectangle {
+                    x: 10px; y: 10px; width: parent.width - 20px; height: 130px; border-radius: 8px; clip: true;
+                    background: #c8c8d020;
+                    Image { width: parent.width; height: parent.height; source: d.thumb; image-fit: contain; }
+                }
+                Text { x: 12px; y: 146px; width: parent.width - 24px; text: d.title; color: Theme.ink; font-size: 15px; font-weight: 600; overflow: elide; }
+                Text { x: 12px; y: 168px; width: parent.width - 24px; text: (d.size != "" ? d.size + " · " : "") + d.when; color: Theme.dim; font-size: 13px; overflow: elide; }
+                HorizontalLayout {
+                    x: 10px; y: 196px; width: parent.width - 20px; height: 30px; spacing: 6px; alignment: end;
+                    Button { text: "Имя"; small: true; kind: "ghost"; clicked => { root.ren-id = d.id; root.ren-title = d.title; } }
+                    Button { text: "Копия"; small: true; kind: "ghost"; clicked => { root.act("doc-copy", d.id, 0); } }
+                    Button { text: "Удалить"; small: true; kind: "ghost"; clicked => { root.del-id = d.id; root.del-title = d.title; } }
+                }
+            }
+        }
+    }
+
+    if root.creating: Rectangle {
+        background: #000000a0;
+        TouchArea { clicked => { root.creating = false; } }
+        Rectangle {
+            width: min(parent.width - 60px, 860px);
+            height: min(parent.height - 60px, 560px);
+            border-radius: 16px;
+            background: Theme.panel-solid;
+            border-width: 1px;
+            border-color: Theme.line-2;
+            drop-shadow-blur: 30px;
+            drop-shadow-color: #000000a0;
+            TouchArea { }
+            HorizontalLayout {
+                VerticalLayout {
+                    padding: 18px;
+                    spacing: 10px;
+                    horizontal-stretch: 1;
+                    Text { text: "Новый документ"; font-size: 20px; color: Theme.ink; font-family: "Tenor Sans"; }
+                    HorizontalLayout { spacing: 4px; alignment: start;
+                        for c in ["Презентации", "Соцсети", "Печать", "Веб", "Логотипы"]: Btn { text: c; on: root.cat == c; height: 28px; clicked => { root.cat = c; } } }
+                    Flickable {
+                        vertical-stretch: 1;
+                        VerticalLayout {
+                            spacing: 4px;
+                            alignment: start;
+                            for p in [
+                                {c: "Презентации", t: "Слайд 16:9", w: 1920, h: 1080}, {c: "Презентации", t: "Слайд 4:3", w: 1440, h: 1080},
+                                {c: "Презентации", t: "Слайд 16:9 HD", w: 1280, h: 720}, {c: "Презентации", t: "Слайд 4K", w: 3840, h: 2160},
+                                {c: "Соцсети", t: "Пост 1:1", w: 1080, h: 1080}, {c: "Соцсети", t: "Пост 4:5", w: 1080, h: 1350},
+                                {c: "Соцсети", t: "Сторис / Reels 9:16", w: 1080, h: 1920}, {c: "Соцсети", t: "Обложка YouTube", w: 1280, h: 720},
+                                {c: "Соцсети", t: "Баннер канала YouTube", w: 2560, h: 1440}, {c: "Соцсети", t: "Обложка VK", w: 1590, h: 400},
+                                {c: "Соцсети", t: "Аватар", w: 800, h: 800},
+                                {c: "Печать", t: "A4 300 dpi", w: 2480, h: 3508}, {c: "Печать", t: "A4 150 dpi", w: 1240, h: 1754},
+                                {c: "Печать", t: "A5 300 dpi", w: 1748, h: 2480}, {c: "Печать", t: "A3 300 dpi", w: 3508, h: 4961},
+                                {c: "Печать", t: "Визитка 90×50 300 dpi", w: 1063, h: 591}, {c: "Печать", t: "Открытка 10×15 300 dpi", w: 1181, h: 1772},
+                                {c: "Веб", t: "Сайт 1440", w: 1440, h: 3200}, {c: "Веб", t: "Сайт 1920", w: 1920, h: 4000},
+                                {c: "Веб", t: "Телефон 390×844", w: 390, h: 844}, {c: "Веб", t: "Планшет 820×1180", w: 820, h: 1180},
+                                {c: "Веб", t: "Баннер 728×90", w: 728, h: 90},
+                                {c: "Логотипы", t: "Логотип 1024", w: 1024, h: 1024}, {c: "Логотипы", t: "Иконка 512", w: 512, h: 512},
+                                {c: "Логотипы", t: "Фавикон 64", w: 64, h: 64}, {c: "Логотипы", t: "Лого горизонтальное", w: 1600, h: 600}]: Rectangle {
+                                visible: p.c == root.cat;
+                                height: p.c == root.cat ? 40px : 0px;
+                                border-radius: 8px;
+                                background: root.nw.to-float() == p.w && root.nh.to-float() == p.h ? Theme.accent.with-alpha(0.22) : (pt.has-hover ? #ffffff10 : transparent);
+                                HorizontalLayout {
+                                    padding-left: 12px;
+                                    padding-right: 12px;
+                                    spacing: 10px;
+                                    Rectangle { width: 30px;
+                                        Rectangle { width: p.w > p.h ? 26px : 26px * p.w / p.h; height: p.w > p.h ? 26px * p.h / p.w : 26px;
+                                            border-width: 1px; border-color: Theme.dim; border-radius: 2px; } }
+                                    Text { text: p.t; color: Theme.ink; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; }
+                                    Text { text: p.w + " × " + p.h; color: Theme.faint; font-size: 12px; vertical-alignment: center; }
+                                }
+                                pt := TouchArea { clicked => { root.nw = p.w; root.nh = p.h; root.nm = p.t; } }
+                            }
+                        }
+                    }
+                }
+                Rectangle {
+                    width: 290px;
+                    background: #ffffff06;
+                    VerticalLayout {
+                        padding: 18px;
+                        spacing: 10px;
+                        alignment: start;
+                        Text { text: "Параметры"; color: Theme.ink; font-size: 14px; font-weight: 700; }
+                        Text { text: "Имя"; color: Theme.faint; font-size: 11px; }
+                        Rectangle { height: 30px; border-radius: 6px; background: #ffffff0a; border-width: 1px; border-color: Theme.line;
+                            TextInput { x: 8px; width: parent.width - 16px; text: root.nm; color: Theme.ink; font-size: 13px; vertical-alignment: center; single-line: true;
+                                edited => { root.nm = self.text; } } }
+                        HorizontalLayout { spacing: 8px;
+                            VerticalLayout { spacing: 4px;
+                                Text { text: "Ширина, pt"; color: Theme.faint; font-size: 11px; }
+                                Rectangle { height: 30px; border-radius: 6px; background: #ffffff0a; border-width: 1px; border-color: Theme.line;
+                                    wi := TextInput { x: 8px; width: parent.width - 16px; text: root.nw; color: Theme.ink; font-size: 13px; vertical-alignment: center; single-line: true;
+                                        edited => { root.nw = self.text; } changed text => { } } } }
+                            VerticalLayout { spacing: 4px;
+                                Text { text: "Высота, pt"; color: Theme.faint; font-size: 11px; }
+                                Rectangle { height: 30px; border-radius: 6px; background: #ffffff0a; border-width: 1px; border-color: Theme.line;
+                                    TextInput { x: 8px; width: parent.width - 16px; text: root.nh; color: Theme.ink; font-size: 13px; vertical-alignment: center; single-line: true;
+                                        edited => { root.nh = self.text; } } } }
+                        }
+                        HorizontalLayout { spacing: 6px; alignment: start;
+                            Text { text: "Ориентация"; color: Theme.faint; font-size: 11px; vertical-alignment: center; }
+                            Btn { text: "Книжная"; on: root.nh.to-float() >= root.nw.to-float(); clicked => { if root.nw.to-float() > root.nh.to-float() { let t = root.nw; root.nw = root.nh; root.nh = t; } } }
+                            Btn { text: "Альбомная"; on: root.nw.to-float() > root.nh.to-float(); clicked => { if root.nh.to-float() > root.nw.to-float() { let t = root.nw; root.nw = root.nh; root.nh = t; } } }
+                        }
+                        Text { text: "Фон"; color: Theme.faint; font-size: 11px; }
+                        HorizontalLayout { spacing: 4px; alignment: start;
+                            Btn { text: "Белый"; on: root.bg == "white"; clicked => { root.bg = "white"; } }
+                            Btn { text: "Прозрачный"; on: root.bg == "transparent"; clicked => { root.bg = "transparent"; } }
+                            Btn { text: "Чёрный"; on: root.bg == "black"; clicked => { root.bg = "black"; } }
+                            Btn { text: "Свой"; on: root.bg == "custom"; clicked => { root.bg = "custom"; } }
+                        }
+                        if root.bg == "custom": Rectangle { height: 30px; border-radius: 6px; background: #ffffff0a; border-width: 1px; border-color: Theme.line;
+                            TextInput { x: 8px; width: parent.width - 16px; text: root.bghex; color: Theme.ink; font-size: 13px; vertical-alignment: center; single-line: true;
+                                edited => { root.bghex = self.text; } } }
+                        Rectangle { height: 12px; }
+                        HorizontalLayout { spacing: 8px; alignment: end;
+                            Btn { text: "Отмена"; height: 32px; pad: 16px; clicked => { root.creating = false; } }
+                            Btn { text: "Создать"; height: 32px; pad: 20px; on: true;
+                                clicked => {
+                                    root.act("new-custom", root.nm + "|" + root.nw + "|" + root.nh + "|"
+                                        + (root.bg == "white" ? "#ffffff" : root.bg == "black" ? "#000000" : root.bg == "custom" ? root.bghex : "transparent"), 0);
+                                    root.creating = false;
+                                } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.ren-id != "": Rectangle {
+        background: #000000a0;
+        TouchArea { clicked => { root.ren-id = ""; } }
+        Rectangle {
+            width: 420px; height: 150px; border-radius: 14px; background: Theme.panel-solid; border-width: 1px; border-color: Theme.line-2;
+            TouchArea { }
+            VerticalLayout { padding: 18px; spacing: 12px;
+                Text { text: "Имя документа"; font-size: 17px; color: Theme.ink; font-family: "Tenor Sans"; }
+                Rectangle { height: 32px; border-radius: 6px; background: #ffffff0a; border-width: 1px; border-color: Theme.accent;
+                    rn := TextInput { x: 8px; width: parent.width - 16px; text: root.ren-title; color: Theme.ink; font-size: 13px; vertical-alignment: center; single-line: true;
+                        init => { self.focus(); self.select-all(); }
+                        accepted => { root.act("doc-rename", root.ren-id + "|" + self.text, 0); root.ren-id = ""; } } }
+                HorizontalLayout { spacing: 8px; alignment: end;
+                    Btn { text: "Отмена"; height: 28px; clicked => { root.ren-id = ""; } }
+                    Btn { text: "Сохранить"; height: 28px; on: true; clicked => { root.act("doc-rename", root.ren-id + "|" + rn.text, 0); root.ren-id = ""; } } }
+            }
+        }
+    }
+
+    if root.del-id != "": Rectangle {
+        background: #000000a0;
+        TouchArea { clicked => { root.del-id = ""; } }
+        Rectangle {
+            width: 420px; height: 150px; border-radius: 14px; background: Theme.panel-solid; border-width: 1px; border-color: Theme.line-2;
+            TouchArea { }
+            VerticalLayout { padding: 18px; spacing: 12px;
+                Text { text: "Удалить «" + root.del-title + "»?"; font-size: 17px; color: Theme.ink; font-family: "Tenor Sans"; overflow: elide; }
+                Text { text: "Документ уйдёт в корзину дизайна ($ELY_HOME/design/trash) — вернуть можно оттуда."; font-size: 12px; color: Theme.faint; wrap: word-wrap; }
+                HorizontalLayout { spacing: 8px; alignment: end;
+                    Btn { text: "Оставить"; height: 28px; clicked => { root.del-id = ""; } }
+                    Btn { text: "Удалить"; height: 28px; tint: #ff4d6d; on: true; clicked => { root.act("doc-delete", root.del-id, 0); root.del-id = ""; } } }
+            }
+        }
+    }
+}
+
+
+export component DesignView inherits Rectangle {
+    in property <string> title;
+    in property <image> canvas;
+    in property <float> zoom: 0.5;
+    in property <float> ox;
+    in property <float> oy;
+    in property <float> fw: 1920;
+    in property <float> fh: 1080;
+    in property <string> tool: "v";
+    in property <string> shape: "rect";
+    in property <[string]> frames;
+    in property <int> frame;
+    in property <[DzLayer]> layers;
+    in property <[DzBox]> sel;
+    in property <DzProps> props;
+    in property <[DzSwatch]> swatches;
+    in property <[DzShape]> shapes;
+    in property <[string]> fonts;
+    in property <[int]> weights;
+    in property <DzBrush> brush;
+    in property <DzEdit> edit;
+    in property <DzPick> pick;
+    in property <[float]> guides-x;
+    in property <[float]> guides-y;
+    in property <bool> pen;
+    in property <string> save-status;
+    in property <bool> save-error;
+    in property <DzLive> live;
+    in property <image> sel-img;
+    in property <bool> has-sel;
+    in property <DzBox> sel-draft;
+    in property <string> lasso;
+    in property <DzRaster> raster;
+    in property <[DzPt]> pts;
+    in property <[DzHist]> history;
+    in property <[DzOver]> overs;
+    in property <DzAnim> anim;
+    in property <image> checker;
+    in property <DzEliza> eliza;
+    in property <[DzSay]> eliza-log;
+    property <bool> canvas-open;
+    property <string> cv-w;
+    property <string> cv-h;
+    property <int> cv-anchor: 4;
+    property <bool> cv-scale;
+    property <bool> cv-chain: true;
+    in property <[float]> keys;
+    in property <[float]> sel-keys;
+    in-out property <bool> hist-tab: false;
+    callback act(string, string, float);
+    callback pointer(string, float, float, float, float, int, int);
+    callback prop(string, string);
+    callback refocus();
+    property <bool> dragging;
+    property <int> drag-from: -1;
+    property <int> drag-to: -1;
+    property <string> font-query;
+    background: Theme.panel-solid;
+
+    pure function px(v: float) -> length { return v * 1px; }
+    pure function wname(w: int) -> string {
+        return w <= 100 ? "Тонкий" : w <= 200 ? "Сверхлёгкий" : w <= 300 ? "Лёгкий" : w <= 400 ? "Обычный" : w <= 500 ? "Средний"
+            : w <= 600 ? "Полужирный" : w <= 700 ? "Жирный" : w <= 800 ? "Сверхжирный" : "Чёрный";
+    }
+
+    top := Rectangle {
+        y: 0;
+        height: 42px;
+        background: #ffffff05;
+        HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            spacing: 8px;
+            alignment: start;
+            Btn { text: "← Документы"; height: 28px; y: 7px; clicked => { root.act("close", "", 0); } }
+            Rectangle {
+                width: max(80px, tt.preferred-width + 16px); y: 7px; height: 28px; border-radius: 6px;
+                background: tt.has-focus ? #ffffff10 : (tth.has-hover ? #ffffff08 : transparent);
+                tth := TouchArea { }
+                tt := TextInput { x: 6px; width: parent.width - 12px; text: root.title; color: Theme.ink; font-size: 15px; font-family: "Tenor Sans";
+                    vertical-alignment: center; single-line: true; accepted => { root.act("title", self.text, 0); root.refocus(); } }
+            }
+            Text { text: root.save-status; color: root.save-error ? Theme.red : Theme.dim; font-size: 12px; vertical-alignment: center; }
+            Btn { text: "Сохранить"; height: 28px; y: 7px; hint: "Записать сейчас (Ctrl+S)"; clicked => { root.act("save", "", 0); } }
+            Rectangle { width: 10px; }
+            IconBtn { y: 8px; d: "M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3"; hint: "Отменить (Ctrl+Z)"; clicked => { root.act("undo", "", 0); } }
+            IconBtn { y: 8px; d: "M15 14l5-5-5-5M20 9H9a5 5 0 0 0 0 10h3"; hint: "Вернуть (Ctrl+Shift+Z)"; clicked => { root.act("redo", "", 0); } }
+            Btn { text: Math.round(root.zoom * 100) + "% ▾"; height: 28px; y: 7px; hint: "Масштаб: Ctrl+колесо, Ctrl+0 — вписать, Ctrl+1 — 100 %"; clicked => { zoom-menu.show(); } }
+            Rectangle { horizontal-stretch: 1; }
+            Btn { text: "Картинка…"; height: 28px; y: 7px; hint: "Вставить картинку с диска (I)"; clicked => { root.act("image", "", 0); } }
+            Btn { text: "Элиза"; height: 28px; y: 7px; on: root.eliza.open; tint: #c9a2ff; hint: "Элиза в студии: попроси сделать или оценить макет";
+                clicked => { root.act("eliza", "open", 0); } }
+            Btn { text: "Холст…"; height: 28px; y: 7px; hint: "Размер холста и изображения, поворот, кадрирование";
+                clicked => { root.cv-w = Math.round(root.fw); root.cv-h = Math.round(root.fh); root.canvas-open = true; } }
+            Btn { text: "Анимация"; height: 28px; y: 7px; on: root.anim.on; hint: "Таймлайн: ключи, плавность, калька; экспорт в GIF/MP4"; clicked => { root.act("anim", "open", 0); } }
+            Btn { text: "Экспорт ▾"; height: 28px; y: 7px; tint: #83d6c3; on: true; clicked => { export-menu.show(); } }
+        }
+        zoom-menu := PopupWindow {
+            x: 420px; y: 38px; width: 150px; height: 4 * 28px + 8px;
+            Rectangle { background: Theme.panel-solid; border-radius: 8px; border-width: 1px; border-color: Theme.line-2; drop-shadow-blur: 16px; drop-shadow-color: #00000080; }
+            VerticalLayout { padding: 4px;
+                for z in [{t: "Вписать кадр", v: 0}, {t: "50 %", v: 0.5}, {t: "100 %", v: 1}, {t: "200 %", v: 2}]: Rectangle {
+                    height: 28px; border-radius: 5px; background: zt.has-hover ? #ffffff12 : transparent;
+                    Text { x: 10px; text: z.t; color: Theme.ink; font-size: 12px; vertical-alignment: center; }
+                    zt := TouchArea { clicked => { if z.v == 0 { root.act("fit", "", 0); } else { root.act("zoom-to", "", z.v); } } }
+                } }
+        }
+        export-menu := PopupWindow {
+            x: parent.width - 220px; y: 38px; width: 210px; height: 10 * 28px + 8px;
+            Rectangle { background: Theme.panel-solid; border-radius: 8px; border-width: 1px; border-color: Theme.line-2; drop-shadow-blur: 16px; drop-shadow-color: #00000080; }
+            VerticalLayout { padding: 4px;
+                for x in [{t: "PNG", k: "png"}, {t: "PNG ×2", k: "png2"}, {t: "PNG ×3", k: "png3"}, {t: "JPEG", k: "jpeg"}, {t: "SVG (вектор)", k: "svg"},
+                          {t: "PDF — этот кадр", k: "pdf"}, {t: "PDF — все кадры", k: "pdf-all"},
+                          {t: "GIF — анимация", k: "gif"}, {t: "MP4 — анимация", k: "mp4"}, {t: "WebM — с прозрачностью", k: "webm"}]: Rectangle {
+                    height: 28px; border-radius: 5px; background: xt.has-hover ? #ffffff12 : transparent;
+                    Text { x: 10px; text: x.t; color: Theme.ink; font-size: 12px; vertical-alignment: center; }
+                    xt := TouchArea { clicked => { root.act("export", x.k, 0); } }
+                } }
+        }
+    }
+
+    opts := Rectangle {
+        y: top.height;
+        height: 38px;
+        background: #ffffff03;
+        Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            spacing: 14px;
+            alignment: start;
+            Text { vertical-alignment: center; color: Theme.ink; font-size: 12px; font-weight: 700;
+                text: root.tool == "b" ? (root.raster.on ? "Кисть · пиксели" : "Кисть · вектор") : root.tool == "e" ? (root.raster.on ? "Ластик · пиксели" : "Ластик") : root.tool == "p" ? "Перо" : root.tool == "t" ? "Текст"
+                    : root.tool == "s" ? "Фигура" : root.tool == "f" ? "Кадр" : root.tool == "h" ? "Рука" : root.tool == "g" ? "Заливка" : root.tool == "k" ? "Пипетка"
+                    : root.tool == "m" ? "Выделение" : root.tool == "q" ? "Лассо" : root.tool == "w" ? "Волшебная палочка" : "Перемещение"; }
+            if (root.tool == "b" || root.tool == "e") && root.raster.on: Slider { width: 200px; y: 6px; label: "Размер"; min: 1; max: 300; value: root.raster.size; shown: Math.round(root.raster.size) + " px";
+                changed-to(v) => { root.prop("r-size", v); } }
+            if (root.tool == "b" || root.tool == "e") && root.raster.on: Slider { width: 180px; y: 6px; label: "Жёсткость"; min: 0; max: 100; value: root.raster.hard * 100; shown: Math.round(root.raster.hard * 100) + " %";
+                changed-to(v) => { root.prop("r-hard", v / 100); } }
+            if (root.tool == "b" || root.tool == "e") && root.raster.on: Slider { width: 180px; y: 6px; label: "Непрозр."; min: 1; max: 100; value: root.raster.opacity * 100; shown: Math.round(root.raster.opacity * 100) + " %";
+                changed-to(v) => { root.prop("r-opacity", v / 100); } }
+            if (root.tool == "b" || root.tool == "e") && root.raster.on: Slider { width: 170px; y: 6px; label: "Интервал"; min: 2; max: 100; value: root.raster.spacing * 100; shown: Math.round(root.raster.spacing * 100) + " %";
+                changed-to(v) => { root.prop("r-spacing", v / 100); } }
+            if (root.tool == "b" || root.tool == "e") && root.raster.on: Slider { width: 190px; y: 6px; label: "Сглаживание"; min: 0; max: 95; value: root.raster.smooth * 100; shown: Math.round(root.raster.smooth * 100) + " %";
+                changed-to(v) => { root.prop("r-smooth", v / 100); } }
+            if (root.tool == "b" || root.tool == "e" || root.tool == "g") && root.raster.on-mask: Text { vertical-alignment: center; color: #ff8a8a; font-size: 11px; text: "маска слоя"; }
+            if root.tool == "b": Text { vertical-alignment: center; color: root.brush.pen ? #83d6c3 : Theme.faint; font-size: 11px;
+                text: root.brush.pen ? "нажим: перо" : "нажим: скорость"; }
+            if root.tool == "b" && root.raster.on && root.raster.lock: Text { vertical-alignment: center; color: #ffd27a; font-size: 11px; text: "альфа-замок"; }
+            if root.tool == "m": HorizontalLayout { spacing: 4px; y: 6px; height: 26px;
+                Btn { text: "Рамка"; on: root.raster.mode == "r"; clicked => { root.act("sel-mode", "r", 0); } }
+                Btn { text: "Эллипс"; on: root.raster.mode == "o"; clicked => { root.act("sel-mode", "o", 0); } } }
+            if root.tool == "m" || root.tool == "q" || root.tool == "w": HorizontalLayout { spacing: 4px; y: 6px; height: 26px;
+                Btn { text: "Всё"; hint: "Выделить всё (Ctrl+A)"; clicked => { root.act("sel-all", "", 0); } }
+                Btn { text: "Инвертировать"; hint: "Ctrl+Shift+I"; clicked => { root.act("sel-invert", "", 0); } }
+                Btn { text: "Снять"; hint: "Esc"; clicked => { root.act("sel-none", "", 0); } } }
+            if root.tool == "w" || root.tool == "g": Slider { width: 200px; y: 6px; label: "Допуск"; min: 0; max: 255; value: root.raster.tol; shown: Math.round(root.raster.tol);
+                changed-to(v) => { root.prop("tol", v); } }
+            if root.tool == "k": Text { vertical-alignment: center; color: Theme.dim; font-size: 11.5px; text: "Щелчок — цвет кадра под точкой становится основным"; }
+            if root.tool == "q": Text { vertical-alignment: center; color: Theme.dim; font-size: 11.5px; text: "Обвести от руки; Shift — добавить к выделению"; }
+            if root.has-sel && (root.tool == "m" || root.tool == "q" || root.tool == "w" || root.tool == "b"): HorizontalLayout { spacing: 4px; y: 6px; height: 26px;
+                Btn { text: "Очистить"; hint: "Delete — стереть выделенное на пиксельном слое"; clicked => { root.act("sel-clear", "", 0); } }
+                Btn { text: "Залить"; hint: "Shift+F5 — основным цветом"; clicked => { root.act("sel-fill", "", 0); } }
+                Btn { text: "В новый слой"; hint: "Ctrl+J"; clicked => { root.act("sel-layer", "", 0); } } }
+            if root.tool == "b" && !root.raster.on: Slider { width: 210px; y: 6px; label: "Размер"; min: 1; max: 120; value: root.brush.size; shown: Math.round(root.brush.size) + " pt";
+                changed-to(v) => { root.prop("brush-size", v); } }
+            if root.tool == "b" && !root.raster.on: Slider { width: 210px; y: 6px; label: "Сглаживание"; min: 0; max: 95; value: root.brush.smooth * 100; shown: Math.round(root.brush.smooth * 100) + " %";
+                changed-to(v) => { root.prop("brush-smooth", v / 100); } }
+            if root.tool == "b" && !root.raster.on: Slider { width: 190px; y: 6px; label: "Сужение"; min: 0; max: 50; value: root.brush.taper * 100; shown: Math.round(root.brush.taper * 100) + " %";
+                changed-to(v) => { root.prop("brush-taper", v / 100); } }
+            if root.tool == "b" && !root.raster.on: Slider { width: 200px; y: 6px; label: "Непрозр."; min: 2; max: 100; value: root.brush.opacity * 100; shown: Math.round(root.brush.opacity * 100) + " %";
+                changed-to(v) => { root.prop("brush-opacity", v / 100); } }
+            if root.tool == "s": Btn { y: 6px; height: 26px; text: "Форма ▾"; clicked => { shape-menu.show(); } }
+            if root.tool == "p": Text { vertical-alignment: center; color: Theme.dim; font-size: 11.5px;
+                text: "Щелчок — угол, тяга — кривая (Alt — излом), щелчок по первой точке — замкнуть, Enter — закончить"; }
+            if root.tool == "e" && !root.raster.on: Text { vertical-alignment: center; color: Theme.dim; font-size: 11.5px; text: "Стирает штрихи кисти и контуры (на пиксельном слое — пиксели)"; }
+            if root.tool == "t": Text { vertical-alignment: center; color: Theme.dim; font-size: 11.5px; text: "Щелчок — новая надпись, двойной щелчок по надписи — править прямо на холсте"; }
+            if root.tool == "v" && root.pts.length > 0: Text { vertical-alignment: center; color: #ffd27a; font-size: 11.5px;
+                text: "Правка узлов: квадраты — узлы, кружки — ручки кривых; Enter или Esc — готово"; }
+            if root.tool == "v" && root.pts.length == 0: Text { vertical-alignment: center; color: Theme.dim; font-size: 11.5px;
+                text: "Shift — по оси / добавить, Alt+тяга — копия, ручки: Shift — пропорции, Alt — от центра, кружок сверху — поворот (Shift — по 15°)"; }
+            if root.tool == "b" || root.tool == "s" || root.tool == "p" || root.tool == "t" || root.tool == "g" || root.tool == "k": HorizontalLayout { spacing: 6px;
+                Text { text: "Цвет"; color: Theme.faint; font-size: 11px; vertical-alignment: center; }
+                Chip { y: 6px; c: root.brush.swatch; hint: "Основной цвет: кисть, новые фигуры и надписи"; clicked => { root.act("picker", "color", 0); } } }
+        }
+        shape-menu := PopupWindow {
+            x: 80px; y: 36px; width: 6 * 52px + 16px; height: 4 * 52px + 16px;
+            Rectangle { background: Theme.panel-solid; border-radius: 10px; border-width: 1px; border-color: Theme.line-2; drop-shadow-blur: 18px; drop-shadow-color: #00000090; }
+            for sh[i] in root.shapes: Rectangle {
+                x: 8px + Math.mod(i, 6) * 52px; y: 8px + Math.floor(i / 6) * 52px;
+                width: 48px; height: 48px; border-radius: 8px;
+                background: sh.key == root.shape ? Theme.accent.with-alpha(0.3) : (st.has-hover ? #ffffff12 : transparent);
+                Path { x: 10px; y: 10px; width: 28px; height: 28px; commands: sh.d; viewbox-width: 100; viewbox-height: 100; fill: sh.key == "line" ? transparent : Theme.dim; stroke: Theme.dim; stroke-width: sh.key == "line" ? 2px : 0px; }
+                st := TouchArea { changed has-hover => { if self.has-hover { DawHint.text = sh.name; } } clicked => { root.act("shape", sh.key, 0); } }
+            }
+        }
+    }
+
+    tools := Rectangle {
+        x: 0;
+        y: opts.y + opts.height;
+        width: 48px;
+        height: parent.height - self.y;
+        background: #ffffff05;
+        VerticalLayout {
+            padding: 6px;
+            spacing: 3px;
+            alignment: start;
+            ToolBtn { d: "M6 3l12 9-5.5 1.2L10 19z"; on: root.tool == "v"; hint: "Перемещение (V)"; clicked => { root.act("tool", "v", 0); } }
+            ToolBtn { d: "M7 3v18M17 3v18M3 7h18M3 17h18"; on: root.tool == "f"; hint: "Кадр (F): контейнер с фоном, обрезает содержимое"; clicked => { root.act("tool", "f", 0); } }
+            ToolBtn { d: "M4 4h9v9H4zM17.5 13a4.5 4.5 0 1 0 0 9a4.5 4.5 0 1 0 0-9M16 3l5 8h-10z"; on: root.tool == "s"; more: true;
+                hint: "Фигуры (R прямоугольник, O эллипс, L линия; ПКМ или ▾ — вся библиотека)"; clicked => { root.act("tool", "s", 0); } right => { shape-menu.show(); } }
+            ToolBtn { d: "M12 19l-7-7 3-6 4 1 4-1 3 6zM12 7v6M12 13a1.5 1.5 0 1 0 0.01 0"; on: root.tool == "p"; hint: "Перо (P): кривые Безье"; clicked => { root.act("tool", "p", 0); } }
+            ToolBtn { d: "M4 20c3 0 5-2 5-5 0-1.5 1-3 3-3l8-8-2-2-8 8c0 2-1.5 3-3 3-3 0-3 4-3 7z"; on: root.tool == "b"; hint: "Кисть (B): со сглаживанием и сужением концов"; clicked => { root.act("tool", "b", 0); } }
+            ToolBtn { d: "M8 20h12M5 15l9-9 5 5-6 6H8z"; on: root.tool == "e"; hint: "Ластик (E): стирает штрихи и контуры"; clicked => { root.act("tool", "e", 0); } }
+            ToolBtn { d: "M5 6V4h14v2M12 4v16M9 20h6"; on: root.tool == "t"; hint: "Текст (T)"; clicked => { root.act("tool", "t", 0); } }
+            ToolBtn { d: "M4 12l8-8 8 8-8 8zM19 15c0 0 2 2.5 2 4a2 2 0 0 1-4 0c0-1.5 2-4 2-4z"; on: root.tool == "g"; hint: "Заливка (G): ведром по пиксельному слою или цветом по фигуре"; clicked => { root.act("tool", "g", 0); } }
+            ToolBtn { d: "M14 4l6 6-2 2-6-6zM12 8l-8 8v4h4l8-8"; on: root.tool == "k"; hint: "Пипетка (I): цвет с холста — основным"; clicked => { root.act("tool", "i", 0); } }
+            ToolBtn { d: "M4 4h3M10 4h4M17 4h3v3M20 10v4M20 17v3h-3M14 20h-4M7 20H4v-3M4 14v-4M4 7V4"; on: root.tool == "m"; hint: "Выделение (M): рамка или эллипс, Shift — добавить"; clicked => { root.act("tool", "m", 0); } }
+            ToolBtn { d: "M12 4c5 0 8 2.5 8 6s-4 6-8 6c-1.5 0-3-.3-4-.8L5 20l1-5c-1.3-1-2-2.6-2-5 0-3.5 3-6 8-6z"; on: root.tool == "q"; hint: "Лассо (Q): выделить от руки"; clicked => { root.act("tool", "q", 0); } }
+            ToolBtn { d: "M4 20L14 10M15 4v3M19 8h-3M18 4l-2 2M12 6l1 1"; on: root.tool == "w"; hint: "Волшебная палочка (W): похожий цвет"; clicked => { root.act("tool", "w", 0); } }
+            ToolBtn { d: "M8 13V6.5a1.5 1.5 0 0 1 3 0V11M11 11V5a1.5 1.5 0 0 1 3 0v6M14 11V6.5a1.5 1.5 0 0 1 3 0V14a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-3l-2-4a1.5 1.5 0 0 1 2.6-1.5L8 13"; on: root.tool == "h"; hint: "Рука (H, пробел или средняя кнопка)"; clicked => { root.act("tool", "h", 0); } }
+            Rectangle { height: 8px; }
+            Chip { x: 5px; width: 26px; c: root.brush.swatch; hint: "Основной цвет: кисть, фигуры, надписи"; clicked => { root.act("picker", "color", 0); } }
+        }
+    }
+
+    left := Rectangle {
+        x: tools.width;
+        y: tools.y;
+        width: 230px;
+        height: parent.height - self.y;
+        background: #ffffff04;
+        VerticalLayout {
+            padding: 8px;
+            spacing: 4px;
+            HorizontalLayout {
+                height: 22px;
+                Text { text: "Кадры"; color: Theme.faint; font-size: 11px; vertical-alignment: center; horizontal-stretch: 1; }
+                Btn { text: "+"; hint: "Новый кадр того же размера"; clicked => { root.act("add-frame", "", 0); } }
+            }
+            for f[i] in root.frames: Rectangle {
+                height: 24px;
+                border-radius: 6px;
+                background: i == root.frame ? Theme.accent.with-alpha(0.22) : (fr.has-hover ? #ffffff0c : transparent);
+                Text { x: 8px; text: f; color: i == root.frame ? Theme.ink : Theme.dim; font-size: 12px; vertical-alignment: center; overflow: elide; width: parent.width - 12px; }
+                fr := TouchArea { clicked => { root.act("frame", "", i); } }
+            }
+            Rectangle { height: 6px; }
+            HorizontalLayout { height: 20px; spacing: 10px; alignment: start;
+                for t[i] in ["Слои", "История"]: Text { text: t; font-size: 11px; vertical-alignment: center;
+                    color: (i == 1) == root.hist-tab ? Theme.ink : Theme.faint; font-weight: (i == 1) == root.hist-tab ? 700 : 400;
+                    TouchArea { clicked => { root.hist-tab = i == 1; } } } }
+            if root.hist-tab: Flickable {
+                vertical-stretch: 1;
+                VerticalLayout { alignment: start;
+                    for h in root.history: Rectangle {
+                        height: 24px; border-radius: 6px;
+                        background: h.current ? Theme.accent.with-alpha(0.24) : (ht.has-hover ? #ffffff0c : transparent);
+                        Icon { x: 6px; y: 5px; width: 14px; height: 14px; tint: h.done ? Theme.dim : Theme.faint;
+                            d: h.k < 0 ? "M4 4h12l4 4v12H4z" : "M12 6v6l4 2M12 3a9 9 0 1 0 0.01 0"; }
+                        Text { x: 26px; width: parent.width - 30px; text: h.label; font-size: 12px; vertical-alignment: center; overflow: elide;
+                            color: h.current ? Theme.ink : h.done ? Theme.dim : Theme.faint; font-italic: !h.done; }
+                        ht := TouchArea { clicked => { root.act("history", "", h.k); } }
+                    } } }
+            if !root.hist-tab: HorizontalLayout {
+                spacing: 6px;
+                height: 26px;
+                Btn { text: root.props.has ? root.props.blend-name + " ▾" : "Режим ▾"; height: 26px; horizontal-stretch: 1; hint: "Режим наложения слоя"; clicked => { blend-menu.show(); } }
+                Field { width: 70px; label: "%"; value: root.props.has ? Math.round(root.props.opacity * 100) : ""; hint: "Непрозрачность слоя"; commit(v) => { root.prop("opacity", v); } }
+            }
+            if !root.hist-tab: Flickable {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    alignment: start;
+                    for l[i] in root.layers: Rectangle {
+                        height: 26px;
+                        border-radius: 6px;
+                        background: root.drag-to == i && root.drag-from >= 0 ? Theme.accent.with-alpha(0.12) : l.selected ? Theme.accent.with-alpha(0.24) : (lr.has-hover ? #ffffff0c : transparent);
+                        if root.drag-to == i && root.drag-from >= 0: Rectangle { y: 0; height: 2px; background: Theme.accent; }
+                        lr := TouchArea {
+                            pointer-event(e) => {
+                                if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                                    root.act("select", l.id, e.modifiers.shift || e.modifiers.control ? 1 : 0);
+                                    root.drag-from = l.depth == 0 ? i : -1;
+                                    root.drag-to = i;
+                                }
+                                if e.kind == PointerEventKind.up {
+                                    if root.drag-from >= 0 && root.drag-to != root.drag-from && root.drag-to >= 0 && root.layers[root.drag-to].index >= 0 {
+                                        root.act("layer-move", root.layers[root.drag-from].id, root.layers[root.drag-to].index);
+                                    }
+                                    root.drag-from = -1;
+                                    root.drag-to = -1;
+                                }
+                            }
+                            moved => {
+                                if root.drag-from >= 0 {
+                                    root.drag-to = clamp(i + Math.floor(self.mouse-y / 26px), 0, root.layers.length - 1);
+                                }
+                            }
+                        }
+                        Icon { x: 6px + l.depth * 12px; y: 5px; width: 16px; height: 16px; d: l.icon; tint: l.selected ? Theme.ink : Theme.faint; }
+                        Text { x: 28px + l.depth * 12px; width: parent.width - 80px - l.depth * 12px; text: l.name;
+                            color: l.visible ? (l.selected ? Theme.ink : Theme.dim) : Theme.faint; font-size: 12px; vertical-alignment: center; overflow: elide; }
+                        if lr.has-hover || !l.visible || l.locked: Rectangle { x: parent.width - 50px; y: 3px; width: 20px; height: 20px;
+                            Icon { x: 2px; y: 2px; width: 16px; height: 16px; tint: Theme.faint;
+                                d: l.visible ? "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0.01 0" : "M3 3l18 18M10.6 6.1A10 10 0 0 1 22 12s-1.2 2.2-3.5 4M6.5 6.6C3.8 8.3 2 12 2 12s4 7 10 7a9 9 0 0 0 4.2-1"; }
+                            TouchArea { clicked => { root.act("toggle-visible", l.id, 0); } } }
+                        if lr.has-hover || l.locked: Rectangle { x: parent.width - 28px; y: 3px; width: 20px; height: 20px;
+                            Icon { x: 2px; y: 2px; width: 16px; height: 16px; tint: Theme.faint;
+                                d: l.locked ? "M6 11h12v9H6zM8 11V7a4 4 0 0 1 8 0v4" : "M6 11h12v9H6zM8 11V7a4 4 0 0 1 7.5-2"; }
+                            TouchArea { clicked => { root.act("toggle-lock", l.id, 0); } } }
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: 4px;
+                alignment: start;
+                IconBtn { d: "M5 5h14v14H5zM12 9v6M9 12h6"; hint: "Новый пиксельный слой (растр: кисть, заливка, выделения)"; clicked => { root.act("add-raster", "", 0); } }
+                IconBtn { d: "M6 11h12v9H6zM8 11V7a4 4 0 0 1 8 0v4"; on: root.props.lock-alpha; hint: "Альфа-замок: кисть красит только нарисованное"; clicked => { root.act("lock-alpha", "", 0); } }
+                IconBtn { d: "M7 4v10a3 3 0 0 0 3 3h10M14 20l3-3-3-3"; on: root.props.clip; hint: "Обтравочная маска: виден только поверх слоя ниже"; clicked => { root.act("clip", "", 0); } }
+                IconBtn { d: "M4 4h4v4H4zM10 4h4v4h-4zM16 4h4v4h-4zM4 10h4v4H4zM10 10h4v4h-4zM4 16h4v4H4z"; hint: "Растрировать (фигуру/текст — в пиксели)"; clicked => { root.act("rasterize", "", 0); } }
+                IconBtn { d: "M4 4h16v16H4zM12 8a4 4 0 1 0 0.01 0"; on: root.props.mask-edit; hint: root.props.has-mask ? "Править маску слоя (ластик прячет, кисть возвращает) / вернуться к слою" : "Маска слоя: спрятать часть, не стирая";
+                    clicked => { if root.props.has-mask { root.act("mask-edit", "", 0); } else { root.act("add-mask", "", 0); } } }
+                if root.props.has-mask: IconBtn { d: "M4 4h16v16H4zM12 8a4 4 0 1 0 0.01 0M3 21L21 3"; hint: "Убрать маску слоя"; clicked => { root.act("del-mask", "", 0); } }
+            }
+            HorizontalLayout {
+                spacing: 4px;
+                alignment: start;
+                IconBtn { d: "M4 6h7l2 2h7v11H4z"; hint: "Сгруппировать (Ctrl+G)"; clicked => { root.act("key", "ctrl+g", 0); } }
+                IconBtn { d: "M8 8h12v12H8zM4 16V4h12"; hint: "Дублировать (Ctrl+D)"; clicked => { root.act("key", "ctrl+d", 0); } }
+                IconBtn { d: "M12 19V5M5 12l7-7 7 7"; hint: "Выше (Ctrl+])"; clicked => { root.act("key", "]", 0); } }
+                IconBtn { d: "M12 5v14M5 12l7 7 7-7"; hint: "Ниже (Ctrl+[)"; clicked => { root.act("key", "[", 0); } }
+                IconBtn { d: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"; hint: "Удалить (Delete)"; clicked => { root.act("key", "Delete", 0); } }
+            }
+        }
+        blend-menu := PopupWindow {
+            x: 8px; y: 120px; width: 214px; height: 16 * 24px + 8px;
+            Rectangle { background: Theme.panel-solid; border-radius: 8px; border-width: 1px; border-color: Theme.line-2; drop-shadow-blur: 16px; drop-shadow-color: #00000080; }
+            VerticalLayout { padding: 4px;
+                for b in [{k: "normal", t: "Обычный"}, {k: "multiply", t: "Умножение"}, {k: "screen", t: "Экран"}, {k: "overlay", t: "Перекрытие"},
+                          {k: "darken", t: "Затемнение"}, {k: "lighten", t: "Замена светлым"}, {k: "color_dodge", t: "Осветление основы"}, {k: "color_burn", t: "Затемнение основы"},
+                          {k: "hard_light", t: "Жёсткий свет"}, {k: "soft_light", t: "Мягкий свет"}, {k: "difference", t: "Разница"}, {k: "exclusion", t: "Исключение"},
+                          {k: "hue", t: "Цветовой тон"}, {k: "saturation", t: "Насыщенность"}, {k: "color", t: "Цветность"}, {k: "luminosity", t: "Яркость"}]: Rectangle {
+                    height: 24px; border-radius: 5px; background: bt.has-hover ? #ffffff12 : (b.k == root.props.blend ? Theme.accent.with-alpha(0.2) : transparent);
+                    Text { x: 10px; text: b.t; color: Theme.ink; font-size: 12px; vertical-alignment: center; }
+                    bt := TouchArea { clicked => { root.prop("blend", b.k); } }
+                } }
+        }
+    }
+
+    right := Rectangle {
+        x: parent.width - self.width;
+        y: opts.y + opts.height;
+        width: 268px;
+        height: parent.height - self.y;
+        background: #ffffff04;
+        Flickable {
+            VerticalLayout {
+                padding: 10px;
+                spacing: 2px;
+                alignment: start;
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text { text: root.props.has ? (root.props.count > 1 ? "Выделено: " + root.props.count : root.props.kind) : "Кадр"; color: Theme.ink; font-size: 13px; font-weight: 700; vertical-alignment: center; }
+                }
+                Field { label: "Имя"; value: root.props.name; commit(v) => { root.prop("name", v); } }
+                if root.props.has: Section {
+                    title: "Выравнивание";
+                    HorizontalLayout { spacing: 3px; alignment: start;
+                        IconBtn { d: "M4 3v18M8 7h12v4H8zM8 14h7v4H8z"; hint: "По левому краю (к кадру, если выделен один)"; clicked => { root.act("align", "left", 0); } }
+                        IconBtn { d: "M12 3v18M6 7h12v4H6zM8 14h8v4H8z"; hint: "По центру по горизонтали"; clicked => { root.act("align", "hcenter", 0); } }
+                        IconBtn { d: "M20 3v18M4 7h12v4H4zM9 14h7v4H9z"; hint: "По правому краю"; clicked => { root.act("align", "right", 0); } }
+                        IconBtn { d: "M3 4h18M7 8v12h4V8zM14 8v7h4V8z"; hint: "По верху"; clicked => { root.act("align", "top", 0); } }
+                        IconBtn { d: "M3 12h18M7 6v12h4V6zM14 8v8h4V8z"; hint: "По центру по вертикали"; clicked => { root.act("align", "vcenter", 0); } }
+                        IconBtn { d: "M3 20h18M7 4v12h4V4zM14 9v7h4V9z"; hint: "По низу"; clicked => { root.act("align", "bottom", 0); } }
+                        IconBtn { d: "M3 4v16M21 4v16M8 8h3v8H8zM13 8h3v8h-3z"; hint: "Распределить по горизонтали (от трёх)"; clicked => { root.act("align", "dist-h", 0); } }
+                        IconBtn { d: "M4 3h16M4 21h16M8 8v3h8V8zM8 13v3h8v-3z"; hint: "Распределить по вертикали"; clicked => { root.act("align", "dist-v", 0); } }
+                    }
+                }
+                if root.props.has && root.props.count == 1 && (root.props.component || root.props.is-instance): Section {
+                    title: root.props.component ? "Главный компонент" : "Экземпляр";
+                    if root.props.component: Text { text: root.props.instances == 0 ? "Экземпляров пока нет" : "Экземпляров: " + root.props.instances; color: Theme.dim; font-size: 11.5px; }
+                    HorizontalLayout { spacing: 3px; alignment: start;
+                        Btn { text: "Экземпляр"; hint: "Копия, которая следует за главным (Ctrl+D по главному — тоже)"; clicked => { root.act("instance", "", 0); } }
+                        if root.props.is-instance: Btn { text: "К главному"; clicked => { root.act("go-master", "", 0); } }
+                        if root.props.is-instance: Btn { text: "Отсоединить"; hint: "Ctrl+Alt+B — станет обычной группой"; clicked => { root.act("detach", "", 0); } }
+                        if root.props.component: Btn { text: "Снять"; hint: "Перестать быть компонентом (экземпляры останутся как есть)"; clicked => { root.act("component", "", 0); } } }
+                    for o in root.overs: Field { label: o.name; value: o.text; hint: "Свой текст экземпляра — главный его не перепишет"; commit(v) => { root.prop("over-text@" + o.id, v); } }
+                    if root.props.overridden: Btn { text: "Сбросить правки"; hint: "Вернуть всё как у главного"; clicked => { root.act("reset-over", "", 0); } }
+                }
+                if root.props.has && root.props.count == 1 && !root.props.component && !root.props.is-instance: Section {
+                    title: "Компонент";
+                    Btn { text: "Сделать компонентом"; hint: "Ctrl+Alt+K — экземпляры будут повторять его правки"; clicked => { root.act("component", "", 0); } }
+                }
+                if root.props.count >= 2: Section {
+                    title: "Булевы операции";
+                    HorizontalLayout { spacing: 3px; alignment: start;
+                        IconBtn { d: "M4 4h10v10H4zM10 10h10v10H10z"; hint: "Объединить (Ctrl+Alt+U)"; clicked => { root.act("boolean", "union", 0); } }
+                        IconBtn { d: "M4 4h10v10H4zM14 10h6v10H10v-6"; hint: "Вычесть верхние из нижней (Ctrl+Alt+S)"; clicked => { root.act("boolean", "subtract", 0); } }
+                        IconBtn { d: "M10 10h4v4h-4zM4 4h10v10H4M10 10h10v10H10"; hint: "Пересечь (Ctrl+Alt+I)"; clicked => { root.act("boolean", "intersect", 0); } }
+                        IconBtn { d: "M4 4h10v6h-4v4H4zM20 20H10v-6h4v-4h6z"; hint: "Исключить (Ctrl+Alt+X)"; clicked => { root.act("boolean", "exclude", 0); } }
+                    }
+                }
+                if root.props.container: Section {
+                    title: "Автораскладка";
+                    HorizontalLayout { spacing: 3px; alignment: start;
+                        Btn { text: "Нет"; on: root.props.layout == ""; clicked => { root.prop("layout", ""); } }
+                        Btn { text: "Строка →"; on: root.props.layout == "row"; clicked => { root.prop("layout", "row"); } }
+                        Btn { text: "Колонка ↓"; on: root.props.layout == "col"; clicked => { root.prop("layout", "col"); } } }
+                    if root.props.layout != "": HorizontalLayout { spacing: 6px;
+                        Field { label: "промежуток"; value: Math.round(root.props.gap); commit(v) => { root.prop("gap", v); } }
+                        Field { label: "отступ"; value: Math.round(root.props.pad); commit(v) => { root.prop("pad", v); } } }
+                    if root.props.layout != "": HorizontalLayout { spacing: 3px; alignment: start;
+                        Btn { text: "Начало"; on: root.props.lalign == "start"; clicked => { root.prop("lalign", "start"); } }
+                        Btn { text: "Центр"; on: root.props.lalign == "center"; clicked => { root.prop("lalign", "center"); } }
+                        Btn { text: "Конец"; on: root.props.lalign == "end"; clicked => { root.prop("lalign", "end"); } }
+                        Btn { text: "Обнять"; on: root.props.hug; hint: "Размер — по содержимому"; clicked => { root.prop("hug", ""); } } }
+                    if root.props.boolean != "": HorizontalLayout { spacing: 3px; alignment: start;
+                        Text { text: "Булева: "; color: Theme.faint; font-size: 11px; vertical-alignment: center; }
+                        for b in [{k: "union", t: "∪"}, {k: "subtract", t: "−"}, {k: "intersect", t: "∩"}, {k: "exclude", t: "⊕"}]: Btn { text: b.t; on: root.props.boolean == b.k; clicked => { root.prop("boolean", b.k); } } }
+                }
+                Section {
+                    title: "Положение и размер";
+                    HorizontalLayout { spacing: 6px;
+                        Field { label: "X"; value: Math.round(root.props.x); commit(v) => { root.prop("x", v); } }
+                        Field { label: "Y"; value: Math.round(root.props.y); commit(v) => { root.prop("y", v); } } }
+                    HorizontalLayout { spacing: 6px;
+                        Field { label: "Ш"; value: Math.round(root.props.w); commit(v) => { root.prop("w", v); } }
+                        Field { label: "В"; value: Math.round(root.props.h); commit(v) => { root.prop("h", v); } } }
+                    if root.props.has: HorizontalLayout { spacing: 6px;
+                        Field { label: "°"; value: Math.round(root.props.rot); hint: "Поворот"; commit(v) => { root.prop("rot", v); } }
+                        Field { label: "◜"; value: Math.round(root.props.radius); hint: "Скругление углов"; commit(v) => { root.prop("radius", v); } } }
+                    if root.props.is-poly: HorizontalLayout { spacing: 6px;
+                        Field { label: "углов"; value: root.props.sides; commit(v) => { root.prop("sides", v); } }
+                        Field { label: "луч %"; value: Math.round(root.props.star * 100); hint: "Внутренний радиус звезды (0 — многоугольник)"; commit(v) => { root.prop("star", v); } } }
+                }
+                Section {
+                    title: "Заливка";
+                    HorizontalLayout { spacing: 6px;
+                        Chip { c: root.props.fill-color; hint: "Палитра"; clicked => { root.act("picker", "fill", 0); } }
+                        Field { value: root.props.fill; hint: "HEX или имя токена (accent, ink, bg); пусто — без заливки"; commit(v) => { root.prop("fill", v); } }
+                        Btn { text: root.props.has ? "Без заливки" : "Прозрачный"; hint: "Убрать заливку (у кадра — прозрачный фон: PNG с альфой)"; height: 26px; clicked => { root.prop("fill", ""); } }
+                    }
+                    HorizontalLayout { spacing: 3px; alignment: start;
+                        Btn { text: "Сплошная"; on: root.props.fill-kind == 0; clicked => { root.prop("fill-kind", "0"); } }
+                        Btn { text: "Линейный"; on: root.props.fill-kind == 1; clicked => { root.prop("fill-kind", "1"); } }
+                        Btn { text: "Радиальный"; on: root.props.fill-kind == 2; clicked => { root.prop("fill-kind", "2"); } } }
+                    if root.props.fill-kind > 0: HorizontalLayout { spacing: 6px;
+                        Text { text: "до"; color: Theme.faint; font-size: 11px; vertical-alignment: center; }
+                        Chip { c: root.props.fill2-color; hint: "Второй цвет градиента"; clicked => { root.act("picker", "fill2", 0); } }
+                        Field { value: root.props.fill2; commit(v) => { root.prop("fill2", v); } }
+                        if root.props.fill-kind == 1: Field { width: 64px; label: "°"; value: "0"; hint: "Угол градиента"; commit(v) => { root.prop("angle", v); } } }
+                    HorizontalLayout { spacing: 4px; alignment: start;
+                        for sw in root.swatches: Chip { width: 22px; height: 22px; c: sw.color; hint: "Токен «" + sw.name + "» " + sw.hex; clicked => { root.act("swatch", sw.name, 0); } } }
+                }
+                if root.props.has: Section {
+                    title: "Обводка";
+                    HorizontalLayout { spacing: 6px;
+                        Chip { c: root.props.stroke-color; hint: "Палитра"; clicked => { root.act("picker", "stroke", 0); } }
+                        Field { value: root.props.stroke; hint: "Цвет; пусто — без обводки"; commit(v) => { root.prop("stroke", v); } }
+                        Field { width: 64px; label: "pt"; value: root.props.stroke-w; commit(v) => { root.prop("stroke-w", v); } } }
+                    HorizontalLayout { spacing: 4px; alignment: start;
+                        Btn { text: "Круглые концы"; on: root.props.round; clicked => { root.prop("round", ""); } }
+                        Btn { text: "Пунктир"; on: root.props.dash; clicked => { root.prop("dash", ""); } } }
+                }
+                if root.props.has: Section {
+                    title: "Эффекты";
+                    Btn { text: root.props.shadow ? "Тень — убрать" : "Тень — добавить"; on: root.props.shadow; clicked => { root.prop("shadow", ""); } }
+                    if root.props.shadow: HorizontalLayout { spacing: 6px;
+                        Field { label: "X"; value: Math.round(root.props.sx); commit(v) => { root.prop("shadow-x", v); } }
+                        Field { label: "Y"; value: Math.round(root.props.sy); commit(v) => { root.prop("shadow-y", v); } }
+                        Field { label: "размыв"; value: Math.round(root.props.sblur); commit(v) => { root.prop("shadow-blur", v); } } }
+                    if root.props.shadow: Field { label: "цвет"; value: root.props.scolor; hint: "#rrggbbaa — последние две цифры — прозрачность"; commit(v) => { root.prop("shadow-color", v); } }
+                    Field { label: "Размытие слоя"; value: Math.round(root.props.blur); commit(v) => { root.prop("blur", v); } }
+                }
+                if root.props.has: Section {
+                    title: "Коррекция";
+                    Slider { label: "Яркость"; min: -100; max: 100; value: root.props.brightness; shown: Math.round(root.props.brightness); changed-to(v) => { root.prop("adj-brightness", v); } }
+                    Slider { label: "Контраст"; min: -100; max: 100; value: root.props.contrast; shown: Math.round(root.props.contrast); changed-to(v) => { root.prop("adj-contrast", v); } }
+                    Slider { label: "Насыщ."; min: -100; max: 100; value: root.props.saturation; shown: Math.round(root.props.saturation); changed-to(v) => { root.prop("adj-saturation", v); } }
+                    Slider { label: "Тон"; min: -180; max: 180; value: root.props.hue; shown: Math.round(root.props.hue) + "°"; changed-to(v) => { root.prop("adj-hue", v); } }
+                    Slider { label: "Резкость"; min: 0; max: 100; value: root.props.sharpen; shown: Math.round(root.props.sharpen); changed-to(v) => { root.prop("adj-sharpen", v); } }
+                    HorizontalLayout { spacing: 4px; alignment: start;
+                        Btn { text: "Инверсия"; on: root.props.invert; clicked => { root.prop("adj-invert", ""); } }
+                        Btn { text: "Сбросить"; clicked => { root.prop("adj-reset", ""); } } }
+                }
+                if root.props.is-text: Section {
+                    title: "Текст";
+                    Rectangle {
+                        height: 30px; border-radius: 6px; background: ft.has-hover ? #ffffff12 : #ffffff0a; border-width: 1px; border-color: Theme.line;
+                        Text { x: 9px; text: root.props.font; font-family: root.props.font; color: Theme.ink; font-size: 14px; vertical-alignment: center; width: parent.width - 30px; overflow: elide; }
+                        Text { x: parent.width - 18px; text: "▾"; color: Theme.faint; vertical-alignment: center; }
+                        ft := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.font-query = ""; root.act("font-search", "", 0); font-menu.show(); } }
+                    }
+                    HorizontalLayout { spacing: 6px;
+                        Btn { text: root.wname(root.props.weight) + " " + root.props.weight + " ▾"; height: 26px; horizontal-stretch: 1; clicked => { root.act("weights", root.props.font, 0); weight-menu.show(); } }
+                        Btn { text: "К"; font: "PT Serif"; on: root.props.italic; hint: "Курсив"; clicked => { root.prop("italic", ""); } } }
+                    HorizontalLayout { spacing: 6px;
+                        Field { label: "кегль"; value: Math.round(root.props.size); commit(v) => { root.prop("size", v); } }
+                        Field { label: "строка"; value: Math.round(root.props.line * 100) / 100; hint: "Межстрочный, доли кегля"; commit(v) => { root.prop("line", v); } } }
+                    HorizontalLayout { spacing: 6px;
+                        Field { label: "трекинг %"; value: Math.round(root.props.tracking); commit(v) => { root.prop("tracking", v); } }
+                        Btn { text: root.props.wrap ? "Ширина: фикс." : "Ширина: по тексту"; on: root.props.wrap; hint: "Фиксированная — слова переносятся по ширине рамки"; height: 26px; clicked => { root.prop("wrap", ""); } } }
+                    HorizontalLayout { spacing: 3px; alignment: start;
+                        IconBtn { d: "M4 6h16M4 10h10M4 14h16M4 18h10"; on: root.props.align == 0; hint: "Влево"; clicked => { root.prop("align", "0"); } }
+                        IconBtn { d: "M4 6h16M7 10h10M4 14h16M7 18h10"; on: root.props.align == 1; hint: "По центру"; clicked => { root.prop("align", "1"); } }
+                        IconBtn { d: "M4 6h16M10 10h10M4 14h16M10 18h10"; on: root.props.align == 2; hint: "Вправо"; clicked => { root.prop("align", "2"); } } }
+                }
+                Section {
+                    title: "Экспорт";
+                    HorizontalLayout { spacing: 3px; alignment: start;
+                        Btn { text: "PNG"; clicked => { root.act("export", "png", 0); } }
+                        Btn { text: "×2"; clicked => { root.act("export", "png2", 0); } }
+                        Btn { text: "JPEG"; clicked => { root.act("export", "jpeg", 0); } }
+                        Btn { text: "SVG"; clicked => { root.act("export", "svg", 0); } }
+                        Btn { text: "PDF"; clicked => { root.act("export", "pdf", 0); } } }
+                }
+            }
+        }
+        font-menu := PopupWindow {
+            x: 6px; y: 60px; width: 256px; height: 440px;
+            close-policy: close-on-click-outside;
+            Rectangle { background: Theme.panel-solid; border-radius: 10px; border-width: 1px; border-color: Theme.line-2; drop-shadow-blur: 20px; drop-shadow-color: #00000090; }
+            VerticalLayout {
+                padding: 6px;
+                spacing: 6px;
+                Rectangle {
+                    height: 30px; border-radius: 6px; background: #ffffff0c; border-width: 1px; border-color: Theme.accent;
+                    q := TextInput {
+                        x: 9px; width: parent.width - 18px; font-size: 13px; color: Theme.ink; vertical-alignment: center; single-line: true;
+                        init => { self.focus(); }
+                        edited => { root.act("font-search", self.text, 0); }
+                    }
+                    if q.text == "": Text { x: 9px; text: "Поиск шрифта…"; color: Theme.faint; font-size: 13px; vertical-alignment: center; }
+                }
+                ListView {
+                    vertical-stretch: 1;
+                    for f in root.fonts: Rectangle {
+                        height: 32px; border-radius: 5px;
+                        background: f == root.props.font ? Theme.accent.with-alpha(0.25) : (fta2.has-hover ? #ffffff12 : transparent);
+                        Text { x: 10px; width: parent.width - 16px; text: f; font-family: f; font-size: 16px; color: Theme.ink; vertical-alignment: center; overflow: elide; }
+                        fta2 := TouchArea { clicked => { root.prop("font", f); font-menu.close(); } }
+                    }
+                }
+            }
+        }
+        weight-menu := PopupWindow {
+            x: 6px; y: 100px; width: 200px; height: min(10, root.weights.length) * 26px + 8px;
+            Rectangle { background: Theme.panel-solid; border-radius: 8px; border-width: 1px; border-color: Theme.line-2; drop-shadow-blur: 16px; drop-shadow-color: #00000080; }
+            VerticalLayout { padding: 4px;
+                for w in root.weights: Rectangle {
+                    height: 26px; border-radius: 5px; background: wt.has-hover ? #ffffff12 : (w == root.props.weight ? Theme.accent.with-alpha(0.2) : transparent);
+                    Text { x: 10px; text: root.wname(w) + " · " + w; font-family: root.props.font; font-weight: w; color: Theme.ink; font-size: 13px; vertical-alignment: center; }
+                    wt := TouchArea { clicked => { root.prop("weight", w); } }
+                } }
+        }
+    }
+
+    canvas := Rectangle {
+        x: left.x + left.width;
+        y: opts.y + opts.height;
+        width: right.x - self.x;
+        height: parent.height - self.y;
+        clip: true;
+        background: #0c0a12;
+        init => { root.act("view", self.height / 1px, self.width / 1px); root.act("view-at", (self.absolute-position.x / 1px) + "|" + (self.absolute-position.y / 1px), 0); }
+        changed width => { root.act("view", self.height / 1px, self.width / 1px); root.act("view-at", (self.absolute-position.x / 1px) + "|" + (self.absolute-position.y / 1px), 0); }
+        changed height => { root.act("view", self.height / 1px, self.width / 1px); }
+        Rectangle {
+            x: root.px(root.ox); y: root.px(root.oy);
+            width: root.px(root.fw * root.zoom); height: root.px(root.fh * root.zoom);
+            drop-shadow-blur: 24px; drop-shadow-color: #00000090; background: #00000001;
+        }
+        Text { x: root.px(root.ox); y: root.px(root.oy) - 18px; text: root.frame < root.frames.length ? root.frames[root.frame] : ""; color: Theme.faint; font-size: 11px; }
+        Image {
+            x: root.px(root.ox); y: root.px(root.oy);
+            width: root.px(root.fw * root.zoom); height: root.px(root.fh * root.zoom);
+            source: root.checker; horizontal-tiling: repeat; vertical-tiling: repeat;
+        }
+        Image {
+            x: root.px(root.ox); y: root.px(root.oy);
+            width: root.px(root.fw * root.zoom); height: root.px(root.fh * root.zoom);
+            source: root.canvas;
+            image-fit: fill;
+        }
+        if root.anim.has-prev: Image {
+            x: root.px(root.ox); y: root.px(root.oy); width: root.px(root.fw * root.zoom); height: root.px(root.fh * root.zoom);
+            source: root.anim.prev; image-fit: fill; opacity: 0.3;
+        }
+        if root.anim.has-next: Image {
+            x: root.px(root.ox); y: root.px(root.oy); width: root.px(root.fw * root.zoom); height: root.px(root.fh * root.zoom);
+            source: root.anim.next; image-fit: fill; opacity: 0.3;
+        }
+        ta := TouchArea {
+            mouse-cursor: root.dragging && root.tool == "h" ? MouseCursor.grabbing : root.tool == "h" ? MouseCursor.grab
+                : root.tool == "v" ? MouseCursor.default : root.tool == "t" ? MouseCursor.text : MouseCursor.crosshair;
+            pointer-event(e) => {
+                let mods = (e.modifiers.shift ? 1 : 0) + (e.modifiers.control ? 2 : 0) + (e.modifiers.alt ? 4 : 0);
+                let dx = (self.mouse-x / 1px - root.ox) / root.zoom;
+                let dy = (self.mouse-y / 1px - root.oy) / root.zoom;
+                if e.kind == PointerEventKind.down {
+                    root.refocus();
+                    root.dragging = true;
+                    root.pointer("down", dx, dy, self.mouse-x / 1px, self.mouse-y / 1px, mods,
+                        e.button == PointerEventButton.right ? 1 : (e.button == PointerEventButton.middle ? 2 : 0));
+                } else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel {
+                    if root.dragging { root.pointer("up", dx, dy, self.mouse-x / 1px, self.mouse-y / 1px, mods, 0); }
+                    root.dragging = false;
+                } else if e.kind == PointerEventKind.move && root.dragging {
+                    root.pointer("move", dx, dy, self.mouse-x / 1px, self.mouse-y / 1px, mods, 0);
+                }
+            }
+            double-clicked => {
+                root.pointer("dbl", (self.mouse-x / 1px - root.ox) / root.zoom, (self.mouse-y / 1px - root.oy) / root.zoom, self.mouse-x / 1px, self.mouse-y / 1px, 0, 0);
+            }
+            scroll-event(e) => {
+                if e.modifiers.control {
+                    root.act("zoom", (self.mouse-x / 1px) + "," + (self.mouse-y / 1px), e.delta-y > 0 ? 1.12 : 0.89);
+                } else {
+                    root.act("pan", (e.modifiers.shift ? e.delta-y / 1px : e.delta-x / 1px) + "," + (e.modifiers.shift ? 0 : e.delta-y / 1px), 0);
+                }
+                accept
+            }
+        }
+        if root.live.on: Image {
+            x: root.px(root.ox + root.live.x * root.zoom); y: root.px(root.oy + root.live.y * root.zoom);
+            width: root.px(root.live.w * root.zoom); height: root.px(root.live.h * root.zoom);
+            source: root.live.img; image-fit: fill;
+        }
+        if root.has-sel: Image {
+            x: root.px(root.ox); y: root.px(root.oy);
+            width: root.px(root.fw * root.zoom); height: root.px(root.fh * root.zoom);
+            source: root.sel-img; image-fit: fill; image-rendering: pixelated;
+        }
+        if root.sel-draft.w > 0 || root.sel-draft.h > 0: Rectangle {
+            x: root.px(root.ox + root.sel-draft.x * root.zoom); y: root.px(root.oy + root.sel-draft.y * root.zoom);
+            width: root.px(root.sel-draft.w * root.zoom); height: root.px(root.sel-draft.h * root.zoom);
+            border-width: 1px; border-color: white; border-radius: root.sel-draft.rot > 0.5 ? self.width / 2 : 0px;
+            background: #ffffff10;
+        }
+        if root.lasso != "": Path {
+            x: root.px(root.ox); y: root.px(root.oy);
+            width: root.px(root.fw * root.zoom); height: root.px(root.fh * root.zoom);
+            viewbox-width: root.fw; viewbox-height: root.fh;
+            commands: root.lasso; stroke: white; stroke-width: 1.5px; fill: transparent;
+        }
+        for p in root.pts: Rectangle {
+            x: root.px(root.ox + p.x * root.zoom) - (p.anchor ? 5px : 4px);
+            y: root.px(root.oy + p.y * root.zoom) - (p.anchor ? 5px : 4px);
+            width: p.anchor ? 10px : 8px; height: self.width; border-radius: p.anchor ? 2px : 4px;
+            background: p.anchor ? white : Theme.accent; border-width: 1.5px; border-color: p.anchor ? Theme.accent : white;
+            TouchArea {
+                mouse-cursor: MouseCursor.move;
+                pointer-event(e) => {
+                    let ax = (self.absolute-position.x + self.mouse-x - canvas.absolute-position.x) / 1px;
+                    let ay = (self.absolute-position.y + self.mouse-y - canvas.absolute-position.y) / 1px;
+                    if e.kind == PointerEventKind.down { root.pointer("pt:" + p.el + ":" + p.which, (ax - root.ox) / root.zoom, (ay - root.oy) / root.zoom, ax, ay, 0, 0); }
+                    else if e.kind == PointerEventKind.up { root.pointer("up", (ax - root.ox) / root.zoom, (ay - root.oy) / root.zoom, ax, ay, 0, 0); }
+                }
+                moved => {
+                    let ax = (self.absolute-position.x + self.mouse-x - canvas.absolute-position.x) / 1px;
+                    let ay = (self.absolute-position.y + self.mouse-y - canvas.absolute-position.y) / 1px;
+                    root.pointer("move", (ax - root.ox) / root.zoom, (ay - root.oy) / root.zoom, ax, ay, 0, 0);
+                }
+            }
+        }
+        for gx in root.guides-x: Rectangle { x: root.px(root.ox + gx * root.zoom); y: 0; width: 1px; height: parent.height; background: #ff4d8d; }
+        for gy in root.guides-y: Rectangle { x: 0; y: root.px(root.oy + gy * root.zoom); width: parent.width; height: 1px; background: #ff4d8d; }
+        for b in root.sel: Rectangle {
+            x: root.px(root.ox + b.x * root.zoom); y: root.px(root.oy + b.y * root.zoom);
+            width: root.px(b.w * root.zoom); height: max(1px, root.px(b.h * root.zoom));
+            transform-rotation: b.rot * 1deg;
+            border-width: 1.5px; border-color: Theme.accent; background: transparent;
+        }
+        if root.sel.length == 1 && root.sel[0].rot == 0 && !root.edit.on && root.pts.length == 0: Rectangle {
+            property <DzBox> b: root.sel[0];
+            x: root.px(root.ox + b.x * root.zoom); y: root.px(root.oy + b.y * root.zoom);
+            width: root.px(b.w * root.zoom); height: root.px(b.h * root.zoom);
+            for h[i] in [{fx: 0, fy: 0}, {fx: 0.5, fy: 0}, {fx: 1, fy: 0}, {fx: 1, fy: 0.5}, {fx: 1, fy: 1}, {fx: 0.5, fy: 1}, {fx: 0, fy: 1}, {fx: 0, fy: 0.5}]: Rectangle {
+                x: parent.width * h.fx - 5px; y: parent.height * h.fy - 5px;
+                width: 10px; height: 10px; border-radius: 2px;
+                background: white; border-width: 1.5px; border-color: Theme.accent;
+                TouchArea {
+                    mouse-cursor: (i == 1 || i == 5) ? MouseCursor.ns-resize : ((i == 3 || i == 7) ? MouseCursor.ew-resize : ((i == 0 || i == 4) ? MouseCursor.nwse-resize : MouseCursor.nesw-resize));
+                    pointer-event(e) => {
+                        let ax = (self.absolute-position.x + self.mouse-x - canvas.absolute-position.x) / 1px;
+                        let ay = (self.absolute-position.y + self.mouse-y - canvas.absolute-position.y) / 1px;
+                        let mods = (e.modifiers.shift ? 1 : 0) + (e.modifiers.control ? 2 : 0) + (e.modifiers.alt ? 4 : 0);
+                        if e.kind == PointerEventKind.down { root.pointer("handle:" + i, (ax - root.ox) / root.zoom, (ay - root.oy) / root.zoom, ax, ay, mods, 0); }
+                        else if e.kind == PointerEventKind.up { root.pointer("up", (ax - root.ox) / root.zoom, (ay - root.oy) / root.zoom, ax, ay, mods, 0); }
+                    }
+                    moved => {
+                        let ax = (self.absolute-position.x + self.mouse-x - canvas.absolute-position.x) / 1px;
+                        let ay = (self.absolute-position.y + self.mouse-y - canvas.absolute-position.y) / 1px;
+                        root.pointer("move", (ax - root.ox) / root.zoom, (ay - root.oy) / root.zoom, ax, ay, 0, 0);
+                    }
+                }
+            }
+        }
+        if root.sel.length == 1 && !root.edit.on && root.pts.length == 0: Rectangle {
+            property <DzBox> b: root.sel[0];
+            property <length> cx: root.px(root.ox + (b.x + b.w / 2) * root.zoom);
+            property <length> cy: root.px(root.oy + (b.y + b.h / 2) * root.zoom);
+            property <length> dist: root.px(b.h * root.zoom / 2) + 24px;
+            x: cx + dist * sin(b.rot * 1deg) - 7px;
+            y: cy - dist * cos(b.rot * 1deg) - 7px;
+            width: 14px; height: 14px; border-radius: 7px;
+            background: white; border-width: 1.5px; border-color: Theme.accent;
+            rta := TouchArea {
+                mouse-cursor: MouseCursor.move;
+                changed has-hover => { if self.has-hover { DawHint.text = "Поворот: тянуть (Shift — по 15°)"; } }
+                pointer-event(e) => {
+                    let ax = (self.absolute-position.x + self.mouse-x - canvas.absolute-position.x) / 1px;
+                    let ay = (self.absolute-position.y + self.mouse-y - canvas.absolute-position.y) / 1px;
+                    if e.kind == PointerEventKind.down { root.pointer("rotate", (ax - root.ox) / root.zoom, (ay - root.oy) / root.zoom, ax, ay, 0, 0); }
+                    else if e.kind == PointerEventKind.up { root.pointer("up", (ax - root.ox) / root.zoom, (ay - root.oy) / root.zoom, ax, ay, 0, 0); }
+                }
+                moved => {
+                    let ax = (self.absolute-position.x + self.mouse-x - canvas.absolute-position.x) / 1px;
+                    let ay = (self.absolute-position.y + self.mouse-y - canvas.absolute-position.y) / 1px;
+                    root.pointer("move", (ax - root.ox) / root.zoom, (ay - root.oy) / root.zoom, ax, ay, (rta.pressed ? 0 : 0), 0);
+                }
+            }
+        }
+        if root.edit.on: Rectangle {
+            x: root.px(root.ox + root.edit.x * root.zoom) - 2px; y: root.px(root.oy + root.edit.y * root.zoom) - 2px;
+            width: max(80px, root.px(root.edit.w * root.zoom) + 40px); height: max(30px, root.px(root.edit.h * root.zoom) + 6px);
+            border-width: 1.5px; border-color: Theme.accent; background: #ffffffe8;
+            ti := TextInput {
+                x: 2px; y: 2px; width: parent.width - 4px;
+                text: root.edit.text; font-family: root.edit.font; font-size: max(6px, root.px(root.edit.size * root.zoom));
+                color: root.edit.color.with-alpha(1); single-line: false;
+                init => { self.focus(); self.select-all(); }
+                key-pressed(e) => {
+                    if e.text == Key.Escape || (e.text == Key.Return && e.modifiers.control) {
+                        root.prop("text", self.text);
+                        root.act("edit-end", "", 0);
+                        root.refocus();
+                        return accept;
+                    }
+                    reject
+                }
+                changed has-focus => { if !self.has-focus { root.prop("text", self.text); root.act("edit-end", "", 0); } }
+            }
+        }
+        if root.anim.on: Rectangle {
+            x: 10px; y: parent.height - 30px - self.height; width: parent.width - 20px; height: 74px;
+            border-radius: 10px; background: #15121ee8; border-width: 1px; border-color: Theme.line-2;
+            VerticalLayout { padding: 6px; spacing: 6px;
+                HorizontalLayout { height: 26px; spacing: 6px; alignment: start;
+                    IconBtn { d: root.anim.playing ? "M7 5h4v14H7zM13 5h4v14h-4z" : "M7 4l13 8-13 8z"; on: root.anim.playing; hint: "Играть по кругу (Esc — стоп)"; clicked => { root.act("anim", "play", 0); } }
+                    Text { text: round(root.anim.t * 100) / 100 + " / " + root.anim.dur + " с"; color: Theme.ink; font-size: 12px; vertical-alignment: center; min-width: 84px; }
+                    Btn { text: "◆ Ключ"; hint: "Ключ выбранным слоям в этот момент; дальше правка такого слоя сама пишет ключ"; clicked => { root.act("anim", "key", 0); } }
+                    if root.anim.sel-keys: Btn { text: "Убрать ключ"; clicked => { root.act("anim", "del-key", 0); } }
+                    if root.anim.sel-keys: Btn {
+                        text: (root.anim.ease == "linear" ? "Ровно" : root.anim.ease == "in" ? "Разгон" : root.anim.ease == "out" ? "Торможение" : root.anim.ease == "spring" ? "Пружина" : "Плавно") + " ▾";
+                        hint: "Плавность от ключа слева до следующего"; clicked => { ease-menu.show(); } }
+                    Rectangle { horizontal-stretch: 1; }
+                    ease-menu := PopupWindow {
+                        y: -5 * 26px - 12px; width: 150px; height: 5 * 26px + 8px;
+                        Rectangle { background: Theme.panel-solid; border-radius: 8px; border-width: 1px; border-color: Theme.line-2; drop-shadow-blur: 16px; drop-shadow-color: #00000080; }
+                        VerticalLayout { padding: 4px;
+                            for x in [{k: "linear", t: "Ровно"}, {k: "", t: "Плавно"}, {k: "in", t: "Разгон"}, {k: "out", t: "Торможение"}, {k: "spring", t: "Пружина"}]: Rectangle {
+                                height: 26px; border-radius: 5px; background: et.has-hover ? #ffffff12 : (root.anim.ease == x.k ? Theme.accent.with-alpha(0.2) : transparent);
+                                Text { x: 10px; text: x.t; color: Theme.ink; font-size: 12px; vertical-alignment: center; }
+                                et := TouchArea { clicked => { root.act("anim", "ease@" + x.k, 0); } }
+                            } }
+                    }
+                    Btn { text: "Калька"; on: root.anim.onion; hint: "Показать соседние ключи полупрозрачно (onion skin)"; clicked => { root.act("anim", "onion", 0); } }
+                    Field { width: 90px; label: "сек"; value: root.anim.dur; commit(v) => { root.prop("dur", v); } }
+                    Field { width: 80px; label: "к/с"; value: root.anim.fps; commit(v) => { root.prop("fps", v); } }
+                }
+                track := Rectangle { height: 26px; border-radius: 6px; background: #ffffff08;
+                    property <length> span: self.width - 16px;
+                    for s[i] in root.anim.dur >= 1 ? floor(root.anim.dur) + 1 : 0: Rectangle {
+                        x: 8px + track.span * i / max(0.01, root.anim.dur); y: 0; width: 1px; height: 6px; background: Theme.faint; }
+                    for k in root.keys: Rectangle {
+                        x: 8px + track.span * k / max(0.01, root.anim.dur) - 4px; y: 9px; width: 8px; height: 8px; background: Theme.faint; transform-rotation: 45deg; }
+                    for k in root.sel-keys: Rectangle {
+                        x: 8px + track.span * k / max(0.01, root.anim.dur) - 5px; y: 8px; width: 10px; height: 10px; background: Theme.accent; transform-rotation: 45deg; }
+                    Rectangle { x: 8px + track.span * root.anim.t / max(0.01, root.anim.dur) - 1px; width: 2px; height: parent.height; background: #ffd27a; }
+                    TouchArea {
+                        mouse-cursor: MouseCursor.ew-resize;
+                        pointer-event(e) => { if e.kind == PointerEventKind.down { root.act("anim-t", "", clamp((self.mouse-x - 8px) / track.span, 0, 1) * root.anim.dur); } }
+                        moved => { if self.pressed { root.act("anim-t", "", clamp((self.mouse-x - 8px) / track.span, 0, 1) * root.anim.dur); } }
+                    }
+                }
+            }
+        }
+        if root.eliza.open: Rectangle {
+            x: parent.width - self.width - 10px; y: 10px; width: 350px; height: min(parent.height - 120px, 480px);
+            border-radius: 12px; background: #15121ef2; border-width: 1px; border-color: #c9a2ff55;
+            drop-shadow-blur: 20px; drop-shadow-color: #00000080;
+            TouchArea { }
+            VerticalLayout { padding: 10px; spacing: 8px;
+                HorizontalLayout { height: 22px; spacing: 6px;
+                    Text { text: "Элиза"; color: #c9a2ff; font-size: 14px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
+                    IconBtn { d: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"; hint: "Очистить переписку"; clicked => { root.act("eliza", "clear", 0); } }
+                    IconBtn { d: "M6 6l12 12M18 6L6 18"; hint: "Закрыть"; clicked => { root.act("eliza", "open", 0); } } }
+                elog := Flickable {
+                    vertical-stretch: 1;
+                    VerticalLayout { alignment: end; spacing: 6px;
+                        if root.eliza-log.length == 0: Text { wrap: word-wrap; color: Theme.faint; font-size: 12px;
+                            text: "Попроси что-нибудь: «сделай обложку для доклада про звук», «перекрась выделенное в тёплые тона», «выровняй заголовок по центру». Правка — одной отменой (Ctrl+Z)."; }
+                        for m in root.eliza-log: HorizontalLayout {
+                            alignment: m.me ? end : start;
+                            Rectangle {
+                                max-width: 290px; border-radius: 10px;
+                                background: m.me ? Theme.accent.with-alpha(0.28) : #ffffff0e;
+                                VerticalLayout { padding: 8px;
+                                    Text { text: m.text; wrap: word-wrap; color: Theme.ink; font-size: 12.5px; } }
+                            } } } }
+                if root.eliza.busy: Text { text: "Элиза думает…"; color: #c9a2ff; font-size: 12px; }
+                HorizontalLayout { spacing: 4px; height: 24px; alignment: start;
+                    for sug in [{t: "Обложка", p: "Сделай из кадра выразительную обложку: крупный заголовок, подзаголовок, акцентная фигура."},
+                                {t: "Палитра", p: "Подбери гармоничную палитру и перекрась слои и фон, сохранив смысл макета."},
+                                {t: "Выровняй", p: "Выровняй слои: ровные поля, общий левый край текста, аккуратные отступы."},
+                                {t: "Заголовок", p: "Добавь крупный заголовок по смыслу макета."}]: Btn {
+                        text: sug.t; clicked => { root.act("eliza", sug.p, 0); } } }
+                HorizontalLayout { spacing: 6px; height: 30px;
+                    Rectangle { horizontal-stretch: 1; border-radius: 8px; background: #ffffff0a; border-width: 1px; border-color: ask.has-focus ? Theme.accent : Theme.line;
+                        ask := TextInput { x: 8px; width: parent.width - 16px; vertical-alignment: center; single-line: true; color: Theme.ink; font-size: 12.5px;
+                            accepted => { root.act("eliza", self.text, 0); self.text = ""; } }
+                        if ask.text == "": Text { x: 8px; text: "Что сделать?"; color: Theme.faint; font-size: 12.5px; vertical-alignment: center; } }
+                    Btn { text: "Сделать"; on: true; clicked => { root.act("eliza", ask.text, 0); ask.text = ""; } }
+                    Btn { text: "Оценить"; hint: "Элиза посмотрит на кадр (или прочтёт слои) и скажет, что поправить"; clicked => { root.act("eliza", "look", 0); } } }
+            }
+        }
+        if root.pen: Text { x: 12px; y: 10px; text: "Перо: Enter — закончить, щелчок по первой точке — замкнуть"; color: #ffd27a; font-size: 12px; }
+        Text {
+            x: 10px; y: parent.height - 20px;
+            text: "V перемещение · F кадр · R O L фигуры · P перо · B кисть · E ластик · G заливка · I пипетка · M Q W выделения · T текст · H рука · Ctrl+колесо масштаб · Alt+тяга копия";
+            color: Theme.faint; font-size: 10.5px;
+        }
+    }
+
+    if root.canvas-open: Rectangle {
+        background: #00000070;
+        TouchArea { clicked => { root.canvas-open = false; } }
+        Rectangle {
+            width: 380px; height: 400px;
+            border-radius: 12px; background: Theme.panel-solid; border-width: 1px; border-color: Theme.line-2;
+            drop-shadow-blur: 30px; drop-shadow-color: #000000a0;
+            TouchArea { }
+            VerticalLayout { padding: 16px; spacing: 10px;
+                Text { text: "Холст"; color: Theme.ink; font-size: 16px; font-weight: 700; }
+                HorizontalLayout { spacing: 4px; alignment: start;
+                    Btn { text: "Размер холста"; on: !root.cv-scale; hint: "Содержимое на месте, поле прирастает или срезается от якоря"; clicked => { root.cv-scale = false; } }
+                    Btn { text: "Размер изображения"; on: root.cv-scale; hint: "Всё содержимое масштабируется"; clicked => { root.cv-scale = true; } } }
+                HorizontalLayout { spacing: 6px;
+                    Field { label: "Ш"; value: root.cv-w;
+                        edit(v) => { root.cv-w = v; if root.cv-chain && v.to-float() > 0 { root.cv-h = Math.round(v.to-float() * root.fh / max(1, root.fw)); } } }
+                    Btn { text: root.cv-chain ? "⛓" : "—"; on: root.cv-chain; hint: "Сохранять пропорции"; height: 26px; clicked => { root.cv-chain = !root.cv-chain; } }
+                    Field { label: "В"; value: root.cv-h;
+                        edit(v) => { root.cv-h = v; if root.cv-chain && v.to-float() > 0 { root.cv-w = Math.round(v.to-float() * root.fw / max(1, root.fh)); } } } }
+                Text { text: "Сейчас " + Math.round(root.fw) + " × " + Math.round(root.fh) + " px"; color: Theme.faint; font-size: 11px; }
+                if !root.cv-scale: HorizontalLayout { spacing: 12px;
+                    Text { text: "Якорь"; color: Theme.dim; font-size: 12px; vertical-alignment: center; }
+                    Rectangle { width: 3 * 26px; height: 3 * 26px;
+                        for a in 9: Rectangle {
+                            x: mod(a, 3) * 26px; y: floor(a / 3) * 26px; width: 24px; height: 24px; border-radius: 4px;
+                            background: a == root.cv-anchor ? Theme.accent : (at.has-hover ? #ffffff20 : #ffffff0c);
+                            at := TouchArea { clicked => { root.cv-anchor = a; } } } }
+                    Text { text: "что остаётся на месте"; color: Theme.faint; font-size: 11px; vertical-alignment: center; } }
+                HorizontalLayout { spacing: 6px; alignment: end;
+                    Btn { text: "Отмена"; clicked => { root.canvas-open = false; } }
+                    Btn { text: "Применить"; on: true;
+                        clicked => {
+                            root.act("canvas", (root.cv-scale ? "scale|" : "resize|") + root.cv-w + "|" + root.cv-h + "|" + (mod(root.cv-anchor, 3) / 2) + "|" + (floor(root.cv-anchor / 3) / 2), 0);
+                            root.canvas-open = false;
+                        } } }
+                Rectangle { height: 1px; background: Theme.line; }
+                Text { text: "Быстро"; color: Theme.dim; font-size: 12px; }
+                HorizontalLayout { spacing: 4px; alignment: start;
+                    Btn { text: "↻ 90°"; clicked => { root.act("canvas", "rot-cw", 0); root.canvas-open = false; } }
+                    Btn { text: "↺ 90°"; clicked => { root.act("canvas", "rot-ccw", 0); root.canvas-open = false; } }
+                    Btn { text: "По содержимому"; hint: "Обрезать пустые поля вокруг слоёв"; clicked => { root.act("canvas", "trim", 0); root.canvas-open = false; } } }
+                HorizontalLayout { spacing: 4px; alignment: start;
+                    Btn { text: "По выделению"; hint: "Кадрировать по выделенной области или выбранным слоям"; clicked => { root.act("canvas", "crop-sel", 0); root.canvas-open = false; } }
+                    Btn { text: "Прозрачный фон"; hint: "Убрать заливку кадра — PNG выйдет с альфой"; clicked => { root.act("canvas", "clear-bg", 0); root.canvas-open = false; } } }
+            }
+        }
+    }
+    if root.pick.on: Rectangle {
+        TouchArea { clicked => { root.act("picker-done", "", 0); } }
+        Rectangle {
+            x: right.x - self.width - 8px; y: right.y + 40px; width: 250px; height: 336px;
+            border-radius: 12px; background: Theme.panel-solid; border-width: 1px; border-color: Theme.line-2;
+            drop-shadow-blur: 24px; drop-shadow-color: #000000a0;
+            TouchArea { }
+            property <color> hue: hsv(root.pick.h, 1, 1);
+            sv := Rectangle {
+                x: 12px; y: 12px; width: parent.width - 24px; height: 170px; border-radius: 6px; clip: true;
+                background: @linear-gradient(90deg, white 0%, parent.hue 100%);
+                Rectangle { background: @linear-gradient(0deg, black 0%, transparent 100%); }
+                Rectangle { x: parent.width * root.pick.s - 7px; y: parent.height * (1 - root.pick.v) - 7px; width: 14px; height: 14px;
+                    border-radius: 7px; border-width: 2px; border-color: white; background: transparent; drop-shadow-blur: 3px; drop-shadow-color: black; }
+                TouchArea {
+                    pointer-event(e) => { if e.kind == PointerEventKind.down { root.act("hsv", root.pick.h + "," + clamp(self.mouse-x / self.width, 0, 1) + "," + clamp(1 - self.mouse-y / self.height, 0, 1) + "," + root.pick.a, 0); } }
+                    moved => { root.act("hsv", root.pick.h + "," + clamp(self.mouse-x / self.width, 0, 1) + "," + clamp(1 - self.mouse-y / self.height, 0, 1) + "," + root.pick.a, 0); }
+                }
+            }
+            hb := Rectangle {
+                x: 12px; y: sv.y + sv.height + 12px; width: parent.width - 24px; height: 14px; border-radius: 7px;
+                background: @linear-gradient(90deg, #ff0000 0%, #ffff00 16.6%, #00ff00 33.3%, #00ffff 50%, #0000ff 66.6%, #ff00ff 83.3%, #ff0000 100%);
+                Rectangle { x: parent.width * root.pick.h / 360 - 7px; y: 0; width: 14px; height: 14px; border-radius: 7px; border-width: 2px; border-color: white; }
+                TouchArea {
+                    pointer-event(e) => { if e.kind == PointerEventKind.down { root.act("hsv", clamp(self.mouse-x / self.width, 0, 1) * 359.9 + "," + root.pick.s + "," + root.pick.v + "," + root.pick.a, 0); } }
+                    moved => { root.act("hsv", clamp(self.mouse-x / self.width, 0, 1) * 359.9 + "," + root.pick.s + "," + root.pick.v + "," + root.pick.a, 0); }
+                }
+            }
+            ab := Rectangle {
+                x: 12px; y: hb.y + hb.height + 12px; width: parent.width - 24px; height: 14px; border-radius: 7px; clip: true;
+                background: #c8c8d0;
+                Rectangle { background: @linear-gradient(90deg, transparent 0%, hsv(root.pick.h, root.pick.s, root.pick.v) 100%); }
+                Rectangle { x: parent.width * root.pick.a - 7px; y: 0; width: 14px; height: 14px; border-radius: 7px; border-width: 2px; border-color: white; }
+                TouchArea {
+                    pointer-event(e) => { if e.kind == PointerEventKind.down { root.act("hsv", root.pick.h + "," + root.pick.s + "," + root.pick.v + "," + clamp(self.mouse-x / self.width, 0, 1), 0); } }
+                    moved => { root.act("hsv", root.pick.h + "," + root.pick.s + "," + root.pick.v + "," + clamp(self.mouse-x / self.width, 0, 1), 0); }
+                }
+            }
+            HorizontalLayout {
+                x: 12px; y: ab.y + ab.height + 52px; width: parent.width - 24px; height: 24px; spacing: 5px;
+                Text { text: "Гармонии"; color: Theme.faint; font-size: 10.5px; vertical-alignment: center; }
+                for dh in [180, 120, 240, 30, 330]: Rectangle {
+                    width: 24px; border-radius: 12px; background: hsv(Math.mod(root.pick.h + dh, 360), root.pick.s, root.pick.v);
+                    border-width: 1px; border-color: Theme.line-2;
+                    TouchArea { clicked => { root.act("hsv", Math.mod(root.pick.h + dh, 360) + "," + root.pick.s + "," + root.pick.v + "," + root.pick.a, 0); } }
+                }
+            }
+            HorizontalLayout {
+                x: 12px; y: ab.y + ab.height + 14px; width: parent.width - 24px; height: 30px; spacing: 6px;
+                Rectangle { width: 30px; border-radius: 6px; background: hsv(root.pick.h, root.pick.s, root.pick.v, root.pick.a); border-width: 1px; border-color: Theme.line-2; }
+                for sw in root.swatches: Chip { width: 22px; height: 22px; y: 4px; c: sw.color; hint: sw.name; clicked => {
+                    root.act("hsv-hex", sw.hex, 0); } }
+                Rectangle { horizontal-stretch: 1; }
+                Btn { text: "Готово"; height: 28px; clicked => { root.act("picker-done", "", 0); } }
+            }
+        }
+    }
+}

@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Смена — график смен для кофеен за 15 минут</title>
+<!-- Use a working product demonstration as the opening visual. Let visitors try the main interaction before asking them to act. -->
+
+<style>
+:root{
+  --bg:#f4f0e6; --paper:#fffdf7; --ink:#1c1a15; --dim:#6a6457; --line:#dcd5c4;
+  --green:#1e5b44; --green-ink:#eef6f1; --mustard:#f1b52c; --clay:#d9674a; --sky:#9cc3d9;
+  --sans:Onest,"Segoe UI",system-ui,sans-serif; --mono:"Martian Mono",ui-monospace,monospace;
+  --ease:cubic-bezier(.2,.7,.2,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font:400 17px/1.6 var(--sans);
+  -webkit-font-smoothing:antialiased;overflow-x:hidden}
+.wrap{max-width:1240px;margin:0 auto;padding:0 clamp(16px,4vw,48px)}
+a{color:inherit}
+.mono{font:500 11px/1.4 var(--mono);letter-spacing:.02em;color:var(--dim)}
+
+nav{position:sticky;top:0;z-index:20;background:color-mix(in oklab,var(--bg) 92%,transparent);
+  backdrop-filter:blur(8px);border-bottom:1px solid transparent;transition:border-color .3s}
+nav.stuck{border-color:var(--line)}
+nav .wrap{display:flex;align-items:center;gap:28px;height:64px}
+.logo{font-weight:800;font-size:21px;letter-spacing:-.03em;display:flex;align-items:center;gap:9px;text-decoration:none}
+.logo i{width:18px;height:18px;background:var(--green);display:block;
+  clip-path:polygon(0 0,100% 0,100% 40%,0 40%,0 60%,70% 60%,70% 100%,0 100%)}
+.links{display:flex;gap:24px;font-size:15px;color:var(--dim);margin-right:auto}
+.links a{text-decoration:none}.links a:hover{color:var(--ink)}
+.btn{display:inline-flex;align-items:center;gap:10px;min-height:46px;padding:0 20px;border-radius:6px;
+  font:600 15px/1 var(--sans);text-decoration:none;border:1.5px solid var(--ink);color:var(--ink);
+  transition:background .2s,color .2s}
+.btn:hover{background:var(--ink);color:var(--bg)}
+.btn.solid{background:var(--green);border-color:var(--green);color:var(--green-ink)}
+.btn.solid:hover{background:var(--ink);border-color:var(--ink)}
+:focus-visible{outline:2px solid var(--clay);outline-offset:3px}
+
+.hero{display:grid;grid-template-columns:6fr 6fr;gap:clamp(28px,5vw,72px);align-items:center;
+  padding:clamp(40px,7vw,96px) 0 clamp(56px,8vw,110px)}
+h1{font-weight:800;font-size:clamp(40px,5.8vw,86px);line-height:.98;letter-spacing:-.045em;text-wrap:balance}
+h1 mark{background:none;color:var(--green);box-shadow:inset 0 -.14em var(--mustard)}
+.sub{font-size:clamp(17px,1.5vw,21px);color:var(--dim);max-width:44ch;margin:22px 0 30px;text-wrap:pretty}
+.cta{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.cta .mono{margin-left:6px}
+
+.stage{background:var(--paper);border:1.5px solid var(--ink);border-radius:10px;overflow:hidden;
+  box-shadow:12px 12px 0 var(--green)}
+.stage header{display:flex;justify-content:space-between;align-items:center;gap:12px;
+  padding:12px 16px;border-bottom:1px solid var(--line)}
+.stage header b{font-size:15px}
+.grid{display:grid;grid-template-columns:92px repeat(7,1fr);font-size:13px}
+.grid>div{border-bottom:1px solid var(--line);border-right:1px solid var(--line);min-height:44px;
+  position:relative;padding:6px}
+.grid>div:nth-child(8n){border-right:0}
+.grid .d{min-height:auto;text-align:center;font:500 11px/1.2 var(--mono);color:var(--dim);padding:8px 2px}
+.grid .d.we{color:var(--clay)}
+.grid .p{font-weight:600;display:flex;align-items:center;gap:7px;font-size:13px}
+.grid .p i{width:9px;height:9px;border-radius:50%;flex:none}
+.sh{position:absolute;left:4px;right:4px;top:8px;bottom:8px;border-radius:4px;
+  font:500 10px/1 var(--mono);display:flex;align-items:center;padding-left:5px;color:var(--ink);
+  transform-origin:left;animation:in .6s var(--ease) both}
+.sh.m{background:var(--mustard)} .sh.e{background:var(--sky)} .sh.f{background:var(--clay);color:#fff}
+.sh.moved{animation:moved .9s var(--ease) both}
+@keyframes in{from{transform:scaleX(0)}to{transform:none}}
+@keyframes moved{0%{transform:translateY(-40%);opacity:0}100%{transform:none;opacity:1}}
+.stage footer{display:flex;flex-wrap:wrap;gap:6px 18px;padding:10px 16px}
+.stage footer span{display:flex;align-items:center;gap:6px}
+.stage footer i{width:12px;height:8px;border-radius:2px;display:block}
+
+section{padding:clamp(56px,8vw,120px) 0;border-top:1px solid var(--line)}
+h2{font-weight:800;font-size:clamp(30px,3.8vw,54px);line-height:1.02;letter-spacing:-.04em;
+  max-width:18ch;text-wrap:balance}
+.row{display:grid;grid-template-columns:5fr 7fr;gap:clamp(24px,5vw,80px);align-items:center;
+  margin-top:clamp(40px,6vw,80px)}
+.row.flip{grid-template-columns:7fr 5fr}
+.row.flip .txt{order:2}
+.txt h3{font-size:clamp(22px,2vw,28px);letter-spacing:-.03em;line-height:1.15;margin:8px 0 10px}
+.txt p{color:var(--dim);max-width:42ch}
+.ui{background:var(--paper);border:1.5px solid var(--ink);border-radius:10px;padding:18px;min-width:0}
+
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;text-align:center;font:500 12px/1 var(--mono)}
+.cal span{padding:10px 0;border-radius:4px;background:var(--bg)}
+.cal .no{background:var(--ink);color:var(--bg);text-decoration:line-through}
+.cal .hd{background:none;color:var(--dim);padding:2px 0}
+
+.hours{display:grid;gap:10px}
+.hours div{display:grid;grid-template-columns:78px 1fr 44px;gap:10px;align-items:center;font-size:14px}
+.hours b{height:14px;background:var(--green);border-radius:2px;display:block}
+.hours em{font:500 12px/1 var(--mono);font-style:normal;text-align:right}
+
+.msg{max-width:340px;background:#e6f0e2;border-radius:12px 12px 12px 2px;padding:12px 14px;font-size:14px}
+.msg small{display:block;font:500 10px/1.6 var(--mono);color:var(--dim);margin-top:6px}
+
+.quote{display:grid;grid-template-columns:7fr 5fr;gap:clamp(24px,5vw,80px);align-items:end}
+blockquote{font-weight:600;font-size:clamp(26px,3.2vw,46px);line-height:1.12;letter-spacing:-.035em;text-wrap:balance}
+.who{margin-top:18px;color:var(--dim);font-size:15px}
+.nums{display:grid;border-top:2px solid var(--ink)}
+.nums div{padding:14px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.nums b{font-size:clamp(24px,2.3vw,34px);letter-spacing:-.04em;font-variant-numeric:tabular-nums;white-space:nowrap}
+
+.price{display:grid;grid-template-columns:auto 1fr auto;gap:18px 40px;align-items:center;
+  background:var(--green);color:var(--green-ink);border-radius:10px;padding:clamp(24px,4vw,44px)}
+.price strong{font-size:clamp(56px,8vw,112px);line-height:.85;letter-spacing:-.06em;font-weight:800}
+.price strong small{font-size:.24em;letter-spacing:-.01em;font-weight:600}
+.price p{max-width:40ch}
+.price .btn{background:var(--mustard);border-color:var(--mustard);color:var(--ink)}
+details{border-bottom:1px solid var(--line);max-width:820px}
+summary{cursor:pointer;list-style:none;padding:18px 0;font-weight:700;font-size:19px;display:flex;justify-content:space-between;gap:20px}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";font:500 20px/1 var(--mono);color:var(--green)}
+details[open] summary::after{content:"−"}
+details p{padding:0 0 18px;color:var(--dim);max-width:62ch}
+.faq{display:grid;grid-template-columns:4fr 8fr;gap:clamp(24px,5vw,80px)}
+
+footer.site{padding:36px 0;border-top:1px solid var(--line);font-size:14px;color:var(--dim)}
+footer.site .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px}
+
+@media(max-width:900px){
+  .links{display:none}
+  nav .wrap{justify-content:space-between}
+  .hero,.row,.row.flip,.quote,.faq{grid-template-columns:1fr}
+  .row.flip .txt{order:0}
+  .price{grid-template-columns:1fr}
+  .grid{grid-template-columns:68px repeat(7,1fr)}
+  .grid .p{font-size:12px}
+  .sh{font-size:0}
+  .stage{box-shadow:6px 6px 0 var(--green)}
+}
+@media(prefers-reduced-motion:reduce){.sh,.sh.moved{animation:none}}
+</style>
+</head>
+<body>
+
+<nav id="nav"><div class="wrap">
+  <a class="logo" href="#"><i></i>Смена</a>
+  <div class="links"><a href="#how">Как устроено</a><a href="#price">Цена</a><a href="#faq">Вопросы</a></div>
+  <a class="btn solid" href="#price">Попробовать</a>
+</div></nav>
+
+<header class="wrap hero">
+  <div>
+    <p class="mono">Для кофеен, пекарен и небольших кухонь · 2–40 человек</p>
+    <h1 style="margin-top:18px">График смен на месяц — <mark>за 15 минут</mark>, а не за воскресный вечер</h1>
+    <p class="sub">Сотрудники сами отмечают, когда не могут. «Смена» раскладывает часы
+      поровну, учитывает выходные и присылает каждому его график в Telegram.</p>
+    <div class="cta"><a class="btn solid" href="#price">14 дней бесплатно</a><a class="btn" href="#how">Как это устроено</a>
+      <span class="mono">без карты · отмена в один клик</span></div>
+  </div>
+  <div class="stage" aria-label="Пример графика смен на неделю">
+    <header><b>Кофейня на Садовой · 21–27 сентября</b><span class="mono">авто · 00:14</span></header>
+    <div class="grid" id="grid"></div>
+    <footer class="mono"><span><i style="background:var(--mustard)"></i>утро 7–15</span>
+      <span><i style="background:var(--sky)"></i>вечер 14–22</span><span><i style="background:var(--clay)"></i>полный 8–20</span></footer>
+  </div>
+</header>
+
+<section id="how"><div class="wrap">
+  <p class="mono">Как устроено</p>
+  <h2 style="margin-top:14px">Три шага, и ни одного звонка «кто выйдет в субботу»</h2>
+
+  <div class="row">
+    <div class="txt"><p class="mono">1 · до 20-го числа</p><h3>Каждый отмечает дни, когда не может</h3>
+      <p>Со своего телефона, без приложения — по ссылке. Учёба, врач, вторая работа —
+        причину писать не нужно.</p></div>
+    <div class="ui"><p class="mono" style="margin-bottom:12px">Даша К. · октябрь</p>
+      <div class="cal"><span class="hd">пн</span><span class="hd">вт</span><span class="hd">ср</span><span class="hd">чт</span><span class="hd">пт</span><span class="hd">сб</span><span class="hd">вс</span>
+        <span class="hd"></span><span class="hd"></span><span class="hd"></span><span>1</span><span>2</span><span class="no">3</span><span class="no">4</span>
+        <span>5</span><span>6</span><span>7</span><span>8</span><span class="no">9</span><span>10</span><span>11</span></div></div>
+  </div>
+
+  <div class="row flip">
+    <div class="txt"><p class="mono">2 · двадцать первого</p><h3>«Смена» раскладывает часы поровну</h3>
+      <p>Никто не работает три выходных подряд, у каждого — не больше 44 часов в неделю.
+        Черновик можно поправить руками перетаскиванием.</p></div>
+    <div class="ui hours"><p class="mono">часы на октябрь</p>
+      <div><span>Даша К.</span><b style="width:86%"></b><em>152</em></div>
+      <div><span>Тимур А.</span><b style="width:90%"></b><em>160</em></div>
+      <div><span>Лена С.</span><b style="width:84%"></b><em>148</em></div>
+      <div><span>Олег В.</span><b style="width:88%"></b><em>156</em></div></div>
+  </div>
+
+  <div class="row">
+    <div class="txt"><p class="mono">3 · двадцать пятого</p><h3>Каждый получает свой график</h3>
+      <p>Сообщение в Telegram и напоминание за вечер до смены. Поменяться с коллегой —
+        две кнопки, управляющий только подтверждает.</p></div>
+    <div class="ui"><div class="msg">Даша, твой октябрь: 19 смен, 152 часа. Первая — четверг, 1-е, утро 7:00–15:00.
+      <small>Смена · 25 сентября, 18:00</small></div></div>
+  </div>
+</div></section>
+
+<section><div class="wrap quote">
+  <div><blockquote>«Раньше график занимал у меня всё воскресенье и два дня переписки. Теперь — кофе и пятнадцать минут»</blockquote>
+    <p class="who">Мария Орлова, управляющая «Зерно и молоко» — четыре кофейни, 31 бариста</p></div>
+  <div class="nums">
+    <div><span>на график в месяц</span><b>3 ч → 15 мин</b></div>
+    <div><span>пропущенных смен</span><b>−70%</b></div>
+    <div><span>с нами с</span><b>марта 2025</b></div>
+  </div>
+</div></section>
+
+<section id="price"><div class="wrap">
+  <div class="price">
+    <strong>390 ₽<small> / точка в месяц</small></strong>
+    <p>Любое число сотрудников. Первые 14 дней бесплатно, карта не нужна.
+      Для сети от пяти точек — 290 ₽.</p>
+    <a class="btn" href="#">Начать пробный период</a>
+  </div>
+</div></section>
+
+<section id="faq"><div class="wrap faq">
+  <h2>Вопросы, которые задают управляющие</h2>
+  <div>
+    <details open><summary>Сотрудникам нужно что-то устанавливать?</summary>
+      <p>Нет. Отмечать дни можно по ссылке из браузера, график приходит в Telegram или по СМС.</p></details>
+    <details><summary>Что если кто-то заболел в день смены?</summary>
+      <p>Управляющий нажимает «найти замену» — «Смена» пишет тем, у кого этот день свободен и часов меньше нормы.</p></details>
+    <details><summary>Можно выгрузить табель для бухгалтерии?</summary>
+      <p>Да, в Excel и в формате 1С: фактически отработанные часы с учётом замен.</p></details>
+  </div>
+</div></section>
+
+<footer class="site"><div class="wrap"><span>© 2026 «Смена»</span><span>hello@smena.app · Условия · Персональные данные</span></div></footer>
+
+<script>
+
+const DAYS=['пн 21','вт 22','ср 23','чт 24','пт 25','сб 26','вс 27'];
+const PEOPLE=[['Даша','#1e5b44'],['Тимур','#d9674a'],['Лена','#f1b52c'],['Олег','#9cc3d9'],['Аня','#1c1a15']];
+const PLAN=[
+  'mm.efe.', 'e.mmf.e', '.eem.fm', 'fm.e.me', 'm.f.ee.'];
+const LABEL={m:'7–15',e:'14–22',f:'8–20'};
+const grid=document.getElementById('grid');
+let html='<div class="d"></div>'+DAYS.map((d,k)=>`<div class="d${k>4?' we':''}">${d}</div>`).join('');
+PEOPLE.forEach(([n,c],r)=>{
+  html+=`<div class="p"><i style="background:${c}"></i>${n}</div>`;
+  [...PLAN[r]].forEach((s,k)=>{
+    html+=`<div data-r="${r}" data-k="${k}">${s==='.'?'':`<span class="sh ${s}" style="animation-delay:${(r*7+k)*30}ms">${LABEL[s]}</span>`}</div>`;
+  });
+});
+grid.innerHTML=html;
+
+if(!matchMedia('(prefers-reduced-motion:reduce)').matches){
+  setInterval(()=>{
+    const r=Math.floor(Math.random()*PEOPLE.length);
+    const cells=[...grid.querySelectorAll(`[data-r="${r}"]`)];
+    const full=cells.filter(c=>c.firstChild), empty=cells.filter(c=>!c.firstChild);
+    if(!full.length||!empty.length)return;
+    const from=full[Math.floor(Math.random()*full.length)], to=empty[Math.floor(Math.random()*empty.length)];
+    const sh=from.firstChild; sh.classList.remove('moved'); void sh.offsetWidth;
+    sh.classList.add('moved'); to.append(sh);
+  },3000);
+}
+const nav=document.getElementById('nav');
+addEventListener('scroll',()=>nav.classList.toggle('stuck',scrollY>10),{passive:true});
+</script>
+</body></html>

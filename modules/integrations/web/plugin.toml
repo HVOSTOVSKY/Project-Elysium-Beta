@@ -1,0 +1,6 @@
+name = "web"
+version = "0.1.0"
+description = "Search the web and retrieve page content"
+provides = ["tool:web_search", "tool:web_fetch", "tool:web_blacklist", "tool:web_diagnose"]
+permissions = ["net"]
+enabled = true

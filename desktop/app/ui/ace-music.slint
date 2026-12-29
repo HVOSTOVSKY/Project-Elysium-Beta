@@ -1,0 +1,680 @@
+import { Theme } from "theme.slint";
+import { Button, Icon } from "widgets.slint";
+import { ImText, IconBtn, ImAiButton, ImField } from "imagine-kit.slint";
+
+export struct AceItem {
+    id: string,
+    title: string,
+    meta: string,
+    status: string,
+    tone: int,
+    playing: bool,
+    busy: bool,
+    playable: bool,
+    master: bool,
+    stems: bool,
+}
+
+component AceSection inherits Rectangle {
+    in property <string> title;
+    in property <string> icon;
+    height: body.preferred-height;
+    border-radius: Theme.r;
+    background: Theme.panel;
+    border-width: 1px;
+    border-color: Theme.line;
+    body := VerticalLayout {
+        padding: 14px;
+        spacing: 10px;
+        HorizontalLayout {
+            height: 22px;
+            spacing: 8px;
+            Icon { y: 2px; width: 18px; height: 18px; d: root.icon; tint: Theme.accent; }
+            Text { text: root.title; color: Theme.ink; font-size: 13.5px; font-weight: 600; vertical-alignment: center; }
+        }
+        @children
+    }
+}
+
+component AceNum inherits Rectangle {
+    in property <string> value;
+    in property <string> label;
+    callback edited(string);
+    height: 38px;
+    border-radius: 10px;
+    background: Theme.panel-2;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.accent.with-alpha(0.65) : Theme.line;
+    input := TextInput {
+        x: 9px; width: parent.width - 18px; height: parent.height;
+        text: root.value; color: Theme.ink; font-size: 13px;
+        single-line: true; vertical-alignment: center;
+        accessible-label: root.label;
+        edited => { root.edited(input.text); }
+    }
+}
+
+component AceSelect inherits Rectangle {
+    in property <[string]> model;
+    in property <string> current;
+    in property <string> label;
+    in property <bool> upward;
+    callback selected(string);
+    property <int> index: 0;
+    height: 38px;
+    border-radius: 10px;
+    background: fs.has-focus ? Theme.panel-2 : Theme.panel;
+    border-width: 1px;
+    border-color: fs.has-focus ? Theme.accent.with-alpha(0.65) : (ta.has-hover ? Theme.line-2 : Theme.line);
+    accessible-role: combobox;
+    accessible-label: root.label;
+    for option[i] in root.model: Rectangle {
+        height: 0;
+        init => { if option == root.current { root.index = i; } }
+    }
+    Text { x: 11px; width: parent.width - 42px; height: parent.height; text: root.current; color: Theme.ink; font-size: 13px; vertical-alignment: center; overflow: elide; }
+    Icon { x: parent.width - 30px; y: 11px; width: 16px; height: 16px; d: "M6 9l6 6 6-6"; tint: ta.has-hover || fs.has-focus ? Theme.accent : Theme.dim; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { fs.focus(); popup.show(); } }
+    fs := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.DownArrow || e.text == Key.UpArrow {
+                root.index = clamp(root.index + (e.text == Key.DownArrow ? 1 : -1), 0, root.model.length - 1);
+                root.selected(root.model[root.index]);
+                return accept;
+            }
+            if e.text == Key.Return || e.text == " " { popup.show(); return accept; }
+            if e.text == Key.Escape { popup.close(); return accept; }
+            reject
+        }
+    }
+    popup := PopupWindow {
+        x: 0;
+        y: root.upward ? -self.height - 6px : parent.height + 6px;
+        width: root.width;
+        height: min(root.model.length * 34px + 12px, 7 * 34px + 12px);
+        close-policy: close-on-click-outside;
+        Rectangle {
+            border-radius: 14px;
+            background: Theme.panel-solid;
+            border-width: 1px;
+            border-color: Theme.line-2;
+            drop-shadow-blur: 26px;
+            drop-shadow-offset-y: 10px;
+            drop-shadow-color: Theme.shade;
+            clip: true;
+            Flickable {
+                width: parent.width;
+                height: parent.height;
+                mouse-drag-pan-enabled: false;
+                content-height: options.preferred-height;
+                options := VerticalLayout {
+                    padding: 6px;
+                    spacing: 2px;
+                    for option[i] in root.model: Rectangle {
+                        height: 32px;
+                        border-radius: 9px;
+                        background: option == root.current ? Theme.accent.with-alpha(0.2) : (ot.has-hover ? Theme.hover : transparent);
+                        Text { x: 10px; width: parent.width - 38px; height: parent.height; text: option; color: option == root.current ? Theme.ink : Theme.dim; font-size: 12.5px; font-weight: option == root.current ? 600 : 400; vertical-alignment: center; overflow: elide; }
+                        if option == root.current: Icon { x: parent.width - 27px; y: 8px; width: 16px; height: 16px; d: "M5 12l4 4L19 6"; tint: Theme.accent; }
+                        ot := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.index = i; root.selected(option); popup.close(); fs.focus(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component AceAiPanel inherits Rectangle {
+    in property <string> kind;
+    in-out property <string> ask;
+    in property <bool> busy;
+    callback act(string, string);
+    callback close();
+    height: box.preferred-height;
+    border-radius: 12px;
+    background: @linear-gradient(160deg, Theme.accent.with-alpha(0.16) 0%, Theme.panel 80%);
+    border-width: 1px;
+    border-color: Theme.accent.with-alpha(0.5);
+    box := VerticalLayout {
+        padding: 10px;
+        spacing: 8px;
+        HorizontalLayout {
+            Text { text: root.kind == "caption" ? "Элиза · продюсер стиля" : "Элиза · автор и редактор текста"; color: Theme.ink; font-size: 12.5px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
+            IconBtn { width: 26px; height: 26px; d: "M6 6l12 12M18 6L6 18"; clicked => { root.close(); } }
+        }
+        ImField {
+            value: root.ask;
+            hint: root.kind == "caption" ? "Что изменить: «больше баса», «сделай мягче»…" : "О чём песня, настроение, припев или правки…";
+            edit(t) => { root.ask = t; }
+            commit(t) => { root.act("prompt_" + root.kind + "_rework", t); }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            Button { small: true; enabled: !root.busy; text: root.kind == "caption" ? "Написать новый" : "Собрать текст"; about: "Новый вариант по пожеланию, текущий текст — только контекст"; clicked => { root.act("prompt_" + root.kind + "_new", root.ask); } }
+            Button { small: true; kind: "ghost"; enabled: !root.busy; text: "Доработать мой"; about: "Сохранить замысел и учесть пожелание"; clicked => { root.act("prompt_" + root.kind + "_rework", root.ask); } }
+            Rectangle { horizontal-stretch: 1; }
+        }
+    }
+}
+
+component AceForm inherits Rectangle {
+    in property <string> caption;
+    in property <int> caption-stamp;
+    in property <string> lyrics;
+    in property <int> lyrics-stamp;
+    in property <string> duration;
+    in property <string> seed;
+    in property <string> bpm;
+    in property <string> keyscale;
+    in property <string> timesignature;
+    in property <string> steps;
+    in property <string> redo;
+    in property <string> sampler;
+    in property <string> retake-at;
+    in property <string> score;
+    in property <int> score-stamp;
+    in-out property <bool> score-open;
+    in-out property <bool> music;
+    in-out property <bool> abc;
+    in property <bool> available;
+    in property <bool> busy;
+    in property <bool> prompt-busy;
+    in property <string> status;
+    callback act(string, string);
+    property <bool> advanced;
+    property <string> quality: (root.redo != "" && root.redo != "16") ? "Свои настройки"
+        : root.sampler == "ab3" && (root.steps == "" || root.steps == "15") ? "Черновик"
+        : root.sampler != "" && root.sampler != "midpoint" ? "Свои настройки"
+        : root.steps == "32" ? "Максимальное качество"
+        : root.steps == "24" ? "Высокое качество"
+        : root.steps == "" || root.steps == "16" ? "Стандарт" : "Свои настройки";
+    property <bool> style-ai-open;
+    property <bool> lyrics-ai-open;
+    property <string> style-ask;
+    property <string> lyrics-ask;
+
+    VerticalLayout {
+        spacing: 10px;
+        Rectangle {
+            vertical-stretch: 1;
+            border-radius: Theme.r;
+            border-width: 1px;
+            border-color: Theme.line;
+            background: Theme.panel;
+            clip: true;
+            Flickable {
+                x: 8px; y: 8px;
+                width: parent.width - 16px;
+                height: parent.height - 16px;
+                mouse-drag-pan-enabled: false;
+                content-height: form.preferred-height;
+                form := VerticalLayout {
+                    width: parent.width - 10px;
+                    spacing: 12px;
+                    AceSection {
+                        title: "Замысел";
+                        icon: "M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0a3 3 0 1 1 6 0M20 16a3 3 0 1 1-6 0a3 3 0 1 1 6 0";
+                        Text {
+                            text: "Жанр, инструменты, настроение и вокал. Пустой текст песни даст инструментал.";
+                            color: Theme.faint; font-size: 11.5px; wrap: word-wrap;
+                        }
+                        Rectangle {
+                            height: 140px;
+                            ImText {
+                                width: parent.width; height: parent.height; pad-bottom: 40px;
+                                value: root.caption; stamp: root.caption-stamp;
+                                hint: "Например: мрачный синтвейв 100 BPM, женский приглушённый вокал, широкие пэды и плотный бас.";
+                                edit(t) => { root.act("caption", t); }
+                            }
+                            ImAiButton {
+                                x: parent.width - self.width - 8px; y: parent.height - self.height - 8px;
+                                open: root.style-ai-open; busy: root.prompt-busy;
+                                about: "Элиза напишет или доработает стиль под ACE";
+                                clicked => { root.style-ai-open = !root.style-ai-open; root.lyrics-ai-open = false; }
+                            }
+                        }
+                        if root.style-ai-open: AceAiPanel {
+                            kind: "caption"; ask <=> root.style-ask; busy: root.prompt-busy;
+                            close => { root.style-ai-open = false; }
+                            act(w, a) => { root.act(w, a); }
+                        }
+                        Text { text: "Текст песни · [Verse], [Chorus], [Bridge]"; color: Theme.dim; font-size: 12px; }
+                        if root.lyrics-ai-open: AceAiPanel {
+                            kind: "lyrics"; ask <=> root.lyrics-ask; busy: root.prompt-busy;
+                            close => { root.lyrics-ai-open = false; }
+                            act(w, a) => { root.act(w, a); }
+                        }
+                        Rectangle {
+                            height: 220px;
+                            ImText {
+                                width: parent.width; height: parent.height; pad-bottom: 40px;
+                                value: root.lyrics; stamp: root.lyrics-stamp;
+                                hint: "[Verse]\nСтрока за строкой\n\n[Chorus]\nПрипев повторяй явно каждый раз";
+                                edit(t) => { root.act("lyrics", t); }
+                            }
+                            ImAiButton {
+                                x: parent.width - self.width - 8px; y: parent.height - self.height - 8px;
+                                open: root.lyrics-ai-open; busy: root.prompt-busy;
+                                about: "Элиза соберет песню или доработает твой текст";
+                                clicked => { root.lyrics-ai-open = !root.lyrics-ai-open; root.style-ai-open = false; }
+                            }
+                        }
+                    }
+                    AceSection {
+                        title: "Параметры";
+                        icon: "M4 6h16M4 12h16M4 18h16M8 3v6M15 9v6M11 15v6";
+                        AceSelect {
+                            label: "Качество генерации";
+                            model: ["Черновик", "Стандарт", "Высокое качество", "Максимальное качество"];
+                            current: root.quality;
+                            selected(v) => {
+                                root.act("sampler", v == "Черновик" ? "ab3" : "midpoint");
+                                root.act("steps", v == "Черновик" ? "15" : v == "Стандарт" ? "16" : v == "Высокое качество" ? "24" : "32");
+                                root.act("redo", "16");
+                            }
+                        }
+                        Text {
+                            text: root.quality == "Черновик" ? "Быстрая проба идеи"
+                                : root.quality == "Стандарт" ? "Для обычной генерации и каверов"
+                                : root.quality == "Свои настройки" ? "Заданы вручную в расширенных параметрах"
+                                : "Больше шагов диффузии, дольше генерация";
+                            color: Theme.dim; font-size: 12px; wrap: word-wrap;
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text { text: root.duration == "auto" ? "Длина · Авто" : "Секунды"; color: Theme.dim; font-size: 12px; vertical-alignment: center; }
+                            if root.duration != "auto": AceNum {
+                                value: root.duration; label: "Длительность в секундах";
+                                edited(t) => { root.act("duration", t); }
+                            }
+                            Button {
+                                kind: "ghost"; small: true;
+                                text: root.duration == "auto" ? "Ввести длину трека вручную" : "Авто";
+                                clicked => { root.act("duration", root.duration == "auto" ? "" : "auto"); }
+                            }
+                        }
+                        Button {
+                            kind: "ghost"; small: true;
+                            text: root.advanced ? "Скрыть расширенные параметры" : "Расширенные параметры";
+                            clicked => { root.advanced = !root.advanced; }
+                        }
+                        Text {
+                            text: root.available
+                                ? "INT4 · staged для 8 ГБ. На время генерации Qwen выгружается и затем возвращается."
+                                : "ACE-Music не найден. Установи ~/.local/bin/acemusic и веса.";
+                            color: root.available ? Theme.faint : Theme.red;
+                            font-size: 11.5px; wrap: word-wrap;
+                        }
+                    }
+                    if root.advanced: AceSection {
+                        title: "Расширенные параметры";
+                        icon: "M9 18V5l11-2v13M4 6h16M4 12h16M4 18h10";
+                        GridLayout {
+                            spacing: 8px;
+                            Row {
+                                Text { text: "Seed · пусто — случайно"; color: Theme.dim; font-size: 11.5px; }
+                                Text { text: "BPM · необязательно"; color: Theme.dim; font-size: 11.5px; }
+                            }
+                            Row {
+                                AceNum {
+                                    value: root.seed; label: "Seed генерации";
+                                    edited(t) => { root.act("seed", t); }
+                                }
+                                AceNum {
+                                    value: root.bpm; label: "Темп в ударах в минуту";
+                                    edited(t) => { root.act("bpm", t); }
+                                }
+                            }
+                        }
+                        Rectangle {
+                            height: 32px;
+                            accessible-role: checkbox;
+                            accessible-label: "Сначала написать ABC-партитуру";
+                            Rectangle {
+                                x: 0; y: 5px; width: 20px; height: 20px;
+                                border-radius: 6px;
+                                background: root.abc ? Theme.accent : Theme.panel-2;
+                                border-width: 1px;
+                                border-color: root.abc ? Theme.accent : Theme.line-2;
+                                Rectangle {
+                                    visible: root.abc; x: 5px; y: 5px; width: 10px; height: 10px;
+                                    border-radius: 3px; background: Theme.on-accent;
+                                }
+                            }
+                            Text {
+                                x: 30px; width: parent.width - 30px; height: parent.height;
+                                text: "Сначала написать ABC-партитуру";
+                                color: Theme.dim; font-size: 12px; vertical-alignment: center;
+                            }
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.abc = !root.abc; }
+                            }
+                        }
+                        Text {
+                            text: "Авто использует настройки движка. Для кавера выбери исходный ритм или BPM, размер и тональность из формы.";
+                            color: Theme.faint; font-size: 11.5px; wrap: word-wrap;
+                        }
+                        Button {
+                            kind: "ghost"; small: true;
+                            text: root.score-open ? "Скрыть свою партитуру" : "Указать свою партитуру";
+                            clicked => { root.score-open = !root.score-open; if root.score-open { root.abc = true; } }
+                        }
+                        if root.score-open: ImText {
+                            height: 150px;
+                            value: root.score; stamp: root.score-stamp;
+                            hint: "X:1\nM:4/4\nL:1/8\nK:Am\n…";
+                            edit(t) => { root.act("score", t); }
+                        }
+                        Rectangle {
+                            height: 32px;
+                            accessible-role: checkbox;
+                            accessible-label: "Только партитура, без аудио";
+                            Rectangle {
+                                x: 0; y: 5px; width: 20px; height: 20px; border-radius: 6px;
+                                background: !root.music ? Theme.accent : Theme.panel-2;
+                                border-width: 1px; border-color: !root.music ? Theme.accent : Theme.line-2;
+                                Rectangle { visible: !root.music; x: 5px; y: 5px; width: 10px; height: 10px; border-radius: 3px; background: Theme.on-accent; }
+                            }
+                            Text { x: 30px; text: "Только партитура, без аудио"; color: Theme.dim; font-size: 12px; vertical-alignment: center; }
+                            TouchArea { mouse-cursor: pointer; clicked => { root.music = !root.music; if !root.music { root.abc = true; } } }
+                        }
+                        Button {
+                            kind: "ghost"; small: true; text: "Загрузить аудио-референс";
+                            about: "После загрузки опиши новый стиль в замысле и нажми «Кавер» у исходника";
+                            enabled: root.available && !root.busy;
+                            clicked => { root.act("upload", ""); }
+                        }
+                        GridLayout {
+                            spacing: 8px;
+                            Row {
+                                Text { text: "Тональность"; color: Theme.dim; font-size: 11.5px; }
+                                Text { text: "Долей в такте"; color: Theme.dim; font-size: 11.5px; }
+                                Text { text: "Шаги (1–100)"; color: Theme.dim; font-size: 11.5px; }
+                            }
+                            Row {
+                                AceSelect {
+                                    model: ["Авто", "C major", "C# major", "D major", "D# major", "E major", "F major", "F# major", "G major", "G# major", "A major", "A# major", "B major", "C minor", "C# minor", "D minor", "D# minor", "E minor", "F minor", "F# minor", "G minor", "G# minor", "A minor", "A# minor", "B minor"];
+                                    current: root.keyscale == "" ? "Авто" : root.keyscale;
+                                    label: "Тональность"; upward: true;
+                                    selected(v) => { root.act("keyscale", v == "Авто" ? "" : v); }
+                                }
+                                AceNum { value: root.timesignature; label: "4 для 4/4, 3 для 3/4"; edited(t) => { root.act("timesignature", t); } }
+                                AceNum { value: root.steps; label: "Шаги диффузии"; edited(t) => { root.act("steps", t); } }
+                            }
+                            Row {
+                                Text { text: "Стык · Redo"; color: Theme.dim; font-size: 11.5px; }
+                                Text { text: "Сэмплер"; color: Theme.dim; font-size: 11.5px; }
+                            }
+                            Row {
+                                AceSelect {
+                                    model: ["Авто", "12", "16", "32"];
+                                    current: root.redo == "" ? "Авто" : root.redo;
+                                    label: "Redo"; upward: true;
+                                    selected(v) => { root.act("redo", v == "Авто" ? "" : v); }
+                                }
+                                AceSelect {
+                                    model: ["Авто", "midpoint", "ab3", "euler16"];
+                                    current: root.sampler == "" ? "Авто" : root.sampler;
+                                    label: "Sampler"; upward: true;
+                                    selected(v) => { root.act("sampler", v == "Авто" ? "" : v); }
+                                }
+                            }
+                            Row {
+                                Text { text: "Retake: сохранить секунд"; color: Theme.dim; font-size: 11.5px; }
+                            }
+                            Row {
+                                AceNum { value: root.retake-at; label: "Сколько секунд начала сохранить"; edited(t) => { root.act("retake_at", t); } }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Rectangle {
+            height: 64px;
+            border-radius: Theme.r;
+            background: Theme.panel;
+            border-width: 1px;
+            border-color: Theme.line;
+            HorizontalLayout {
+                padding: 10px;
+                spacing: 10px;
+                Button {
+                    kind: "primary";
+                    text: root.busy ? "Генерирую…" : (root.music ? "Сгенерировать" : "Написать партитуру");
+                    enabled: root.available && !root.busy;
+                    clicked => { root.act("generate", ""); }
+                }
+                Button {
+                    kind: "ghost";
+                    text: "Луп · 8 тактов";
+                    about: "Длительность считается по BPM и размеру; затем можно разложить луп на стемы";
+                    enabled: root.available && !root.busy && root.music;
+                    clicked => { root.act("loop", ""); }
+                }
+                Text {
+                    text: root.status;
+                    color: Theme.dim; font-size: 11.5px;
+                    vertical-alignment: center; horizontal-stretch: 1;
+                    wrap: word-wrap; overflow: elide;
+                }
+            }
+        }
+    }
+}
+
+component AceHistory inherits Rectangle {
+    in property <[AceItem]> items;
+    callback act(string, string);
+
+    Rectangle {
+        border-radius: Theme.r;
+        background: Theme.panel;
+        border-width: 1px;
+        border-color: Theme.line;
+        clip: true;
+        HorizontalLayout {
+            x: 16px; y: 12px; width: parent.width - 32px; height: 26px;
+            spacing: 8px;
+            Icon { y: 3px; width: 18px; height: 18px; d: "M4 6h16M4 12h16M4 18h10"; tint: Theme.accent; }
+            Text { text: "Генерации · " + root.items.length; color: Theme.ink; font-size: 14px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+            Button { kind: "ghost"; small: true; text: "Обновить"; clicked => { root.act("refresh", ""); } }
+            Button { kind: "ghost"; small: true; text: "Папка"; clicked => { root.act("folder", ""); } }
+        }
+        if root.items.length == 0: Text {
+            x: 20px; y: 62px; width: parent.width - 40px;
+            text: "Здесь появятся песни с их настройками и MP3.";
+            color: Theme.faint; font-size: 12.5px; wrap: word-wrap;
+        }
+        Flickable {
+            x: 8px; y: 48px;
+            width: parent.width - 16px;
+            height: parent.height - 56px;
+            mouse-drag-pan-enabled: false;
+            content-height: list.preferred-height;
+            list := VerticalLayout {
+                width: parent.width - 10px;
+                spacing: 10px;
+                for item in root.items: Rectangle {
+                    height: actions.preferred-height;
+                    border-radius: 14px;
+                    background: item.playing ? Theme.accent.with-alpha(0.12) : Theme.panel-2;
+                    border-width: 1px;
+                    border-color: item.playing ? Theme.accent.with-alpha(0.65) : Theme.line;
+                    actions := VerticalLayout {
+                        padding: 12px;
+                        spacing: 7px;
+                        HorizontalLayout {
+                            height: 38px;
+                            spacing: 8px;
+                            Text {
+                                text: item.title; color: Theme.ink; font-size: 13px; font-weight: 600;
+                                horizontal-stretch: 1; wrap: word-wrap; overflow: elide;
+                            }
+                            Text {
+                                text: item.status;
+                                color: item.tone == 3 ? Theme.red : (item.tone == 2 ? Theme.teal : Theme.gold);
+                                font-size: 11px; vertical-alignment: top;
+                            }
+                        }
+                        Text { text: item.meta; color: Theme.faint; font-size: 11px; overflow: elide; }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+                            if item.playable: IconBtn {
+                                on: item.playing;
+                                d: item.playing ? "M8 5v14M16 5v14" : "M8 5l11 7-11 7z";
+                                about: item.playing ? "Остановить" : "Слушать стереомастер или раннее превью";
+                                clicked => { root.act("play", item.id); }
+                            }
+                            if item.busy: Button {
+                                kind: "danger"; small: true; text: "Остановить";
+                                clicked => { root.act("stop", item.id); }
+                            }
+                            Button {
+                                kind: "ghost"; small: true; text: "Повторить настройки";
+                                clicked => { root.act("reuse", item.id); }
+                            }
+                            if item.master: Button {
+                                kind: "ghost"; small: true; text: "Хвост заново";
+                                about: "Сохранить начало, число секунд задаётся в параметрах слева";
+                                clicked => { root.act("retake", item.id); }
+                            }
+                        }
+                        if item.master: Text { text: "Кавер · что взять за основу?"; color: Theme.dim; font-size: 12px; }
+                        if item.master: HorizontalLayout {
+                            spacing: 8px; alignment: start;
+                            Button {
+                                kind: "ghost"; small: true; text: "По нотам";
+                                about: "Стиль из замысла, темп, размер и тональность из партитуры исходника";
+                                clicked => { root.act("cover", item.id); }
+                            }
+                            if item.playable: Button {
+                                kind: "ghost"; small: true; text: "По записи";
+                                about: "Кавер по фактическому звучанию. Разбор мастера может занять несколько минут";
+                                clicked => { root.act("cover-audio", item.id); }
+                            }
+                            Button {
+                                kind: "ghost"; small: true; text: "Свой темп и тон";
+                                about: "Применить BPM, размер и тональность из формы поверх партитуры";
+                                clicked => { root.act("cover-custom", item.id); }
+                            }
+                        }
+                        if item.master: HorizontalLayout {
+                            spacing: 6px; alignment: start;
+                            Button {
+                                kind: "ghost"; small: true; text: "MIDI · ноты";
+                                about: "Партитура ACE. Если её нет, снять ноты с аудио";
+                                clicked => { root.act("midi", item.id); }
+                            }
+                            Button {
+                                kind: "ghost"; small: true; text: "MIDI · звук";
+                                about: "Снять ноты с записи через SheetSage2. Файлы мелодии и аккордов в отдельной папке";
+                                clicked => { root.act("midi-audio", item.id); }
+                            }
+                            Button {
+                                kind: "ghost"; small: true; text: "Стемы";
+                                about: "Demucs · вокал, барабаны, бас и остальное. Четыре WAV 32-bit float";
+                                clicked => { root.act("stems", item.id); }
+                            }
+                            Button {
+                                kind: "ghost"; small: true; text: "В DAW";
+                                about: "Импортировать FLAC-мастер в текущий проект Эвтерпы";
+                                clicked => { root.act("daw", item.id); }
+                            }
+                        }
+                        if item.stems: HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+                            Button {
+                                kind: "ghost"; small: true; text: "4 стема в DAW";
+                                about: "Импортировать vocals, drums, bass и other на отдельные дорожки";
+                                clicked => { root.act("stems_daw", item.id); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component AceMusicPage inherits Rectangle {
+    in property <string> caption;
+    in property <int> caption-stamp;
+    in property <string> lyrics;
+    in property <int> lyrics-stamp;
+    in property <string> duration;
+    in property <string> seed;
+    in property <string> bpm;
+    in property <string> keyscale;
+    in property <string> timesignature;
+    in property <string> steps;
+    in property <string> redo;
+    in property <string> sampler;
+    in property <string> retake-at;
+    in property <string> score;
+    in property <int> score-stamp;
+    in-out property <bool> score-open;
+    in-out property <bool> music;
+    in-out property <bool> abc;
+    in property <bool> available;
+    in property <bool> busy;
+    in property <bool> prompt-busy;
+    in property <string> status;
+    in property <[AceItem]> items;
+    callback act(string, string);
+
+    property <bool> narrow: root.width < 900px;
+    if !root.narrow: HorizontalLayout {
+        padding: 18px;
+        spacing: 18px;
+        AceForm {
+            width: 500px;
+            caption: root.caption; caption-stamp: root.caption-stamp;
+            lyrics: root.lyrics; lyrics-stamp: root.lyrics-stamp;
+            duration: root.duration; seed: root.seed; bpm: root.bpm;
+            keyscale: root.keyscale; timesignature: root.timesignature;
+            steps: root.steps; redo: root.redo;
+            sampler: root.sampler; retake-at: root.retake-at;
+            score: root.score; score-stamp: root.score-stamp; score-open: root.score-open;
+            music: root.music; abc: root.abc;
+            available: root.available; busy: root.busy; prompt-busy: root.prompt-busy; status: root.status;
+            act(w, a) => { root.act(w, a); }
+        }
+        AceHistory {
+            horizontal-stretch: 1;
+            items: root.items;
+            act(w, a) => { root.act(w, a); }
+        }
+    }
+    if root.narrow: Flickable {
+        content-height: column.preferred-height + 36px;
+        column := VerticalLayout {
+            x: 12px; y: 12px; width: root.width - 24px;
+            spacing: 12px;
+            AceForm {
+                height: 760px;
+                caption: root.caption; caption-stamp: root.caption-stamp;
+                lyrics: root.lyrics; lyrics-stamp: root.lyrics-stamp;
+                duration: root.duration; seed: root.seed; bpm: root.bpm;
+            keyscale: root.keyscale; timesignature: root.timesignature;
+            steps: root.steps; redo: root.redo;
+            sampler: root.sampler; retake-at: root.retake-at;
+            score: root.score; score-stamp: root.score-stamp; score-open: root.score-open;
+            music: root.music; abc: root.abc;
+                available: root.available; busy: root.busy; prompt-busy: root.prompt-busy; status: root.status;
+                act(w, a) => { root.act(w, a); }
+            }
+            AceHistory {
+                height: 560px;
+                items: root.items;
+                act(w, a) => { root.act(w, a); }
+            }
+        }
+    }
+}

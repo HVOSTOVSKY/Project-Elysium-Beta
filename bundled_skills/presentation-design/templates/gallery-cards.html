@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Полка о городе — восемь книг, после которых иначе ходишь по улице</title>
+<!-- Use comparable entries with meaningful labels and consistent previews. Verify the filter controls against the final collection. -->
+
+<style>
+:root{
+  --bg:#f1ede4; --ink:#1d1b18; --dim:#6b655a; --line:#d8d1c2;
+  --serif:"EB Garamond",Garamond,Georgia,serif; --sans:Jost,Futura,"Segoe UI",sans-serif;
+
+  --c1:#2f4a3a; --c2:#b8452f; --c3:#e3c86b; --c4:#27324d; --c5:#d8cfbd; --c6:#8b3b52;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font:400 17px/1.55 var(--sans);-webkit-font-smoothing:antialiased}
+.wrap{max-width:1260px;margin:0 auto;padding:clamp(30px,6vw,88px) clamp(16px,4vw,48px)}
+
+header{display:grid;grid-template-columns:repeat(12,1fr);gap:0 clamp(12px,2vw,28px);
+  border-bottom:1.5px solid var(--ink);padding-bottom:clamp(20px,3vw,36px)}
+.shelfno{grid-column:1/3;font:500 13px/1.4 var(--sans);color:var(--dim)}
+h1{grid-column:3/11;font:500 clamp(40px,6vw,92px)/.96 var(--serif);letter-spacing:-.025em;text-wrap:balance}
+h1 i{font-weight:400}
+.intro{grid-column:3/9;margin-top:22px;font-size:clamp(17px,1.4vw,20px);color:var(--dim);max-width:52ch}
+
+.bar{display:flex;flex-wrap:wrap;justify-content:space-between;gap:14px;align-items:center;
+  padding:16px 0;border-bottom:1px solid var(--line);margin-bottom:clamp(24px,3vw,40px)}
+.bar div{display:flex;flex-wrap:wrap;gap:4px}
+.bar button{all:unset;cursor:pointer;font:500 15px/1 var(--sans);padding:9px 14px;border-radius:2px;color:var(--dim)}
+.bar button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.bar button:hover{color:var(--ink)}
+.bar button[aria-pressed="true"]:hover{color:var(--bg)}
+.bar button:focus-visible{outline:2px solid var(--c2);outline-offset:2px}
+.bar .count{font:500 14px/1 var(--sans);color:var(--dim)}
+
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:clamp(28px,3vw,44px) clamp(16px,2vw,28px)}
+.book{display:flex;flex-direction:column;gap:14px;transition:opacity .3s}
+.book[hidden]{display:none}
+.cover{aspect-ratio:2/3;position:relative;overflow:hidden;background:var(--c);color:var(--on);
+  padding:18px 16px;display:flex;flex-direction:column;
+  box-shadow:inset 7px 0 0 rgba(0,0,0,.14),0 1px 0 var(--line);
+  transition:transform .35s cubic-bezier(.2,.7,.2,1)}
+.book:hover .cover{transform:rotate(-1.2deg) translateY(-4px)}
+.cover .au{font:500 12px/1.3 var(--sans);letter-spacing:.06em;text-transform:uppercase}
+.cover .ti{font:500 clamp(22px,2vw,28px)/1.02 var(--serif);letter-spacing:-.01em}
+.cover .yr{font:500 12px/1 var(--sans);margin-top:auto}
+
+.k-stack .ti{margin-top:auto;font-size:clamp(26px,2.4vw,34px)}
+.k-stack .yr{margin-top:14px}
+.k-big .fig{position:absolute;right:-.08em;bottom:-.18em;font:700 clamp(150px,15vw,210px)/.8 var(--serif);opacity:.9}
+.k-big .ti{margin-top:12px;max-width:9ch;position:relative}
+.k-grid{background-image:linear-gradient(var(--on) 1px,transparent 1px),linear-gradient(90deg,var(--on) 1px,transparent 1px);
+  background-size:25% 16.66%;background-color:var(--c);background-position:-1px -1px}
+.k-grid .ti{background:var(--c);padding:6px 8px 8px;margin:auto 0 0;position:relative}
+.k-grid .au,.k-grid .yr{background:var(--c);align-self:flex-start;padding:4px 6px}
+.k-grid .yr{margin-top:0}
+.k-circle .fig{position:absolute;left:50%;top:44%;translate:-50% -50%;width:74%;aspect-ratio:1;border-radius:50%;background:var(--on);opacity:.9}
+.k-circle .ti{position:relative;margin-top:auto;color:var(--c);background:var(--on);padding:8px 10px;align-self:flex-start}
+.k-circle .au{position:relative}
+
+.meta{display:grid;gap:4px}
+.meta h2{font:500 21px/1.15 var(--serif)}
+.meta p{font-size:15px;color:var(--dim);max-width:34ch}
+.tags{display:flex;gap:6px;flex-wrap:wrap;font:500 12px/1 var(--sans);color:var(--dim);margin-top:4px}
+.tags span{border:1px solid var(--line);padding:5px 8px}
+
+.empty{display:none;padding:60px 0;text-align:center;color:var(--dim);font:italic 400 22px/1.3 var(--serif)}
+.empty.on{display:block}
+footer{margin-top:clamp(40px,6vw,80px);border-top:1.5px solid var(--ink);padding-top:14px;display:flex;
+  justify-content:space-between;flex-wrap:wrap;gap:10px;font-size:14px;color:var(--dim)}
+
+@media(max-width:760px){
+  .shelfno,h1,.intro{grid-column:1/-1}
+  .shelfno{margin-bottom:12px}
+}
+@media(prefers-reduced-motion:reduce){.cover{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="shelfno">Полка №&nbsp;4<br>городская библиотека, 2 этаж</div>
+  <h1>Восемь книг о городе, <i>после которых иначе ходишь по улице</i></h1>
+  <p class="intro">Отобрали те, что читаются без подготовки и без словаря терминов.
+    Эссе — чтобы спорить, история — чтобы понять, откуда что взялось, практика — чтобы менять свой двор.</p>
+</header>
+
+<div class="bar">
+  <div role="group" aria-label="Жанр" id="filters">
+    <button aria-pressed="true" data-f="все">Все</button>
+    <button aria-pressed="false" data-f="эссе">Эссе</button>
+    <button aria-pressed="false" data-f="история">История</button>
+    <button aria-pressed="false" data-f="практика">Практика</button>
+  </div>
+  <div role="group" aria-label="Порядок" id="sort">
+    <button aria-pressed="true" data-s="old">Сначала старые</button>
+    <button aria-pressed="false" data-s="new">Сначала новые</button>
+  </div>
+  <span class="count" id="count" aria-live="polite"></span>
+</div>
+
+<main class="grid" id="grid"></main>
+<p class="empty" id="empty">На этой полке таких пока нет.</p>
+
+<footer><span>Выдаются на две недели, продление — по телефону</span><span>Подборку собрала Ирина Лебедева, отдел краеведения</span></footer>
+</div>
+
+<script>
+
+const BOOKS=[
+  {au:'Джейн Джекобс',ti:'Смерть и жизнь больших американских городов',yr:1961,g:'эссе',k:'stack',c:'--c1',on:'--c5',
+   d:'Почему оживлённая улица безопаснее пустой и зачем кварталу короткие кварталы.'},
+  {au:'Кевин Линч',ti:'Образ города',yr:1960,g:'практика',k:'circle',c:'--c3',on:'--c4',
+   d:'Как люди держат город в голове: пути, границы, районы, узлы, ориентиры.'},
+  {au:'Кристофер Александер',ti:'Язык шаблонов',yr:1977,g:'практика',k:'grid',c:'--c5',on:'--c4',
+   d:'253 решения от масштаба региона до подоконника — с объяснением, почему они работают.'},
+  {au:'Ян Гейл',ti:'Города для людей',yr:2010,g:'практика',k:'big',c:'--c2',on:'--c5',fig:'5',
+   d:'Скорость пешехода — 5 км/ч, и под неё надо проектировать фасады, скамейки и витрины.'},
+  {au:'Эдвард Глейзер',ti:'Триумф города',yr:2011,g:'эссе',k:'stack',c:'--c4',on:'--c3',
+   d:'Экономист о том, почему плотность делает людей богаче, здоровее и изобретательнее.'},
+  {au:'Чарльз Монтгомери',ti:'Счастливый город',yr:2013,g:'эссе',k:'circle',c:'--c6',on:'--c3',
+   d:'Что делает горожан счастливее: дорога на работу, соседи, зелень под окном.'},
+  {au:'Льюис Мамфорд',ti:'Город в истории',yr:1961,g:'история',k:'big',c:'--c5',on:'--c6',fig:'Ⅴ',
+   d:'Пять тысяч лет городов — от святилища и рынка до мегаполиса.'},
+  {au:'Ричард Сеннет',ti:'Плоть и камень',yr:1994,g:'история',k:'grid',c:'--c1',on:'--c3',
+   d:'История города через тело: как мы движемся, прикасаемся и видим друг друга.'},
+];
+
+const grid=document.getElementById('grid'), count=document.getElementById('count'), empty=document.getElementById('empty');
+let filter='все', order='old';
+function plural(n){const a=n%10,b=n%100;return a===1&&b!==11?'книга':a>=2&&a<=4&&(b<12||b>14)?'книги':'книг'}
+function render(){
+  const list=BOOKS.filter(b=>filter==='все'||b.g===filter)
+    .sort((a,b)=>order==='old'?a.yr-b.yr:b.yr-a.yr);
+  grid.innerHTML=list.map(b=>`
+    <article class="book">
+      <div class="cover k-${b.k}" style="--c:var(${b.c});--on:var(${b.on})" aria-hidden="true">
+        ${b.k==='big'||b.k==='circle'?`<span class="fig">${b.fig||''}</span>`:''}
+        <span class="au">${b.au}</span><span class="ti">${b.ti}</span><span class="yr">${b.yr}</span>
+      </div>
+      <div class="meta"><h2>${b.ti}</h2><p>${b.au}, ${b.yr}. ${b.d}</p>
+        <div class="tags"><span>${b.g}</span></div></div>
+    </article>`).join('');
+  count.textContent=list.length+' '+plural(list.length);
+  empty.classList.toggle('on',!list.length);
+}
+function group(id,key,set){
+  const btns=[...document.querySelectorAll(`#${id} button`)];
+  btns.forEach(b=>b.addEventListener('click',()=>{
+    btns.forEach(x=>x.setAttribute('aria-pressed',x===b));
+    set(b.dataset[key]); render();
+  }));
+}
+group('filters','f',v=>filter=v);
+group('sort','s',v=>order=v);
+render();
+</script>
+</body></html>

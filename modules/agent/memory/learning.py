@@ -1,0 +1,171 @@
+'Elysium'
+from __future__ import annotations
+
+import hashlib
+import json
+import time
+from collections.abc import Callable
+
+from ely.core.morph import STOPWORDS, stem, stems
+
+_STOP_STEMS = frozenset(stem(word) for word in STOPWORDS)
+
+def situation_score(query: str, trigger: str) -> float:
+
+    wanted = set(stems(query)) - _STOP_STEMS
+    found = set(stems(trigger)) - _STOP_STEMS
+    return len(wanted & found) / len(wanted) if wanted else 0.
+
+class Learning:
+    def __init__(self, store):
+        self.store, self.db = store, store.db
+
+        self.db.executescript("""
+        CREATE TABLE IF NOT EXISTS learning_observations (
+            id TEXT PRIMARY KEY, scope TEXT NOT NULL, session TEXT NOT NULL,
+            turn_id TEXT NOT NULL, intention_id INTEGER, kind TEXT NOT NULL,
+            status TEXT NOT NULL, evidence TEXT NOT NULL, summary TEXT NOT NULL,
+            next_step TEXT NOT NULL, created REAL NOT NULL, processed INTEGER NOT NULL DEFAULT 0);
+        CREATE INDEX IF NOT EXISTS learning_queue ON learning_observations(scope,processed,created);
+        CREATE TABLE IF NOT EXISTS learning_lessons (
+            id INTEGER PRIMARY KEY, scope TEXT NOT NULL, family TEXT NOT NULL,
+            version INTEGER NOT NULL, trigger TEXT NOT NULL, rule TEXT NOT NULL,
+            limits TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'candidate',
+            evidence TEXT NOT NULL DEFAULT '[]', source_session TEXT NOT NULL,
+            source_turn TEXT NOT NULL, supersedes INTEGER REFERENCES learning_lessons(id),
+            created REAL NOT NULL, updated REAL NOT NULL, UNIQUE(scope,family,version));
+        CREATE TABLE IF NOT EXISTS learning_applications (
+            id INTEGER PRIMARY KEY, lesson_id INTEGER NOT NULL REFERENCES learning_lessons(id),
+            scope TEXT NOT NULL, turn_id TEXT NOT NULL, result TEXT NOT NULL DEFAULT 'unknown',
+            evidence TEXT NOT NULL DEFAULT '[]', feedback_source TEXT NOT NULL DEFAULT '',
+            created REAL NOT NULL, updated REAL NOT NULL, UNIQUE(lesson_id,scope,turn_id));
+        """)
+        with self.db.transaction('привязка применения к разговору'):
+            if 'session' not in {r[1] for r in self.db.execute('PRAGMA table_info(learning_applications)')}:
+                self.db.execute("ALTER TABLE learning_applications ADD COLUMN session TEXT NOT NULL DEFAULT ''")
+
+    def observe(self, outcome) -> str:
+        if not outcome.scope or not outcome.id or outcome.status not in (
+                'observed', 'inconclusive', 'failed', 'validated', 'superseded'):
+            raise ValueError('неверный исход')
+
+        key = hashlib.sha256(f'{outcome.scope}:{outcome.id}'.encode()).hexdigest()[:32]
+        with self.db.transaction('наблюдение опыта'):
+            self.db.execute(
+                'INSERT OR IGNORE INTO learning_observations '
+                '(id,scope,session,turn_id,intention_id,kind,status,evidence,summary,next_step,created) '
+                'VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+                (key, outcome.scope, outcome.session, outcome.turn_id, outcome.intention_id,
+                 outcome.kind, outcome.status, json.dumps(outcome.evidence[:8], ensure_ascii=False),
+                 outcome.summary[:800], outcome.next_step[:400], outcome.created))
+        return key
+
+    def pending(self, scope: str, limit: int = 12, *, actionable: bool = False) -> list[dict]:
+        return [dict(r) for r in self.db.execute(
+            'SELECT * FROM learning_observations WHERE scope=? AND processed=0 ' +
+            ("AND status IN ('failed','validated') " if actionable else '') + 'ORDER BY created,id LIMIT ?',
+            (scope, max(1, min(50, limit))))]
+
+    def coding_trained(self, scope: str, checker: str, code_hash: str) -> bool:
+        rows = self.db.execute("SELECT evidence FROM learning_observations WHERE scope=? "
+                               "AND kind='coding' AND status='validated'", (scope,))
+        return any(item.get('checker') == checker and item.get('code_hash') == code_hash
+                   for row in rows for item in json.loads(row['evidence']))
+
+    def get(self, lesson_id: int) -> dict:
+        row = self.db.execute('SELECT * FROM learning_lessons WHERE id=?', (lesson_id,)).fetchone()
+        return dict(row) if row else {}
+
+    def propose(self, scope: str, trigger: str, rule: str, limits: str, evidence_ids: list[str]) -> int:
+        if not scope or not trigger.strip() or not rule.strip() or not 1 <= len(evidence_ids) <= 8:
+            raise ValueError('нужны ситуация, правило и 1–8 оснований')
+        family = hashlib.sha256(' '.join(trigger.lower().split()).encode()).hexdigest()[:24]
+        now = time.time()
+        with self.db.transaction('кандидат в урок'):
+            rows = []
+            for key in dict.fromkeys(evidence_ids):
+                row = self.db.execute('SELECT * FROM learning_observations WHERE id=? AND scope=?',
+                                      (key, scope)).fetchone()
+                if row is None:
+                    raise ValueError('основание отсутствует или принадлежит другой области')
+                rows.append(dict(row))
+            previous = self.db.execute('SELECT * FROM learning_lessons WHERE scope=? AND family=? '
+                                       'ORDER BY version DESC LIMIT 1', (scope, family)).fetchone()
+            if previous and previous['rule'] == rule[:400] and previous['limits'] == limits[:250] \
+                    and previous['status'] in ('candidate', 'validated'):
+                return previous['id']
+            version = previous['version'] + 1 if previous else 1
+            lid = self.db.execute(
+                'INSERT INTO learning_lessons(scope,family,version,trigger,rule,limits,evidence,'
+                'source_session,source_turn,supersedes,created,updated) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+                (scope, family, version, trigger[:180], rule[:400], limits[:250],
+                 json.dumps(list(dict.fromkeys(evidence_ids))), rows[0]['session'], rows[0]['turn_id'],
+                 previous['id'] if previous else None, now, now)).lastrowid
+            for key in evidence_ids:
+                self.db.execute('UPDATE learning_observations SET processed=1 WHERE id=?', (key,))
+            return int(lid)
+
+    def review(self, lesson_id: int, scope: str, *, accept: bool, source: str) -> bool:
+
+        with self.db.transaction('решение об уроке'):
+            row = self.get(lesson_id)
+            if not row or row['scope'] != scope or not source or row['status'] not in (('candidate',) if accept else ('candidate', 'validated')):
+                return False
+            now = time.time()
+            if accept:
+                self.db.execute("UPDATE learning_lessons SET status='superseded',updated=? "
+                                "WHERE scope=? AND family=? AND status='validated'", (now, scope, row['family']))
+            self.db.execute('UPDATE learning_lessons SET status=?,evidence=?,updated=? WHERE id=?',
+                            ('validated' if accept else 'retired',
+                             json.dumps([*json.loads(row['evidence']), {'type': 'owner', 'ref': source}]),
+                             now, lesson_id))
+            return True
+
+    def application(self, lesson_id: int, scope: str, turn_id: str, *,
+                    allowed_scopes: tuple[str, ...] = (), session: str = "") -> bool:
+        with self.db.transaction('применение урока'):
+            row = self.get(lesson_id)
+            if not row or row['status'] != 'validated' or row['scope'] not in (scope, *allowed_scopes) or not turn_id:
+                return False
+            now = time.time()
+            return self.db.execute(
+                'INSERT OR IGNORE INTO learning_applications(lesson_id,scope,turn_id,created,updated,session) '
+                'VALUES (?,?,?,?,?,?)', (lesson_id, scope, turn_id, now, now, session)).rowcount == 1
+
+    def feedback(self, scope: str, turn_id: str, *, helped: bool, source: str, lesson_id: int | None = None) -> None:
+        if not source:
+            raise ValueError('нужен источник отзыва')
+        with self.db.transaction('отзыв о применении'):
+            rows = list(self.db.execute('SELECT lesson_id FROM learning_applications WHERE scope=? AND turn_id=?',
+                                        (scope, turn_id)))
+            if lesson_id is not None:
+                rows = [r for r in rows if r[0] == lesson_id]
+            self.db.execute('UPDATE learning_applications SET result=?,feedback_source=?,updated=? '
+                            'WHERE scope=? AND turn_id=? AND (? IS NULL OR lesson_id=?)',
+                            ('helped' if helped else 'failed', source, time.time(), scope, turn_id, lesson_id, lesson_id))
+            if not helped:
+                for row in rows:
+                    self.db.execute("UPDATE learning_lessons SET status='retired',updated=? WHERE id=?",
+                                    (time.time(), row[0]))
+
+    def relevant(self, query: str, scope: str, limit: int = 3) -> list[dict]:
+        rows = [dict(r) for r in self.db.execute(
+            "SELECT * FROM learning_lessons WHERE scope=? AND status='validated'", (scope,))]
+        ranked = [(situation_score(query, r['trigger']), r) for r in rows]
+        ranked.sort(key=lambda pair: (pair[0], pair[1]['updated']), reverse=True)
+        return [r for score, r in ranked if score > 0][:max(0, min(3, limit))]
+
+    def confirm_checked(self, lesson_id: int, scope: str, checked_rule: Callable[[dict, list[dict]], bool]) -> bool:
+        with self.db.transaction('проверка узкого урока'):
+            lesson = self.get(lesson_id)
+            if not lesson or lesson['scope'] != scope or lesson['status'] != 'candidate':
+                return False
+            observations = [dict(row) for key in json.loads(lesson['evidence']) if isinstance(key, str)
+                            for row in self.db.execute('SELECT * FROM learning_observations WHERE id=? AND scope=?',
+                                                       (key, scope))]
+            if not checked_rule(lesson, observations):
+                return False
+            self.db.execute("UPDATE learning_lessons SET status='superseded',updated=? "
+                            "WHERE scope=? AND family=? AND status='validated'", (time.time(), scope, lesson['family']))
+            self.db.execute("UPDATE learning_lessons SET status='validated',updated=? WHERE id=?", (time.time(), lesson_id))
+            return True

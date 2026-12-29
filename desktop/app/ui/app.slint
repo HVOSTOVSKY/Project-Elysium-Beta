@@ -1,0 +1,1660 @@
+import { UiLang } from "language.slint";
+export { UiLang }
+import "../assets/fonts/TenorSans-Regular.ttf";
+import "../assets/fonts/PT_Serif-Web-Regular.ttf";
+import "../assets/fonts/PT_Serif-Web-Bold.ttf";
+import "../assets/fonts/PT_Serif-Web-Italic.ttf";
+import "../assets/fonts/PT_Serif-Web-BoldItalic.ttf";
+import "../assets/fonts/Onest-Regular.ttf";
+import "../assets/fonts/Onest-Medium.ttf";
+import "../assets/fonts/Onest-SemiBold.ttf";
+import "../assets/fonts/Onest-Bold.ttf";
+import "../assets/fonts/PlayfairDisplay-Regular.ttf";
+import "../assets/fonts/PlayfairDisplay-Medium.ttf";
+import "../assets/fonts/PlayfairDisplay-SemiBold.ttf";
+import "../assets/fonts/RuslanDisplay-Regular.ttf";
+import "../assets/fonts/PressStart2P-Regular.ttf";
+import "../assets/fonts/Exo2.ttf";
+import "../assets/fonts/Comfortaa.ttf";
+import "../assets/fonts/Cormorant.ttf";
+import "../assets/fonts/RubikMonoOne-Regular.ttf";
+import "../assets/fonts/RussoOne-Regular.ttf";
+import { Theme, Pal } from "theme.slint";
+import { CodeAssist, CodeSuggestion } from "code-assist.slint";
+export { CodeAssist, CodeSuggestion }
+import { CodeTools, CodeToken, CodeLine, CodeIssue, CodePosition, CodeEdit } from "code-editor.slint";
+export { CodeTools, CodeToken, CodeLine, CodeIssue, CodePosition, CodeEdit }
+import { BrowserEntry } from "browser.slint";
+import { Icon, PetalRain, Tip } from "widgets.slint";
+import { Sky, Star } from "sky.slint";
+import { Rail, TopBar, CommandPalette, Section, Command } from "chrome.slint";
+import { Home, HomeInfo, Thumb, FeedLine } from "home.slint";
+import { MasterPanel, MasterNav, MasterCard, SheetModal } from "master.slint";
+import { PanelTabs, PanelBody, Card, CardRow } from "panels.slint";
+import { GardenView, Flower, GardenMoment } from "garden.slint";
+import { MusicView, MPiece, MTrack, NoteBox } from "music.slint";
+import { DAssist } from "studio-assistant.slint";
+import { DPreset } from "preset-browser.slint";
+import { DAudio } from "audio-setup.slint";
+import { DExport } from "export-setup.slint";
+import { ImaginePage, ImModel, ImLora, ImThumb, ImTech, ImBundle } from "imagine.slint";
+import { VoiceStudioPage, VsVoice, VsItem, VsSample, VsTune } from "voice-studio.slint";
+import { VideoPage, VStudio, VClip } from "video.slint";
+export { VStudio, VClip }
+import { AceMusicPage, AceItem } from "ace-music.slint";
+import { Civ, CivCard, CivShot, CivVer, CivInst, CivRes } from "imagine-civitai.slint";
+import { Games, GameTile, GameMod, GameLine, GameCheat, GameOpt, GameBtn, GameRow, GameLibrary, GameSheet, PlayAsk, Mods, Mem, MemRow, MemShort } from "games.slint";
+import { GameFeed } from "game-feed.slint";
+import { DesignHome, DesignView, DzDoc, DzLayer, DzBox, DzSwatch, DzProps, DzShape, DzBrush, DzEdit, DzPick, DzLive, DzRaster, DzPt, DzHist, DzOver, DzAnim, DzEliza, DzSay } from "design.slint";
+import { DArrange, DBox, DChan, DPat, DPick, DLane, DWin, DEcho, DSeg, DFxWin, DBranch, DPItem, DClip, DMarker, DNote, DIns, DSlot, DParam, DPad, DSet, DLive, ForgeLive, DawView, DFit, DawHint } from "daw.slint";
+import { ChatPage, ChatMsg, MdBlock, MdRow, Attach, Sticker, MdLinks } from "chat.slint";
+import { SystemPage, Profile, Check, PluginInfo, PluginRow, SysInfo } from "system.slint";
+import { GamePage, PartyItem, Turn, Npc, GameInfo, SheetRow, SheetTab, SheetTile, QuickAction } from "game.slint";
+import { MemoryPage, MusicPage, MemItem, ThumbRow, PieceItem } from "memory.slint";
+import { MeshPage, MeshStudio, MeshView } from "mesh3d.slint";
+export { MeshStudio, MeshView }
+import { StudioExchange, StudioFiles, StudioAsset } from "studio-exchange.slint";
+export { StudioFiles, StudioAsset }
+import { StudioHub, HubTile } from "studio-hub.slint";
+import { Splash } from "splash.slint";
+
+export struct DKey {
+    group: string,
+    keys: string,
+    what: string,
+}
+
+export struct NoteItem {
+    at: string,
+    title: string,
+    body: string,
+    page: int,
+}
+
+export { DAudio }
+export { DExport }
+export { MdLinks, Theme, Star, Section, Command, HomeInfo, Thumb, FeedLine, ChatMsg, MdBlock, MdRow, Attach, Sticker, Pal, Profile, Check, PluginInfo, PluginRow, SysInfo, PartyItem, Turn, Npc, GameInfo, SheetRow, SheetTab, SheetTile, QuickAction, MasterNav, MasterCard, Card, CardRow, Flower, GardenMoment, MPiece, MTrack, NoteBox, DBox, DChan, DPat, DPick, DLane, DWin, DEcho, DSeg, DFxWin, DBranch, DPItem, DClip, DMarker, DNote, DIns, DSlot, DParam, DPad, DSet, DLive, ForgeLive, DawView, DFit, DawHint, DzDoc, DzLayer, DzBox, DzSwatch, DzProps, DzShape, DzBrush, DzEdit, DzPick, DzLive, DzRaster, DzPt, DzHist, DzOver, DzAnim, DzEliza, DzSay, MemItem, ThumbRow, PieceItem, ImModel, ImLora, ImThumb, ImTech, VsVoice, VsItem, VsSample, VsTune, AceItem, Civ, CivCard, CivShot, CivVer, CivInst, CivRes, Games, GameTile, GameMod, GameLine, GameCheat, GameOpt, GameBtn, GameRow, Mods, Mem, MemRow, MemShort }
+
+component Page inherits Rectangle {
+    in property <int> index;
+    in property <int> page;
+    property <bool> shown: index == page;
+    property <length> away: (index > page ? 1 : -1) * 36px;
+    opacity: shown ? 1 : 0;
+    visible: self.opacity > 0.005;
+    animate opacity { duration: 340ms; easing: ease-out; }
+    inner := Rectangle {
+        y: root.shown ? 0 : root.away;
+        width: parent.width;
+        height: parent.height;
+        transform-scale: root.shown ? 1 : 0.985;
+        animate y, transform-scale { duration: 560ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+        @children
+    }
+}
+
+export component AppWindow inherits Window {
+    in-out property <int> page: 0;
+    in-out property <bool> calm;
+    in-out property <bool> splash: true;
+    in property <[Star]> stars;
+    in property <[Pal]> pals;
+    in property <[Section]> sections;
+    in property <HomeInfo> home;
+    in property <[Thumb]> thumbs;
+    in property <[FeedLine]> feed;
+    in property <[ChatMsg]> messages;
+    in property <[Sticker]> stickers;
+    in property <bool> stickers-loaded;
+    callback stickers-open();
+    callback sticker-send(string);
+    callback export-chat();
+    out property <string> chat-draft: chat.draft;
+    out property <bool> chat-focused: chat.input-focused;
+    out property <int> chat-cursor: chat.draft-cursor;
+    out property <int> chat-anchor: chat.draft-anchor;
+    in property <bool> thinking;
+    in property <string> step;
+    in property <bool> model-ok;
+    in property <string> state-text: UiLang.t("eliza");
+    in property <string> state-sub: UiLang.t("connecting");
+    in property <string> queue: "—";
+    in property <string> vram: "—";
+    in property <string> gen: "—";
+    in property <string> cache: "—";
+    in property <SysInfo> sys-info;
+    in property <[Profile]> profiles;
+    in property <[Check]> checks;
+    in property <[PluginRow]> plugin-rows;
+    callback model(string, string);
+    in property <[PartyItem]> parties;
+    in property <string> game-selected;
+    in property <bool> game-loading;
+    in-out property <string> game-draft;
+    in property <string> game-last-id;
+    in property <GameInfo> game-info;
+    in property <[Turn]> turns;
+    in property <[string]> choices;
+    in property <[string]> game-chips;
+    in property <[QuickAction]> game-quick;
+    in property <[SheetTab]> game-tabs;
+    in-out property <int> game-tab;
+    changed game-tab => { if self.game-tab == 9 { root.game-act("reload", ""); } }
+    callback game-pick(string);
+    callback game-say(string, bool);
+    callback game-act(string, string);
+    callback game-act-value(string, string, string);
+    in-out property <int> mem-tab;
+    in property <[ThumbRow]> gallery-rows;
+    in-out property <bool> gallery-blur: true;
+    in property <string> gallery-summary;
+    callback open-gallery(int);
+    in property <[PieceItem]> pieces;
+    callback open-web(string);
+    callback page-opened(int);
+    changed page => {
+        root.page-opened(self.page);
+        if root.page != 1 { keys.focus(); }
+    }
+    in-out property <bool> palette-open;
+    in property <int> im-tab;
+    in property <string> im-prompt;
+    in property <string> im-engine: "imagine";
+    in property <string> im-comfy-note;
+    in property <string> im-model-title;
+    in property <string> im-model-sub;
+    in property <string> im-size-mode;
+    in property <string> im-size-label;
+    in property <[ImThumb]> im-photos;
+    in property <image> im-ref-img;
+    in property <bool> im-ai-busy;
+    in property <string> im-gallery-by;
+    in property <bool> im-gallery-more;
+    in property <string> im-negative;
+    in property <int> im-text-stamp;
+    in property <[ImModel]> im-models;
+    in property <[ImLora]> im-loras;
+    in property <[ImLora]> im-tools;
+    in property <[ImBundle]> im-bundles;
+    in property <string> im-bundle-name;
+    in property <string> im-bundle-title;
+    in property <string> im-bundle-note: UiLang.t("autosave");
+    in property <string> im-width;
+    in property <string> im-height;
+    in property <string> im-seed;
+    in property <string> im-steps;
+    in property <string> im-reference;
+    in property <string> im-hold;
+    in property <string> im-ask;
+    in property <bool> im-busy;
+    in property <bool> im-loading;
+    in property <string> im-catalog-error;
+    in property <string> im-status;
+    in property <image> im-result;
+    in property <bool> im-has-result;
+    in property <string> im-result-info;
+    in property <[ImThumb]> im-gallery;
+    in property <string> im-gallery-note;
+    in property <string> im-passport;
+    in property <string> im-passport-path;
+    in property <image> im-passport-img;
+    in property <[ImTech]> im-techs;
+    in property <string> im-tech-note;
+    callback im-act(string, string, float);
+    in property <string> vs-text;
+    in property <int> vs-text-stamp;
+    in property <[VsVoice]> vs-voices;
+    in property <[VsVoice]> vs-moods;
+    in property <string> vs-engine;
+    in property <bool> vs-cosy-available;
+    in property <string> vs-cosy-note;
+    in property <string> vs-sample-text;
+    in property <int> vs-tab;
+    in property <bool> vs-moods-on;
+    in-out property <VsSample> vs-sample;   // Single-use voice sample
+    in-out property <VsSample> vs-source;   // Original speech for Revoice
+    in property <VsTune> vs-tune;
+    in property <bool> vs-busy;
+    in property <float> vs-progress;
+    in property <string> vs-status;
+    in property <string> vs-voice-error;
+    in property <[VsItem]> vs-items;
+    in property <string> vs-note;
+    callback vs-act(string, string);
+    in property <string> ace-caption;
+    in property <int> ace-caption-stamp;
+    in property <string> ace-lyrics;
+    in property <int> ace-lyrics-stamp;
+    in property <string> ace-duration;
+    in property <string> ace-seed;
+    in property <string> ace-bpm;
+    in property <string> ace-keyscale;
+    in property <string> ace-timesignature;
+    in property <string> ace-steps: "16";
+    in property <string> ace-redo: "16";
+    in property <string> ace-sampler: "midpoint";
+    in property <string> ace-retake-at;
+    in property <string> ace-score;
+    in property <int> ace-score-stamp;
+    in-out property <bool> ace-score-open;
+    in-out property <bool> ace-music;
+    in-out property <bool> ace-abc: true;
+    in property <bool> ace-available;
+    in property <bool> ace-busy;
+    in property <bool> ace-prompt-busy;
+    in property <string> ace-status;
+    in property <[AceItem]> ace-items;
+    callback ace-act(string, string);
+    in property <[DzDoc]> dz-docs;
+    in property <bool> dz-loading;
+    in property <string> dz-list-error;
+    in property <bool> dz-open;
+    in property <string> dz-title;
+    in property <image> dz-canvas;
+    in property <float> dz-zoom: 0.5;
+    in property <float> dz-ox;
+    in property <float> dz-oy;
+    in property <float> dz-fw: 1920;
+    in property <float> dz-fh: 1080;
+    in property <string> dz-tool: "v";
+    in property <[string]> dz-frames;
+    in property <int> dz-frame;
+    in property <[DzLayer]> dz-layers;
+    in property <[DzBox]> dz-sel;
+    in property <DzProps> dz-props;
+    in property <[DzSwatch]> dz-swatches;
+    in property <string> dz-save-status;
+    in property <bool> dz-save-error;
+    in property <string> dz-shape: "rect";
+    in property <[DzShape]> dz-shapes;
+    in property <[string]> dz-fonts;
+    in property <[int]> dz-weights;
+    in property <DzBrush> dz-brush;
+    in property <DzEdit> dz-edit;
+    in property <DzPick> dz-pick;
+    in property <[float]> dz-guides-x;
+    in property <[float]> dz-guides-y;
+    in property <bool> dz-pen;
+    in property <DzLive> dz-live;
+    in property <image> dz-sel-img;
+    in property <bool> dz-has-sel;
+    in property <DzBox> dz-sel-draft;
+    in property <string> dz-lasso;
+    in property <DzRaster> dz-raster;
+    in property <[DzPt]> dz-pts;
+    in property <[DzHist]> dz-history;
+    in property <[DzOver]> dz-overs;
+    in-out property <bool> dz-hist-tab;
+    in property <DzAnim> dz-anim;
+    in property <image> dz-checker;
+    in property <DzEliza> dz-eliza;
+    in property <[DzSay]> dz-eliza-log;
+    in property <[float]> dz-keys;
+    in property <[float]> dz-sel-keys;
+    callback dz-act(string, string, float);
+    callback dz-pointer(string, float, float, float, float, int, int);
+    callback dz-prop(string, string);
+    in-out property <bool> daw-keys-open;
+    in property <[DKey]> daw-keys;
+    in property <[Command]> commands;
+    in-out property <int> command-current;
+
+    callback send(string);
+    in-out property <bool> master-open;
+    in property <[MasterNav]> master-tree;
+    in property <image> master-backdrop;
+    in property <string> master-crumb;
+    in property <string> master-hint;
+    in property <[MasterCard]> master-left;
+    in property <[MasterCard]> master-right;
+    in property <bool> master-busy;
+    callback master-nav(string, string);
+    in property <string> eliza-state: "idle";
+    in property <bool> avatar-live;
+    in property <string> eliza-emotion;
+    in property <image> avatar-frame;
+    out property <length> halo-x: home-page.halo-x;
+    out property <length> halo-y: home-page.halo-y;
+    in property <MPiece> music-piece;
+    in property <bool> music-playing;
+    in property <bool> music-recording;
+    in property <bool> music-rendering;
+    in property <float> music-head;
+    in property <[float]> music-meters;
+    in property <float> music-master;
+    in property <string> music-pos;
+    in property <bool> music-metronome;
+    in property <string> music-tempo;
+    callback music-transport(string, string);
+    callback music-open(string);
+    callback music-back();
+    callback music-play();
+    callback music-stop();
+    in property <[PieceItem]> music-templates;
+    in property <bool> music-loading;
+    in property <string> music-error;
+    callback music-create(string, string, bool);
+    callback music-delete(string);
+    callback music-rename(string, string);
+    in property <bool> daw-song-mode;
+    in property <[DPat]> daw-pats;
+    in property <string> daw-pat-name;
+    in property <float> daw-pat-beats;
+    in property <[BrowserEntry]> daw-browser-rows;
+    in property <[DBox]> daw-browser-wave;
+    in property <int> daw-browser-tab;
+    in property <string> daw-browser-location;
+    in property <string> daw-browser-query;
+    in property <int> daw-browser-kind: -1;
+    in property <string> daw-browser-name;
+    in property <bool> daw-browser-up;
+    in property <bool> daw-browser-busy;
+    in property <[DPick]> daw-picks;
+    in property <[DLane]> daw-lanes;
+    in property <[DClip]> daw-clips;
+    in property <[DMarker]> daw-markers;
+    in property <float> daw-song-beats;
+    in property <DArrange> daw-range;
+    in property <[DChan]> daw-chans;
+    in property <int> daw-steps: 16;
+    in property <float> daw-swing;
+    in property <string> daw-filter;
+    in property <[DNote]> daw-roll;
+    in property <int> daw-pat-id;
+    in property <DAssist> daw-assist;
+    in property <bool> daw-preset-open;
+    in property <string> daw-preset-name;
+    in property <string> daw-preset-group;
+    in property <[string]> daw-preset-groups;
+    in property <[DPreset]> daw-preset-rows;
+    in-out property <bool> daw-wide;
+    property <bool> studio-wide: root.page == 3 && root.music-piece.open && root.daw-wide;
+    callback studio-screen(bool);
+    changed studio-wide => { root.studio-screen(self.studio-wide); }
+    in-out property <int> daw-roll-lo;
+    in-out property <int> daw-roll-hi;
+    in property <float> daw-roll-beats;
+    in property <float> daw-roll-cursor;
+    in property <string> daw-roll-chan;
+    in property <color> daw-roll-color;
+    in property <[DIns]> daw-ins;
+    in property <int> daw-sel-ins;
+    in property <[DSlot]> daw-slots;
+    in property <[DParam]> daw-params;
+    in property <[DParam]> daw-macros;
+    in property <string> daw-snaps;
+    in property <string> daw-ref-name;
+    in property <string> daw-snap-on;
+    in property <string> daw-slot-title;
+    in property <DSet> daw-set;
+    in property <string> daw-pl-tool;
+    in property <bool> daw-by-length;
+    in property <string> daw-roll-tool;
+    in property <string> daw-pl-snap;
+    in property <string> daw-roll-snap;
+    in property <bool> daw-roll-edge;
+    in property <bool> daw-pl-edge;
+    in property <bool> daw-pl-over;
+    in property <bool> daw-roll-over;
+    in property <float> daw-pl-snap-beats: -2;
+    in property <int> daw-roll-scale;
+    in property <bool> daw-key-auto;
+    in property <float> daw-cpu;
+    in property <int> daw-voices;
+    in property <[int]> daw-roll-key;
+    in property <string> daw-roll-stamp;
+    in property <string> daw-fx-curve;
+    in-out property <DEcho> daw-echo;
+    in property <bool> daw-fx-on;
+    in property <float> daw-fx-mix;
+    in property <int> daw-sel-slot;
+    in property <bool> daw-fx-open;
+    in property <[DFxWin]> daw-fx-wins;
+    in property <float> daw-bpb: 4;
+    in property <[float]> daw-bars;
+    in property <float> daw-beat;
+    in property <float> daw-cursor;
+    in property <[float]> daw-chan-meters;
+    in property <[float]> daw-ins-meters;
+    in property <[float]> daw-ins-gr;
+    in property <string> daw-loud: "— LUFS";
+    in property <string> daw-loud2;
+    in property <string> daw-loud3;
+    in property <DAudio> daw-audio;
+    in property <DExport> daw-export;
+    in property <string> daw-ext-drop-path;
+    in property <length> daw-ext-drop-x;
+    in property <length> daw-ext-drop-y;
+    in property <int> daw-ext-drop-n;
+    in property <[bool]> daw-lit;
+    in-out property <bool> daw-typing: true;
+    in property <[string]> daw-menu;
+    in property <bool> daw-menu-open;
+    in property <bool> daw-prompt-open;
+    in property <string> daw-prompt-title;
+    in property <string> daw-prompt-text;
+    property <string> daw-rect-area;
+    property <float> daw-rect-b0;
+    property <float> daw-rect-r0;
+    property <float> daw-rect-b1;
+    property <float> daw-rect-r1;
+    in-out property <string> daw-request;
+    in-out property <int> daw-request-n;
+    in-out property <int> daw-focus;
+    callback daw-act(string, int, int, float, string);
+    callback daw-pointer(string, string, int, float, float, int, float);
+    pure callback daw-lane-pos(length) -> float;
+    callback daw-snap-win(string, float, float, float, float, float, float, [DWin]) -> DWin;
+    callback daw-knob(string, float, bool);
+    callback daw-show-window(string);
+    daw-show-window(w) => { root.daw-request = w; root.daw-request-n += 1; }
+    pure function kb-note(t: string) -> int {
+        if t == "z" { return 48 + 0; }
+        if t == "s" { return 48 + 1; }
+        if t == "x" { return 48 + 2; }
+        if t == "d" { return 48 + 3; }
+        if t == "c" { return 48 + 4; }
+        if t == "v" { return 48 + 5; }
+        if t == "g" { return 48 + 6; }
+        if t == "b" { return 48 + 7; }
+        if t == "h" { return 48 + 8; }
+        if t == "n" { return 48 + 9; }
+        if t == "j" { return 48 + 10; }
+        if t == "m" { return 48 + 11; }
+        if t == "," { return 48 + 12; }
+        if t == "l" { return 48 + 13; }
+        if t == "." { return 48 + 14; }
+        if t == ";" { return 48 + 15; }
+        if t == "/" { return 48 + 16; }
+        if t == "я" { return 48 + 0; }
+        if t == "ы" { return 48 + 1; }
+        if t == "ч" { return 48 + 2; }
+        if t == "в" { return 48 + 3; }
+        if t == "с" { return 48 + 4; }
+        if t == "м" { return 48 + 5; }
+        if t == "п" { return 48 + 6; }
+        if t == "и" { return 48 + 7; }
+        if t == "р" { return 48 + 8; }
+        if t == "т" { return 48 + 9; }
+        if t == "о" { return 48 + 10; }
+        if t == "ь" { return 48 + 11; }
+        if t == "б" { return 48 + 12; }
+        if t == "д" { return 48 + 13; }
+        if t == "ю" { return 48 + 14; }
+        if t == "ж" { return 48 + 15; }
+        if t == "q" { return 60 + 0; }
+        if t == "2" { return 60 + 1; }
+        if t == "w" { return 60 + 2; }
+        if t == "3" { return 60 + 3; }
+        if t == "e" { return 60 + 4; }
+        if t == "r" { return 60 + 5; }
+        if t == "5" { return 60 + 6; }
+        if t == "t" { return 60 + 7; }
+        if t == "6" { return 60 + 8; }
+        if t == "y" { return 60 + 9; }
+        if t == "7" { return 60 + 10; }
+        if t == "u" { return 60 + 11; }
+        if t == "i" { return 60 + 12; }
+        if t == "9" { return 60 + 13; }
+        if t == "o" { return 60 + 14; }
+        if t == "0" { return 60 + 15; }
+        if t == "p" { return 60 + 16; }
+        if t == "[" { return 60 + 17; }
+        if t == "=" { return 60 + 18; }
+        if t == "]" { return 60 + 19; }
+        if t == "й" { return 60 + 0; }
+        if t == "ц" { return 60 + 2; }
+        if t == "у" { return 60 + 4; }
+        if t == "к" { return 60 + 5; }
+        if t == "е" { return 60 + 7; }
+        if t == "н" { return 60 + 9; }
+        if t == "г" { return 60 + 11; }
+        if t == "ш" { return 60 + 12; }
+        if t == "щ" { return 60 + 14; }
+        if t == "з" { return 60 + 16; }
+        if t == "х" { return 60 + 17; }
+        if t == "ъ" { return 60 + 19; }
+        return -1;
+    }
+    public function set-daw-rect(area: string, b0: float, r0: float, b1: float, r1: float) {
+        root.daw-rect-area = area;
+        root.daw-rect-b0 = b0;
+        root.daw-rect-r0 = r0;
+        root.daw-rect-b1 = b1;
+        root.daw-rect-r1 = r1;
+    }
+    in-out property <int> petals;
+    property <int> logo-taps;
+    property <string> typed;
+    in property <string> eliza-feeling;
+    in property <[SheetRow]> game-cards;
+    in-out property <bool> modal-open;
+    in property <string> modal-title;
+    in property <string> modal-note;
+    in property <[SheetRow]> modal-rows;
+    in-out property <int> studio-tab;
+    in-out property <int> play-tab;
+    changed play-tab => {
+        if root.page == 2 && root.play-tab == 2 { Games.act("opened", ""); }
+        if root.page == 2 && root.play-tab >= 3 { Games.act("feed", root.play-tab); }
+    }
+    in-out property <int> sys-tab;
+    in property <[CardRow]> panel-rows;
+    in property <bool> panel-loading;
+    callback panel-open(int, int);          // Page and tab
+    callback panel-act(string, string);
+    callback panel-act-value(string, string, string);
+    in property <[Flower]> garden-flowers;
+    in property <float> garden-height: 320;
+    in property <GardenMoment> garden-open;
+    in property <bool> garden-playing;
+    in property <int> garden-count;
+    callback garden-pick(int);
+    callback garden-play();
+    callback garden-recall();
+    in property <string> toast;
+    in property <bool> toast-bad;
+    in property <[Attach]> attachments;
+    in property <int> voice-state;
+    in property <string> voice-time;
+    in property <[float]> voice-wave;
+    callback attach();
+    callback unattach(int);
+    callback voice-start();
+    callback voice-send();
+    callback voice-cancel();
+    in property <bool> chat-unified;
+    in property <bool> speaking;
+    in-out property <bool> voice-auto;
+    callback chat-reset();
+    callback chat-toggle-unified();
+    callback speak(string);
+    callback hush();
+    callback paste();
+    public function paste-text() { chat.paste-text(); }
+    public function focus-chat() { chat.focus-input(); }
+    public function append-draft(value: string) { chat.append-draft(value); }
+    public function set-draft(text: string) { chat.set-draft(text); }
+    callback stop();
+    callback abort();
+    callback ask(string);
+    callback go(string);
+    callback open-thumb(int);
+    callback query(string);
+    callback run(Command);
+
+    changed calm => { Theme.calm = self.calm; }
+    property <int> pal-now: Theme.pal;
+    changed pal-now => { root.palette-changed(); }
+    callback palette-changed();
+    init => { Theme.calm = self.calm; }
+
+    title: UiLang.t("brand");
+    no-frame: true;
+    callback win-drag();
+    callback win-min();
+    callback win-max();
+    callback win-close();
+    in property <[NoteItem]> notes;
+    in property <int> notes-unread;
+    in-out property <bool> notes-open;
+    function toggle-notes() {
+        root.notes-open = !root.notes-open;
+        if root.notes-open { root.notes-read(); }
+    }
+    callback note-open(int);
+    callback notes-read();
+    callback notes-clear();
+    callback win-resize(string);
+    preferred-width: 1440px;
+    preferred-height: 900px;
+    min-width: 1080px;
+    min-height: 680px;
+    background: Theme.bg;
+    icon: @image-url("../assets/icon-256.png");
+    default-font-family: Theme.ui-font;
+    default-font-size: 14px;
+    forward-focus: keys;
+
+    public function show-palette() {
+        root.palette-open = true;
+        root.query("");
+        palette.focus-input();
+    }
+
+    changed music-piece => { if root.music-piece.open { keys.focus(); } }
+    keys := FocusScope {
+        key-released(e) => {
+            if root.page == 7 && root.dz-open && e.text == " " { root.dz-act("key", "space-up", 0); return accept; }
+            if root.page == 3 && root.music-piece.open && root.daw-typing && root.kb-note(e.text.to-lowercase()) >= 0 {
+                root.daw-act("kb-off", root.kb-note(e.text.to-lowercase()), 0, 0, "");
+                return accept;
+            }
+            reject
+        }
+        key-pressed(e) => {
+            if root.splash {
+                root.splash = false;
+                return accept;
+            }
+            if e.modifiers.control && (e.text == "k" || e.text == "л") {
+                root.show-palette();
+                return accept;
+            }
+            if e.modifiers.alt && e.text.is-float() {
+                let n = e.text.to-float();
+                if n >= 1 && n <= 6 {
+                    if n == 4 { root.studio-tab = 0; }
+                    if n == 3 { root.play-tab = 0; }
+                    root.page = n <= 3 ? n - 1 : (n == 4 ? 4 : n);
+                    return accept;
+                }
+            }
+            if root.page == 3 && root.music-piece.open && root.daw-assist.kind > 0 {
+                if e.text == Key.Escape { root.daw-act("assist-close", 0, 0, 0, ""); keys.focus(); }
+                return accept;
+            }
+            if root.page == 3 && root.music-piece.open && root.daw-preset-open {
+                if e.text == Key.Escape { root.daw-act("menu-close", 0, 0, 0, ""); keys.focus(); }
+                return accept;
+            }
+            if root.page == 3 && root.music-piece.open && e.text == " " {
+                if root.music-playing { root.music-stop(); } else { root.music-play(); }
+                return accept;
+            }
+            if root.page == 7 && root.dz-open {
+                let k = e.text.to-lowercase();
+                if e.text == " " { root.dz-act("key", "space-down", 0); return accept; }
+                if e.modifiers.control && e.modifiers.alt {
+                    if k == "u" || k == "г" { root.dz-act("key", "ctrl+alt+u", 0); return accept; }
+                    if k == "s" || k == "ы" { root.dz-act("key", "ctrl+alt+s", 0); return accept; }
+                    if k == "i" || k == "ш" { root.dz-act("key", "ctrl+alt+i", 0); return accept; }
+                    if k == "x" || k == "ч" { root.dz-act("key", "ctrl+alt+x", 0); return accept; }
+                    if k == "k" || k == "л" { root.dz-act("key", "ctrl+alt+k", 0); return accept; }
+                    if k == "b" || k == "и" { root.dz-act("key", "ctrl+alt+b", 0); return accept; }
+                }
+                if e.text == Key.Delete || e.text == Key.Backspace { root.dz-act("key", "Delete", 0); return accept; }
+                if e.text == Key.Escape { root.dz-act("key", "Escape", 0); return accept; }
+                if e.text == Key.Return { root.dz-act("key", "Enter", 0); return accept; }
+                if e.text == Key.LeftArrow { root.dz-act("key", e.modifiers.shift ? "nudge:left+shift" : "nudge:left", 0); return accept; }
+                if e.text == Key.RightArrow { root.dz-act("key", e.modifiers.shift ? "nudge:right+shift" : "nudge:right", 0); return accept; }
+                if e.text == Key.UpArrow { root.dz-act("key", e.modifiers.shift ? "nudge:up+shift" : "nudge:up", 0); return accept; }
+                if e.text == Key.DownArrow { root.dz-act("key", e.modifiers.shift ? "nudge:down+shift" : "nudge:down", 0); return accept; }
+                if e.modifiers.control {
+                    if k == "z" || k == "я" { root.dz-act("key", e.modifiers.shift ? "ctrl+y" : "ctrl+z", 0); return accept; }
+                    if k == "y" || k == "н" { root.dz-act("key", "ctrl+y", 0); return accept; }
+                    if k == "d" || k == "в" { root.dz-act("key", "ctrl+d", 0); return accept; }
+                    if k == "c" || k == "с" { root.dz-act("key", "ctrl+c", 0); return accept; }
+                    if k == "v" || k == "м" { root.dz-act("key", "ctrl+v", 0); return accept; }
+                    if k == "s" || k == "ы" { root.dz-act("key", "ctrl+s", 0); return accept; }
+                    if k == "a" || k == "ф" { root.dz-act("key", "ctrl+a", 0); return accept; }
+                    if k == "g" || k == "п" { root.dz-act("key", e.modifiers.shift ? "ctrl+shift+g" : "ctrl+g", 0); return accept; }
+                    if k == "x" || k == "ч" { root.dz-act("key", "ctrl+x", 0); return accept; }
+                    if k == "j" || k == "о" { root.dz-act("key", "ctrl+j", 0); return accept; }
+                    if (k == "i" || k == "ш") && e.modifiers.shift { root.dz-act("key", "ctrl+shift+i", 0); return accept; }
+                    if e.text == "0" { root.dz-act("key", "ctrl+0", 0); return accept; }
+                    if e.text == "1" { root.dz-act("key", "ctrl+1", 0); return accept; }
+                    if e.text == "]" || e.text == "ъ" { root.dz-act("key", "ctrl+]", 0); return accept; }
+                    if e.text == "[" || e.text == "х" { root.dz-act("key", "ctrl+[", 0); return accept; }
+                    return reject;
+                }
+                if e.text == "]" || e.text == "ъ" { root.dz-act("key", "]", 0); return accept; }
+                if e.text == "[" || e.text == "х" { root.dz-act("key", "[", 0); return accept; }
+                if k == "v" || k == "м" { root.dz-act("tool", "v", 0); return accept; }
+                if k == "f" || k == "а" { root.dz-act("tool", "f", 0); return accept; }
+                if k == "r" || k == "к" { root.dz-act("tool", "r", 0); return accept; }
+                if k == "o" || k == "щ" { root.dz-act("tool", "o", 0); return accept; }
+                if k == "l" || k == "д" { root.dz-act("tool", "l", 0); return accept; }
+                if k == "p" || k == "з" { root.dz-act("tool", "p", 0); return accept; }
+                if k == "t" || k == "е" { root.dz-act("tool", "t", 0); return accept; }
+                if k == "h" || k == "р" { root.dz-act("tool", "h", 0); return accept; }
+                if k == "b" || k == "и" { root.dz-act("tool", "b", 0); return accept; }
+                if k == "e" || k == "у" { root.dz-act("tool", "e", 0); return accept; }
+                if k == "i" || k == "ш" { root.dz-act("tool", "i", 0); return accept; }
+                if k == "s" || k == "ы" { root.dz-act("tool", "s", 0); return accept; }
+                if k == "g" || k == "п" { root.dz-act("tool", "g", 0); return accept; }
+                if k == "m" || k == "ь" { root.dz-act("tool", "m", 0); return accept; }
+                if k == "q" || k == "й" { root.dz-act("tool", "q", 0); return accept; }
+                if k == "w" || k == "ц" { root.dz-act("tool", "w", 0); return accept; }
+                if e.text == Key.F5 && e.modifiers.shift { root.dz-act("key", "shift+f5", 0); return accept; }
+            }
+            if root.page == 3 && root.music-piece.open {
+                let key = e.text.to-lowercase();
+                if e.text == Key.F5 { root.daw-show-window("t-pl"); return accept; }
+                if e.text == Key.F6 { root.daw-show-window("t-rack"); return accept; }
+                if e.text == Key.F7 { root.daw-show-window("t-roll"); return accept; }
+                if e.text == Key.F8 && e.modifiers.alt { root.daw-show-window("t-browser"); return accept; }
+                if e.text == Key.F9 { root.daw-show-window("t-mix"); return accept; }
+                if e.text == Key.F11 { root.daw-wide = !root.daw-wide; return accept; }
+                if e.text == Key.F1 { root.daw-keys-open = !root.daw-keys-open; return accept; }
+                if e.text == Key.Escape && root.daw-keys-open { root.daw-keys-open = false; return accept; }
+                if root.daw-focus == 1 && e.modifiers.alt && (e.text == Key.LeftArrow || e.text == Key.RightArrow) {
+                    root.daw-show-window(e.text == Key.LeftArrow ? "roll-prev" : "roll-next");
+                    return accept;
+                }
+                if e.text == Key.Delete && !e.modifiers.control { root.daw-act("key", root.daw-focus, 0, 0, "Delete"); return accept; }
+                if e.text == Key.Backspace && !e.modifiers.control && !root.daw-typing { root.daw-act("key", root.daw-focus, 0, 0, "Delete"); return accept; }
+                if e.text == Key.Escape && !root.palette-open { root.daw-act("key", root.daw-focus, 0, 0, "ctrl+d"); return accept; }
+                if root.daw-focus == 1 && !e.modifiers.alt {
+                    if e.text == Key.UpArrow { root.daw-act("key", 1, 0, 0, e.modifiers.control ? "oct-up" : "up"); return accept; }
+                    if e.text == Key.DownArrow { root.daw-act("key", 1, 0, 0, e.modifiers.control ? "oct-down" : "down"); return accept; }
+                    if e.text == Key.LeftArrow && !e.modifiers.control { root.daw-act("key", 1, 0, 0, "left"); return accept; }
+                    if e.text == Key.RightArrow && !e.modifiers.control { root.daw-act("key", 1, 0, 0, "right"); return accept; }
+                    if e.modifiers.control {
+                        if key == "c" || key == "с" { root.daw-act("key", 1, 0, 0, "ctrl+c"); return accept; }
+                        if key == "x" || key == "ч" { root.daw-act("key", 1, 0, 0, "ctrl+x"); return accept; }
+                        if key == "v" || key == "м" { root.daw-act("key", 1, 0, 0, "ctrl+v"); return accept; }
+                        if key == "b" || key == "и" { root.daw-act("key", 1, 0, 0, "ctrl+b"); return accept; }
+                        if key == "q" || key == "й" { root.daw-act("key", 1, 0, 0, "ctrl+q"); return accept; }
+                    }
+                }
+                if root.daw-focus != 1 && e.modifiers.control && !e.modifiers.alt {
+                    if e.text == Key.LeftArrow { root.daw-act("key", root.daw-focus, 0, 0, "nudge-left"); return accept; }
+                    if e.text == Key.RightArrow { root.daw-act("key", root.daw-focus, 0, 0, "nudge-right"); return accept; }
+                    if e.text == Key.UpArrow { root.daw-act("key", root.daw-focus, 0, 0, "nudge-up"); return accept; }
+                    if e.text == Key.DownArrow { root.daw-act("key", root.daw-focus, 0, 0, "nudge-down"); return accept; }
+                    if key == "c" || key == "с" { root.daw-act("key", root.daw-focus, 0, 0, "ctrl+c"); return accept; }
+                    if key == "x" || key == "ч" { root.daw-act("key", root.daw-focus, 0, 0, "ctrl+x"); return accept; }
+                    if key == "v" || key == "м" { root.daw-act("key", root.daw-focus, 0, 0, "ctrl+v"); return accept; }
+                    if key == "b" || key == "и" { root.daw-act("key", root.daw-focus, 0, 0, "ctrl+b"); return accept; }
+                    if e.text == Key.Insert { root.daw-act("key", root.daw-focus, 0, 0, "ctrl+ins"); return accept; }
+                    if e.text == Key.Delete { root.daw-act("key", root.daw-focus, 0, 0, "ctrl+del"); return accept; }
+                }
+                if e.modifiers.control {
+                    if key == "z" || key == "я" { root.daw-act("key", root.daw-focus, 0, 0, e.modifiers.shift ? "ctrl+y" : "ctrl+z"); return accept; }
+                    if key == "y" || key == "н" { root.daw-act("key", root.daw-focus, 0, 0, "ctrl+y"); return accept; }
+                    if key == "s" || key == "ы" { root.daw-act("key", root.daw-focus, 0, 0, "ctrl+s"); return accept; }
+                    if key == "a" || key == "ф" { root.daw-act("key", root.daw-focus, 0, 0, "ctrl+a"); return accept; }
+                    if key == "d" || key == "в" { root.daw-act("key", root.daw-focus, 0, 0, "ctrl+d"); return accept; }
+                    if key == "l" || key == "д" { root.daw-act("key", root.daw-focus, 0, 0, "ctrl+l"); return accept; }
+                    if e.text == "0" { root.daw-act("key", root.daw-focus, 0, 0, "fit"); return accept; }
+                }
+                if !e.modifiers.control && !e.modifiers.alt && root.daw-typing && root.kb-note(e.text.to-lowercase()) >= 0 {
+                    root.daw-act("kb-on", root.kb-note(e.text.to-lowercase()), 0, 0, "");
+                    return accept;
+                }
+                if !e.modifiers.control && !e.modifiers.alt && !root.daw-typing {
+                    if e.text == "p" || e.text == "з" { root.daw-act("key", root.daw-focus, 0, 0, "p"); return accept; }
+                    if e.text == "b" || e.text == "и" { root.daw-act("key", root.daw-focus, 0, 0, "b"); return accept; }
+                    if e.text == "d" || e.text == "в" { root.daw-act("key", root.daw-focus, 0, 0, "d"); return accept; }
+                    if e.text == "t" || e.text == "е" { root.daw-act("key", root.daw-focus, 0, 0, "t"); return accept; }
+                    if e.text == "s" || e.text == "ы" { root.daw-act("key", root.daw-focus, 0, 0, "s"); return accept; }
+                    if e.text == "c" || e.text == "с" { root.daw-act("key", root.daw-focus, 0, 0, "c"); return accept; }
+                    if e.text == "e" || e.text == "у" { root.daw-act("key", root.daw-focus, 0, 0, "e"); return accept; }
+                }
+            }
+            if !e.modifiers.control && !e.modifiers.alt && e.text != "" {
+                root.typed = (root.typed + e.text);
+                if root.typed.character-count > 8 { root.typed = ""; }
+                if root.typed == "асфодель" { root.typed = ""; root.petals += 1; root.go("asphodel"); }
+            }
+            if e.text == Key.Escape && root.palette-open {
+                root.palette-open = false;
+                return accept;
+            }
+            reject
+        }
+        mouse := TouchArea {
+            Sky {
+                width: parent.width;
+                height: parent.height;
+                stars: root.stars;
+                mouse-x: mouse.mouse-x;
+                mouse-y: mouse.mouse-y;
+                calm: root.calm;
+            }
+            TouchArea {
+                y: 0;
+                height: 66px;
+                width: parent.width;
+                pointer-event(e) => {
+                    if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                        root.win-drag();
+                    }
+                }
+                double-clicked => { root.win-max(); }
+            }
+            Rail {
+                visible: !root.studio-wide;
+                x: 14px;
+                y: 14px;
+                height: parent.height - 14px - 30px;
+                sections: root.sections;
+                page <=> root.page;
+                calm <=> root.calm;
+                logo-clicked => {
+                    root.page = 0;
+                    root.logo-taps += 1;
+                    if root.logo-taps >= 7 {
+                        root.logo-taps = 0;
+                        root.petals += 1;
+                        root.go("seven");
+                    }
+                }
+                eliza-state: root.eliza-state;
+                eliza-feeling: root.eliza-feeling;
+                face-clicked => { root.page = 1; }
+                studio-hub => { root.studio-tab = 0; }
+                game-hub => { root.play-tab = 0; }
+            }
+            TopBar {
+                visible: !root.studio-wide;
+                x: root.studio-wide ? 14px : 106px;
+                y: 14px;
+                width: parent.width - self.x - 22px - 108px - 6px - 32px - 6px;
+                state-text: root.state-text;
+                state-sub: root.state-sub;
+                busy: root.thinking || root.state-text.starts-with(UiLang.t("busy"));
+                model-ok: root.model-ok;
+                queue: root.queue;
+                vram: root.vram;
+                gen: root.gen;
+                cache: root.cache;
+                pals: root.pals;
+                game-mode: root.page == 2 && root.play-tab == 1;
+                party-title: root.game-info.title;
+                parties: root.parties;
+                party-pick(key) => { root.game-pick(key); }
+                party-new => { root.game-act("newparty", ""); }
+                open-palette => { root.show-palette(); }
+                abort => { root.abort(); }
+                crumb-root: root.page == 2 ? UiLang.t("game_center") : UiLang.t("studio");
+                crumb: root.page == 2 ? (root.play-tab > 0 ? ["", UiLang.t("gm"), UiLang.t("library"), "Steam", UiLang.t("recommend"), UiLang.t("journal"), UiLang.t("system")][root.play-tab] : "")
+                    : root.page == 11 ? UiLang.t("video") : root.page == 10 ? UiLang.t("compose") : root.page == 9 ? UiLang.t("voice") : root.page == 8 ? UiLang.t("images") : (root.page == 7 ? UiLang.t("design") : (root.page == 3 ? UiLang.t("music")
+                    : (root.page == 4 && root.studio-tab > 0 ? ["", UiLang.t("code"), UiLang.t("web"), UiLang.t("lab"), "GameSmith", UiLang.t("exchange"), UiLang.t("mesh_title")][root.studio-tab] : "")));
+                crumb-back => {
+                    if root.page == 2 { root.play-tab = 0; Games.open = false; }
+                    else { root.studio-tab = 0; root.page = 4; }
+                }
+            }
+            Rectangle {
+                property <bool> framed: !root.studio-wide;
+                x: self.framed ? 92px + 14px : 0px;
+                y: self.framed ? 70px : 0px;
+                width: parent.width - self.x - (self.framed ? 14px : 0px);
+                height: parent.height - self.y - (self.framed ? 30px : 0px);
+                border-radius: self.framed ? 22px : 0px;
+                background: self.framed ? (Theme.light ? #ffffff55 : #ffffff07) : transparent;
+                border-width: self.framed ? 1px : 0px;
+                border-color: Theme.line;
+                clip: self.framed;
+                Page {
+                    index: 0;
+                    page: root.page;
+                    home-page := Home {
+                        avatar-live: root.avatar-live;
+                        avatar-frame: root.avatar-frame;
+                        info: root.home;
+                        thumbs: root.thumbs;
+                        blur: root.gallery-blur;
+                        feed: root.feed;
+                        calm: root.calm;
+                        ask(text) => { root.ask(text); }
+                        go(where) => { root.go(where); }
+                        open-thumb(i) => { root.open-thumb(i); }
+                    }
+                }
+                Page {
+                    index: 1;
+                    page: root.page;
+                    chat := ChatPage {
+                        messages: root.messages;
+                        thinking: root.thinking;
+                        step: root.step;
+                        attachments: root.attachments;
+                        stickers: root.stickers;
+                        stickers-loaded: root.stickers-loaded;
+                        stickers-open => { root.stickers-open(); }
+                        sticker-send(id) => { root.sticker-send(id); }
+                        export-chat => { root.export-chat(); }
+                        voice-state: root.voice-state;
+                        voice-time: root.voice-time;
+                        voice-wave: root.voice-wave;
+                        send(text) => { root.send(text); }
+                        attach => { root.attach(); }
+                        unattach(i) => { root.unattach(i); }
+                        voice-start => { root.voice-start(); }
+                        voice-send => { root.voice-send(); }
+                        voice-cancel => { root.voice-cancel(); }
+                        unified: root.chat-unified;
+                        speaking: root.speaking;
+                        voice-auto <=> root.voice-auto;
+                        reset => { root.chat-reset(); }
+                        toggle-unified => { root.chat-toggle-unified(); }
+                        speak(t) => { root.speak(t); }
+                        hush => { root.hush(); }
+                        paste => { root.paste(); }
+                        stop => { root.stop(); }
+                        copy(text) => {
+                            clip.text = text;
+                            clip.select-all();
+                            clip.copy();
+                            clip.text = "";
+                        }
+                    }
+                }
+                Page {
+                    index: 2;
+                    page: root.page;
+                    if root.play-tab == 0: StudioHub {
+                        heading: UiLang.t("game_center");
+                        blurb: UiLang.t("game_intro");
+                        big-label: UiLang.t("play");
+                        small-label: "GAMESMITH";
+                        big-tiles: [
+                            { title: UiLang.t("gm"), sub: UiLang.t("gm_about"), stat: root.game-info.title != "" ? UiLang.t("party_prefix") + root.game-info.title : "", icon: "M12 2l9 5v10l-9 5-9-5V7zM12 22V12M21 7l-9 5-9-5", tint: Theme.rose, page: 2, tab: 1 },
+                            { title: UiLang.t("library"), sub: UiLang.t("smith_about"), stat: "", icon: "M6 11h4M8 9v4M15 12h.01M18 10h.01M17.3 5H6.7a4 4 0 0 0-4 3.6C2.6 9.4 2 14.5 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.4-1.4A2 2 0 0 1 9.8 16h4.4a2 2 0 0 1 1.4.6L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.5-.6-6.6-.7-7.3A4 4 0 0 0 17.3 5z", tint: Theme.accent, page: 2, tab: 2 },
+                        ];
+                        small-tiles: [
+                            { title: "Steam", sub: UiLang.t("game_stats"), stat: "", icon: "M4 7h16v12H4zM8 7V5h8v2M9 12h6", tint: Theme.teal, page: 2, tab: 3 },
+                            { title: UiLang.t("recommend"), sub: UiLang.t("game_mood"), stat: "", icon: "M12 3l2.5 5.5L20 9l-4 4 1 6-5-3-5 3 1-6-4-4 5.5-.5z", tint: Theme.gold, page: 2, tab: 4 },
+                            { title: UiLang.t("journal"), sub: UiLang.t("game_records"), stat: "", icon: "M4 19V5M4 19h16M8 15l3-4 3 2 5-6", tint: Theme.teal, page: 2, tab: 5 },
+                            { title: UiLang.t("proton"), sub: UiLang.t("proton_about"), stat: "", icon: "M4 5h16v11H4zM9 20h6M12 16v4", tint: Theme.teal, page: 2, tab: 6 },
+                        ];
+                        open(p, tab) => {
+                            if tab < 0 { Games.act("launcher", ""); }
+                            else { root.play-tab = tab; }
+                        }
+                    }
+                    if root.play-tab >= 3: GameFeed { kind: root.play-tab; }
+                    if root.play-tab == 2: GameLibrary { }
+                    if root.play-tab == 2 && Games.open: GameSheet { }
+                    if root.play-tab >= 2 && Games.ask-kind != "": PlayAsk { }
+                    if root.play-tab == 1: GamePage {
+                        info: root.game-info;
+                        loading: root.game-loading;
+                        draft <=> root.game-draft;
+                        turns: root.turns;
+                        choices: root.choices;
+                        cards: root.game-cards;
+                        chips: root.game-chips;
+                        quick: root.game-quick;
+                        tabs: root.game-tabs;
+                        tab <=> root.game-tab;
+                        say(text, typed) => { root.game-say(text, typed); }
+                        copy(text) => {
+                            clip.text = text;
+                            clip.select-all();
+                            clip.copy();
+                            clip.text = "";
+                        }
+                        act(a, x) => { root.game-act(a, x); }
+                        act-value(a, x, v) => { root.game-act-value(a, x, v); }
+                    }
+                    if root.modal-open: SheetModal {
+                        title: root.modal-title;
+                        note: root.modal-note;
+                        rows: root.modal-rows;
+                        close => { root.modal-open = false; root.game-act("modal_close", ""); }
+                        act(a, x) => { root.game-act(a, x); }
+                        act-value(a, x, v) => { root.game-act-value(a, x, v); }
+                    }
+                    if root.master-open: MasterPanel {
+                        backdrop: root.master-backdrop;
+                        party: root.game-info.title;
+                        tree: root.master-tree;
+                        crumb: root.master-crumb;
+                        hint: root.master-hint;
+                        left: root.master-left;
+                        right: root.master-right;
+                        busy: root.master-busy;
+                        close => { root.master-open = false; }
+                        pick-group(id) => { root.master-nav("group", id); }
+                        pick-section(id) => { root.master-nav("section", id); }
+                        search(q) => { root.master-nav("query", q); }
+                        resized(w) => { root.master-nav("width", w); }
+                        act(a, x) => { root.game-act(a, x); }
+                        act-value(a, x, v) => { root.game-act-value(a, x, v); }
+                    }
+                }
+                Page {
+                    index: 3;
+                    page: root.page;
+                    if !root.music-piece.open: MusicPage {
+                        pieces: root.pieces;
+                        loading: root.music-loading;
+                        error: root.music-error;
+                        reload => { root.page-opened(3); }
+                        open(id) => { root.music-open(id); }
+                        templates: root.music-templates;
+                        create(t, preset, parts) => { root.music-create(t, preset, parts); }
+                        delete(id) => { root.music-delete(id); }
+                        rename(id, t) => { root.music-rename(id, t); }
+                    }
+                    if root.music-piece.open: MusicView {
+                        piece: root.music-piece;
+                        playing: root.music-playing;
+                        recording: root.music-recording;
+                        pos: root.music-pos;
+                        tempo: root.music-tempo;
+                        metronome: root.music-metronome;
+                        master: root.music-master;
+                        transport(w, x) => { root.music-transport(w, x); keys.focus(); }
+                        back => { root.music-back(); }
+                        play => { keys.focus(); root.music-play(); }
+                        stop => { keys.focus(); root.music-stop(); }
+                        song-mode: root.daw-song-mode;
+                        pats: root.daw-pats;
+                        pat-name: root.daw-pat-name;
+                        pat-beats: root.daw-pat-beats;
+                        pat-id: root.daw-pat-id;
+                        browser-rows: root.daw-browser-rows;
+                        browser-wave: root.daw-browser-wave;
+                        browser-tab: root.daw-browser-tab;
+                        browser-location: root.daw-browser-location;
+                        browser-query: root.daw-browser-query;
+                        browser-kind: root.daw-browser-kind;
+                        browser-name: root.daw-browser-name;
+                        browser-up: root.daw-browser-up;
+                        browser-busy: root.daw-browser-busy;
+                        picks: root.daw-picks;
+                        lanes: root.daw-lanes;
+                        lane-pos(px) => { return root.daw-lane-pos(px); }
+                        snap-win(i, x, y, w, h, ww, wh, o) => { return root.daw-snap-win(i, x, y, w, h, ww, wh, o); }
+                        clips: root.daw-clips;
+                        markers: root.daw-markers;
+                        song-beats: root.daw-song-beats;
+                        arrange-range: root.daw-range;
+                        chans: root.daw-chans;
+                        steps: root.daw-steps;
+                        swing: root.daw-swing;
+                        filter: root.daw-filter;
+                        roll: root.daw-roll;
+                        assist: root.daw-assist;
+                        focus-mode <=> root.daw-wide;
+                        preset-open: root.daw-preset-open;
+                        preset-name: root.daw-preset-name;
+                        preset-group: root.daw-preset-group;
+                        preset-groups: root.daw-preset-groups;
+                        preset-rows: root.daw-preset-rows;
+                        roll-lo: root.daw-roll-lo;
+                        roll-hi: root.daw-roll-hi;
+                        roll-beats: root.daw-roll-beats;
+                        roll-cursor: root.daw-roll-cursor;
+                        roll-chan: root.daw-roll-chan;
+                        roll-color: root.daw-roll-color;
+                        ins: root.daw-ins;
+                        sel-ins: root.daw-sel-ins;
+                        slots: root.daw-slots;
+                        params: root.daw-params;
+                        macros: root.daw-macros;
+                        snaps: root.daw-snaps;
+                        ref-name: root.daw-ref-name;
+                        snap-on: root.daw-snap-on;
+                        slot-title: root.daw-slot-title;
+                        set: root.daw-set;
+                        pl-tool: root.daw-pl-tool;
+                        by-length: root.daw-by-length;
+                        roll-tool: root.daw-roll-tool;
+                        pl-snap: root.daw-pl-snap;
+                        roll-snap: root.daw-roll-snap;
+                        roll-edge: root.daw-roll-edge;
+                        pl-edge: root.daw-pl-edge;
+                        pl-over: root.daw-pl-over;
+                        roll-over: root.daw-roll-over;
+                        pl-snap-beats: root.daw-pl-snap-beats;
+                        roll-scale: root.daw-roll-scale;
+                        key-auto: root.daw-key-auto;
+                        cpu: root.daw-cpu;
+                        voices: root.daw-voices;
+                        roll-key: root.daw-roll-key;
+                        roll-stamp: root.daw-roll-stamp;
+                        fx-curve: root.daw-fx-curve;
+                        echo: root.daw-echo;
+                        fx-on: root.daw-fx-on;
+                        fx-mix: root.daw-fx-mix;
+                        sel-slot: root.daw-sel-slot;
+                        fx-open: root.daw-fx-open;
+                        fx-wins: root.daw-fx-wins;
+                        bpb: root.daw-bpb;
+                        bars: root.daw-bars;
+                        beat: root.daw-beat;
+                        cursor: root.daw-cursor;
+                        chan-meters: root.daw-chan-meters;
+                        ins-meters: root.daw-ins-meters;
+                        ins-gr: root.daw-ins-gr;
+                        loud: root.daw-loud;
+                        loud2: root.daw-loud2;
+                        loud3: root.daw-loud3;
+                        audio: root.daw-audio;
+                        export-job: root.daw-export;
+                        ext-drop-path: root.daw-ext-drop-path;
+                        ext-drop-x: root.daw-ext-drop-x;
+                        ext-drop-y: root.daw-ext-drop-y;
+                        ext-drop-n: root.daw-ext-drop-n;
+                        lit: root.daw-lit;
+                        typing <=> root.daw-typing;
+                        menu: root.daw-menu;
+                        menu-open: root.daw-menu-open;
+                        prompt-open: root.daw-prompt-open;
+                        prompt-title: root.daw-prompt-title;
+                        prompt-text: root.daw-prompt-text;
+                        rect-area: root.daw-rect-area;
+                        rect-b0: root.daw-rect-b0;
+                        rect-r0: root.daw-rect-r0;
+                        rect-b1: root.daw-rect-b1;
+                        rect-r1: root.daw-rect-r1;
+                        request: root.daw-request;
+                        request-n: root.daw-request-n;
+                        focus-area <=> root.daw-focus;
+                        act(w, a, b, x, t) => { if w != "prompt-ok" && w != "set-name" && w != "browser-search" && w != "assist-submit" && w != "assist-preview" && w != "assist-stop" && w != "preset-filter" { keys.focus(); } root.daw-act(w, a, b, x, t); }
+                        pointer(a, k, b, x, y, m, p) => { if k == "down" { keys.focus(); } root.daw-pointer(a, k, b, x, y, m, p); }
+                        knob(i, v, f) => { keys.focus(); root.daw-knob(i, v, f); }
+                        refocus => { keys.focus(); }
+                    }
+                }
+                Page {
+                    index: 7;
+                    page: root.page;
+                    if !root.dz-open: DesignHome {
+                        docs: root.dz-docs;
+                        loading: root.dz-loading;
+                        error: root.dz-list-error;
+                        act(w, a, v) => { root.dz-act(w, a, v); }
+                    }
+                    if root.dz-open: DesignView {
+                        title: root.dz-title;
+                        canvas: root.dz-canvas;
+                        zoom: root.dz-zoom;
+                        ox: root.dz-ox;
+                        oy: root.dz-oy;
+                        fw: root.dz-fw;
+                        fh: root.dz-fh;
+                        tool: root.dz-tool;
+                        frames: root.dz-frames;
+                        frame: root.dz-frame;
+                        layers: root.dz-layers;
+                        sel: root.dz-sel;
+                        props: root.dz-props;
+                        swatches: root.dz-swatches;
+                        save-status: root.dz-save-status;
+                        save-error: root.dz-save-error;
+                        shape: root.dz-shape;
+                        shapes: root.dz-shapes;
+                        fonts: root.dz-fonts;
+                        weights: root.dz-weights;
+                        brush: root.dz-brush;
+                        edit: root.dz-edit;
+                        pick: root.dz-pick;
+                        guides-x: root.dz-guides-x;
+                        guides-y: root.dz-guides-y;
+                        pen: root.dz-pen;
+                        live: root.dz-live;
+                        sel-img: root.dz-sel-img;
+                        has-sel: root.dz-has-sel;
+                        sel-draft: root.dz-sel-draft;
+                        lasso: root.dz-lasso;
+                        raster: root.dz-raster;
+                        pts: root.dz-pts;
+                        history: root.dz-history;
+                        overs: root.dz-overs;
+                        hist-tab <=> root.dz-hist-tab;
+                        anim: root.dz-anim;
+                        checker: root.dz-checker;
+                        eliza: root.dz-eliza;
+                        eliza-log: root.dz-eliza-log;
+                        keys: root.dz-keys;
+                        sel-keys: root.dz-sel-keys;
+                        act(w, a, v) => { root.dz-act(w, a, v); }
+                        pointer(k, x, y, vx, vy, m, b) => { root.dz-pointer(k, x, y, vx, vy, m, b); }
+                        prop(k, v) => { root.dz-prop(k, v); }
+                        refocus => { keys.focus(); }
+                    }
+                }
+                Page {
+                    index: 8;
+                    page: root.page;
+                    ImaginePage {
+                        tab: root.im-tab;
+                        prompt: root.im-prompt;
+                        engine: root.im-engine;
+                        comfy-note: root.im-comfy-note;
+                        model-title: root.im-model-title;
+                        model-sub: root.im-model-sub;
+                        size-mode: root.im-size-mode;
+                        size-label: root.im-size-label;
+                        photos: root.im-photos;
+                        ref-img: root.im-ref-img;
+                        ai-busy: root.im-ai-busy;
+                        gallery-by: root.im-gallery-by;
+                        gallery-more: root.im-gallery-more;
+                        negative: root.im-negative;
+                        text-stamp: root.im-text-stamp;
+                        models: root.im-models;
+                        loras: root.im-loras;
+                        tools: root.im-tools;
+                        bundles: root.im-bundles;
+                        bundle-name: root.im-bundle-name;
+                        bundle-title: root.im-bundle-title;
+                        bundle-note: root.im-bundle-note;
+                        width-v: root.im-width;
+                        height-v: root.im-height;
+                        seed: root.im-seed;
+                        steps: root.im-steps;
+                        reference: root.im-reference;
+                        hold: root.im-hold;
+                        ask: root.im-ask;
+                        busy: root.im-busy;
+                        loading: root.im-loading;
+                        catalog-error: root.im-catalog-error;
+                        status: root.im-status;
+                        result: root.im-result;
+                        has-result: root.im-has-result;
+                        result-info: root.im-result-info;
+                        gallery: root.im-gallery;
+                        gallery-note: root.im-gallery-note;
+                        passport: root.im-passport;
+                        passport-path: root.im-passport-path;
+                        passport-img: root.im-passport-img;
+                        techs: root.im-techs;
+                        tech-note: root.im-tech-note;
+                        act(w, a, v) => { root.im-act(w, a, v); }
+                    }
+                }
+                Page {
+                    index: 9;
+                    page: root.page;
+                    VoiceStudioPage {
+                        text: root.vs-text;
+                        text-stamp: root.vs-text-stamp;
+                        voices: root.vs-voices;
+                        moods: root.vs-moods;
+                        engine: root.vs-engine;
+                        cosy-available: root.vs-cosy-available;
+                        cosy-note: root.vs-cosy-note;
+                        sample-text: root.vs-sample-text;
+                        tab: root.vs-tab;
+                        moods-on: root.vs-moods-on;
+                        sample: root.vs-sample;
+                        source-sample: root.vs-source;
+                        tune: root.vs-tune;
+                        busy: root.vs-busy;
+                        progress: root.vs-progress;
+                        status: root.vs-status;
+                        voice-error: root.vs-voice-error;
+                        items: root.vs-items;
+                        note: root.vs-note;
+                        act(w, a) => { root.vs-act(w, a); }
+                    }
+                }
+                Page { index: 11; page: root.page; VideoPage { } }
+                Page {
+                    index: 10;
+                    page: root.page;
+                    AceMusicPage {
+                        caption: root.ace-caption;
+                        caption-stamp: root.ace-caption-stamp;
+                        lyrics: root.ace-lyrics;
+                        lyrics-stamp: root.ace-lyrics-stamp;
+                        duration: root.ace-duration;
+                        seed: root.ace-seed;
+                        bpm: root.ace-bpm;
+                        keyscale: root.ace-keyscale;
+                        timesignature: root.ace-timesignature;
+                        steps: root.ace-steps;
+                        redo: root.ace-redo;
+                        sampler: root.ace-sampler;
+                        retake-at: root.ace-retake-at;
+                        score: root.ace-score;
+                        score-stamp: root.ace-score-stamp;
+                        score-open <=> root.ace-score-open;
+                        music <=> root.ace-music;
+                        abc <=> root.ace-abc;
+                        available: root.ace-available;
+                        busy: root.ace-busy;
+                        prompt-busy: root.ace-prompt-busy;
+                        status: root.ace-status;
+                        items: root.ace-items;
+                        act(w, a) => { root.ace-act(w, a); }
+                    }
+                }
+                Page {
+                    index: 4;
+                    page: root.page;
+                    if root.studio-tab == 0: StudioHub {
+                        exchange: true;
+                        mesh-enabled: MeshStudio.installed;
+                        big-tiles: [
+                            { title: UiLang.t("images"), sub: UiLang.t("imagine_intro"), stat: "", icon: "M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15.5 8.5h.01", tint: Theme.accent, page: 8, tab: 0 },
+                            { title: UiLang.t("music"), sub: UiLang.t("daw_intro"), stat: root.pieces.length > 0 ? UiLang.t("working") + root.pieces.length : "", icon: "M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0a3 3 0 1 1 6 0M20 16a3 3 0 1 1-6 0a3 3 0 1 1 6 0", tint: Theme.rose, page: 3, tab: 0 },
+                            { title: UiLang.t("compose"), sub: UiLang.t("ace_intro"), stat: root.ace-items.length > 0 ? UiLang.t("generations") + root.ace-items.length : UiLang.t("int4"), icon: "M12 3v18M5 8l14 8M5 16l14-8M4 12h16", tint: Theme.teal, page: 10, tab: 0 },
+                            { title: UiLang.t("voice"), sub: UiLang.t("voice_intro"), stat: root.vs-items.length > 0 ? UiLang.t("recordings") + root.vs-items.length : "", icon: "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3M8 21h8", tint: Theme.rose, page: 9, tab: 0 },
+                            { title: UiLang.t("video"), sub: UiLang.t("video_intro"), stat: UiLang.t("fps"), icon: "M3 5h18v14H3zM10 9l5 3-5 3z", tint: Theme.teal, page: 11, tab: 0 },
+                            { title: UiLang.t("design"), sub: UiLang.t("design_intro"), stat: root.dz-docs.length > 0 ? UiLang.t("documents") + root.dz-docs.length : "", icon: "M12 21a9 9 0 1 1 9-9c0 2-1.5 3-3.5 3H15a2 2 0 0 0-1.5 3.3A1.6 1.6 0 0 1 12 21zM7.5 11.5h.01M10.5 7.5h.01M15 8h.01", tint: Theme.gold, page: 7, tab: 0 },
+                        ];
+                        small-tiles: [
+                            { title: UiLang.t("code"), sub: UiLang.t("project_changes"), stat: "", icon: "M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14", tint: Theme.teal, page: 4, tab: 1 },
+                            { title: UiLang.t("web"), sub: UiLang.t("prototypes"), stat: "", icon: "M3 5h18v14H3zM3 9h18M7 7h.01M10 7h.01", tint: Theme.teal, page: 4, tab: 2 },
+                            { title: UiLang.t("lab"), sub: UiLang.t("results"), stat: "", icon: "M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M7.5 15h9", tint: Theme.teal, page: 4, tab: 3 },
+                        ];
+                        open(p, tab) => {
+                            if p == 4 { root.studio-tab = tab; if tab < 5 { root.panel-open(4, tab); } }
+                            else { root.page = p; }
+                        }
+                    }
+                    if root.studio-tab == 5: StudioExchange { }
+                    if root.studio-tab == 6: MeshPage { }
+                    if root.studio-tab > 0 && root.studio-tab < 5: VerticalLayout {
+                        padding-top: 0px;
+                        PanelBody {
+                            vertical-stretch: 1;
+                            rows: root.panel-rows;
+                            loading: root.panel-loading;
+                            act(a, x) => { root.panel-act(a, x); }
+                            act-value(a, x, v) => { root.panel-act-value(a, x, v); }
+                        }
+                    }
+                }
+                Page {
+                    index: 5;
+                    page: root.page;
+                    VerticalLayout {
+                        padding-top: 12px;
+                        spacing: 19px;
+                        PanelTabs {
+                            tabs: [UiLang.t("memory"), UiLang.t("garden"), UiLang.t("diary"), UiLang.t("facts"), UiLang.t("habits"), UiLang.t("traits"), UiLang.t("goals"), UiLang.t("tasks"), UiLang.t("work_tab")];
+                            current <=> root.mem-tab;
+                            picked(i) => { root.panel-open(5, i); }
+                        }
+                        if root.mem-tab == 1: GardenView {
+                            vertical-stretch: 1;
+                            flowers: root.garden-flowers;
+                            field-height: root.garden-height * 1px;
+                            open: root.garden-open;
+                            playing: root.garden-playing;
+                            count: root.garden-count;
+                            pick(i) => { root.garden-pick(i); }
+                            play => { root.garden-play(); }
+                            recall => { root.garden-recall(); }
+                        }
+                        if root.mem-tab != 1: PanelBody {
+                            vertical-stretch: 1;
+                            rows: root.panel-rows;
+                            loading: root.panel-loading;
+                            act(a, x) => { root.panel-act(a, x); }
+                            act-value(a, x, v) => { root.panel-act-value(a, x, v); }
+                        }
+                    }
+                }
+                Page {
+                    index: 6;
+                    page: root.page;
+                    VerticalLayout {
+                        padding-top: 12px;
+                        spacing: 19px;
+                        PanelTabs {
+                            tabs: [UiLang.t("feed"), UiLang.t("models"), UiLang.t("diagnostics"), UiLang.t("trace"), UiLang.t("skills"), UiLang.t("journal"), UiLang.t("settings"), UiLang.t("plugins")];
+                            current <=> root.sys-tab;
+                            picked(i) => { root.panel-open(6, i); }
+                        }
+                        if root.sys-tab == 1: SystemPage {
+                            vertical-stretch: 1;
+                            info: root.sys-info;
+                            profiles: root.profiles;
+                            checks: root.checks;
+                            plugin-rows: root.plugin-rows;
+                            refresh => { root.panel-open(6, 1); }
+                            model(action, profile) => { root.model(action, profile); }
+                        }
+                        if root.sys-tab != 1: PanelBody {
+                            vertical-stretch: 1;
+                            rows: root.panel-rows;
+                            loading: root.panel-loading;
+                            act(a, x) => { root.panel-act(a, x); }
+                            act-value(a, x, v) => { root.panel-act-value(a, x, v); }
+                        }
+                    }
+                }
+            }
+            property <string> games-copy: Games.copy-text;
+            changed games-copy => {
+                if self.games-copy != "" {
+                    clip.text = self.games-copy;
+                    clip.select-all();
+                    clip.copy();
+                    clip.text = "";
+                    Games.copy-text = "";
+                }
+            }
+            clip := TextInput {
+                x: -100px;
+                width: 1px;
+                height: 1px;
+                opacity: 0;
+            }
+            if root.daw-keys-open && root.page == 3 && root.music-piece.open: Rectangle {
+                width: parent.width;
+                height: parent.height;
+                background: #00000088;
+                TouchArea { clicked => { root.daw-keys-open = false; keys.focus(); } }
+                Rectangle {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    width: min(parent.width - 80px, 760px);
+                    height: min(parent.height - 80px, 640px);
+                    border-radius: 14px;
+                    background: Theme.panel-solid;
+                    border-width: 1px;
+                    border-color: Theme.line-2;
+                    drop-shadow-blur: 30px;
+                    drop-shadow-color: #00000080;
+                    TouchArea { }
+                    Text { x: 22px; y: 16px; text: UiLang.t("shortcuts"); font-size: 17px; font-weight: 600; color: Theme.ink; }
+                    Text { x: parent.width - self.width - 22px; y: 20px; text: UiLang.t("close_help"); font-size: 11px; color: Theme.faint; }
+                    Flickable {
+                        x: 14px; y: 50px;
+                        width: parent.width - 28px;
+                        height: parent.height - 64px;
+                        content-height: key-list.preferred-height;
+                        key-list := VerticalLayout {
+                            width: parent.width;
+                            spacing: 2px;
+                            for k[i] in root.daw-keys: HorizontalLayout {
+                                spacing: 12px;
+                                padding-left: 8px;
+                                padding-right: 8px;
+                                height: (i == 0 || root.daw-keys[i - 1].group != k.group) ? 44px : 22px;
+                                Text {
+                                    width: 110px;
+                                    text: (i == 0 || root.daw-keys[i - 1].group != k.group) ? k.group : "";
+                                    font-size: 12px; font-weight: 600; color: Theme.gold;
+                                    vertical-alignment: bottom;
+                                }
+                                Text { width: 220px; text: k.keys; font-size: 12.5px; color: Theme.ink; vertical-alignment: bottom; }
+                                Text { text: k.what; font-size: 12.5px; color: Theme.dim; vertical-alignment: bottom; overflow: elide; }
+                            }
+                        }
+                    }
+                }
+            }
+            palette := CommandPalette {
+                width: parent.width;
+                height: parent.height;
+                open: root.palette-open;
+                items: root.commands;
+                current <=> root.command-current;
+                query(q) => { root.query(q); }
+                run(c) => { root.palette-open = false; keys.focus(); root.run(c); }
+                close => { root.palette-open = false; keys.focus(); }
+            }
+            Rectangle {
+                visible: !root.studio-wide;
+                x: parent.width - 22px - 108px - 6px - 32px;
+                y: 21px;
+                width: 32px;
+                height: 32px;
+                border-radius: 16px;
+                background: root.notes-open ? Theme.accent.with-alpha(0.3) : (bta.has-hover ? Theme.hover : Theme.panel);
+                border-width: bell-keys.has-focus ? 2px : 1px;
+                border-color: bell-keys.has-focus ? Theme.ink : root.notes-unread > 0 ? Theme.accent : Theme.line;
+                accessible-role: button;
+                accessible-label: UiLang.t("unread") + root.notes-unread;
+                accessible-action-default => { root.toggle-notes(); }
+                Icon { d: "M4 18h16l-2-4V9a6 6 0 0 0-12 0v5zM10 21h4M12 2v1"; tint: Theme.ink; width: 18px; height: 18px; }
+                bell-keys := FocusScope {
+                    key-pressed(e) => {
+                        if e.text == Key.Return || e.text == " " { if !e.repeat { root.toggle-notes(); } return accept; }
+                        if e.text == Key.Escape && root.notes-open { root.notes-open = false; return accept; }
+                        reject
+                    }
+                }
+                if root.notes-unread > 0: Rectangle {
+                    x: parent.width - 12px;
+                    y: -3px;
+                    width: max(16px, ub.preferred-width + 8px);
+                    height: 16px;
+                    border-radius: 8px;
+                    background: Theme.rose;
+                    ub := Text { text: root.notes-unread > 99 ? "99+" : root.notes-unread; font-size: 11px; font-weight: 700; color: Theme.on-accent; horizontal-alignment: center; vertical-alignment: center; }
+                }
+                bta := TouchArea { mouse-cursor: pointer; clicked => { root.toggle-notes(); } }
+            }
+            if root.notes-open: TouchArea {
+                clicked => { root.notes-open = false; }
+            }
+            if root.notes-open: Rectangle {
+                x: parent.width - 22px - 380px;
+                y: 60px;
+                width: 380px;
+                height: min(parent.height - 90px, max(120px, root.notes.length * 66px + 52px));
+                border-radius: 16px;
+                background: Theme.panel-solid;
+                border-width: 1px;
+                border-color: Theme.line-2;
+                drop-shadow-blur: 30px;
+                drop-shadow-color: #00000090;
+                clip: true;
+                TouchArea { }
+                Text { x: 16px; y: 14px; text: UiLang.t("notifications"); font-family: Theme.display-font; font-size: 17px; color: Theme.ink; }
+                Rectangle {
+                    x: parent.width - 96px;
+                    y: 12px;
+                    width: 82px;
+                    height: 24px;
+                    border-radius: 9px;
+                    background: nca.has-hover ? Theme.hover : transparent;
+                    Text { text: UiLang.t("clear"); font-size: 11.5px; color: Theme.dim; horizontal-alignment: center; vertical-alignment: center; }
+                    nca := TouchArea { mouse-cursor: pointer; clicked => { root.notes-clear(); } }
+                }
+                if root.notes.length == 0: Text { y: 60px; x: 16px; text: UiLang.t("empty"); font-size: 13px; color: Theme.faint; }
+                Flickable {
+                    mouse-drag-pan-enabled: false;
+                    y: 44px;
+                    height: parent.height - 48px;
+                    content-height: root.notes.length * 66px;
+                    for n[i] in root.notes: Rectangle {
+                        x: 8px;
+                        y: i * 66px;
+                        width: parent.width - 16px;
+                        height: 62px;
+                        border-radius: 10px;
+                        background: nia.has-hover ? Theme.hover : transparent;
+                        Text { x: 10px; y: 8px; width: parent.width - 70px; text: n.title; font-size: 13px; font-weight: 600; color: Theme.ink; overflow: elide; }
+                        Text { x: parent.width - 52px; y: 9px; text: n.at; font-size: 11px; color: Theme.faint; }
+                        Text { x: 10px; y: 28px; width: parent.width - 20px; height: 30px; text: n.body; font-size: 12px; color: Theme.dim; wrap: word-wrap; overflow: elide; }
+                        nia := TouchArea { mouse-cursor: pointer; clicked => { root.notes-open = false; root.note-open(n.page); } }
+                    }
+                }
+            }
+            HorizontalLayout {
+                visible: !root.studio-wide;
+                x: parent.width - 22px - self.width;
+                y: 21px;
+                width: self.preferred-width;
+                height: 32px;
+                spacing: 6px;
+                for b[i] in ["—", "▢", "✕"]: Rectangle {
+                    width: 32px;
+                    height: 32px;
+                    border-radius: 16px;
+                    background: wta.has-hover ? (i == 2 ? Theme.danger-bg : Theme.hover) : Theme.panel;
+                    border-width: 1px;
+                    border-color: Theme.line;
+                    animate background { duration: Theme.fast; }
+                    Text {
+                        text: b;
+                        font-size: i == 1 ? 13px : 12px;
+                        color: wta.has-hover && i == 2 ? Theme.danger-ink : Theme.dim;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    wta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            if i == 0 { root.win-min(); }
+                            if i == 1 { root.win-max(); }
+                            if i == 2 { root.win-close(); }
+                        }
+                    }
+                }
+            }
+            if Tip.text != "": Rectangle {
+                x: min(Tip.x, parent.width - self.width - 12px);
+                y: Tip.y + self.height > parent.height - 8px ? Tip.y - self.height - 44px : Tip.y;
+                width: min(340px, tip-text.preferred-width + 24px);
+                height: tip-text.preferred-height + 16px;
+                border-radius: 10px;
+                background: Theme.panel-solid;
+                border-width: 1px;
+                border-color: Theme.line-2;
+                drop-shadow-blur: 18px;
+                drop-shadow-color: #00000077;
+                tip-text := Text {
+                    x: 12px;
+                    width: parent.width - 24px;
+                    text: Tip.text;
+                    font-size: 12.5px;
+                    color: Theme.ink;
+                    wrap: word-wrap;
+                    vertical-alignment: center;
+                }
+            }
+            for e in [
+                { d: "w", x: 0, y: 10, w: 5, h: -20, c: 0 }, { d: "e", x: -5, y: 10, w: 5, h: -20, c: 0 },
+                { d: "n", x: 10, y: 0, w: -20, h: 4, c: 1 }, { d: "s", x: 10, y: -5, w: -20, h: 5, c: 1 },
+                { d: "nw", x: 0, y: 0, w: 10, h: 10, c: 2 }, { d: "se", x: -10, y: -10, w: 10, h: 10, c: 2 },
+                { d: "ne", x: -10, y: 0, w: 10, h: 10, c: 3 }, { d: "sw", x: 0, y: -10, w: 10, h: 10, c: 3 }]: TouchArea {
+                x: e.x < 0 ? parent.width + e.x * 1px : e.x * 1px;
+                y: e.y < 0 ? parent.height + e.y * 1px : e.y * 1px;
+                width: e.w < 0 ? parent.width + e.w * 1px : e.w * 1px;
+                height: e.h < 0 ? parent.height + e.h * 1px : e.h * 1px;
+                mouse-cursor: e.c == 0 ? MouseCursor.ew-resize : e.c == 1 ? MouseCursor.ns-resize : e.c == 2 ? MouseCursor.nwse-resize : MouseCursor.nesw-resize;
+                pointer-event(ev) => {
+                    if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left {
+                        root.win-resize(e.d);
+                    }
+                }
+            }
+            PetalRain { width: parent.width; height: parent.height; seq: root.petals; }
+            if root.toast != "": Rectangle {
+                property <float> t: 0;
+                x: (parent.width - self.width) / 2;
+                y: parent.height - self.height - 26px;
+                width: min(parent.width - 160px, tt.preferred-width + 44px);
+                height: tt.preferred-height + 22px;
+                border-radius: 16px;
+                background: root.toast-bad ? Theme.danger-bg : Theme.panel-solid;
+                border-width: 1px;
+                border-color: root.toast-bad ? Theme.red.with-alpha(0.6) : Theme.accent.with-alpha(0.5);
+                drop-shadow-blur: 30px;
+                drop-shadow-color: #00000080;
+                tt := Text {
+                    x: 22px;
+                    width: parent.width - 44px;
+                    text: root.toast;
+                    wrap: word-wrap;
+                    font-size: 13.5px;
+                    color: root.toast-bad ? Theme.danger-ink : Theme.ink;
+                    vertical-alignment: center;
+                }
+                TouchArea { mouse-cursor: pointer; }
+            }
+            if root.splash: Splash {
+                width: parent.width;
+                height: parent.height;
+                stars: root.stars;
+                active <=> root.splash;
+            }
+        }
+    }
+}

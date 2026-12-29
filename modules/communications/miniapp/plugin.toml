@@ -1,0 +1,6 @@
+name = "miniapp"
+version = "1.0.0"
+description = "Telegram Mini App studio on loopback"
+provides = ["service:miniapp"]
+requires = ["telegram", "local_web"]
+permissions = ["net"]

@@ -1,0 +1,6 @@
+name = "governor"
+version = "0.1.0"
+description = "Manage resource use and model availability"
+provides = ["hook:tool.pre", "tool:resources"]
+permissions = []
+enabled = true

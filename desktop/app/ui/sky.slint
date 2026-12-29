@@ -1,0 +1,85 @@
+import { Theme } from "theme.slint";
+
+export struct Star {
+    x: float,
+    y: float,
+    size: float,
+    phase: float,
+    speed: float,
+}
+
+export component Sky inherits Rectangle {
+    in property <[Star]> stars;
+    in property <length> mouse-x;
+    in property <length> mouse-y;
+    in property <bool> calm;            // Freeze the sky to save power.
+    property <float> t: calm || Theme.calm ? 0 : Theme.clock;
+    property <float> px: (mouse-x / max(1px, self.width) - 0.5);
+    property <float> py: (mouse-y / max(1px, self.height) - 0.5);
+    background: @linear-gradient(170deg, Theme.bg 0%, Theme.sky2 100%);
+    animate background { duration: Theme.slow; }
+    clip: true;
+
+    Rectangle {
+        width: 900px;
+        height: self.width;
+        x: parent.width * 0.22 + 120px * sin(t * 6deg) - px * 40px - self.width / 2;
+        y: parent.height * 0.18 + 70px * cos(t * 5deg) - py * 30px - self.height / 2;
+        background: @radial-gradient(circle, Theme.glow-a.with-alpha(0.30) 0%, Theme.glow-a.transparentize(1) 68%);
+    }
+    Rectangle {
+        width: 760px;
+        height: self.width;
+        x: parent.width * 0.85 + 140px * cos(t * 4deg) - px * 70px - self.width / 2;
+        y: parent.height * 0.8 + 90px * sin(t * 5.5deg) - py * 50px - self.height / 2;
+        background: @radial-gradient(circle, Theme.glow-b.with-alpha(0.24) 0%, Theme.glow-b.transparentize(1) 68%);
+    }
+    Rectangle {
+        width: 560px;
+        height: self.width;
+        x: parent.width * 0.6 + 160px * sin(t * 3.5deg + 40deg) - px * 100px - self.width / 2;
+        y: parent.height * 0.42 + 110px * cos(t * 3deg) - py * 80px - self.height / 2;
+        background: @radial-gradient(circle, Theme.glow-c.with-alpha(0.12) 0%, Theme.glow-c.transparentize(1) 68%);
+    }
+
+    for s in root.stars: Rectangle {
+        x: s.x * root.width - px * s.size * 10px;
+        y: s.y * root.height - py * s.size * 8px;
+        width: s.size * 1px;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: Theme.star;
+        opacity: 0.25 + 0.6 * (0.5 + 0.5 * sin(root.t * s.speed * 1deg + s.phase * 1deg));
+    }
+
+    property <float> cycle: mod(t, 14);
+    property <float> fly: clamp((cycle - 12.6) / 0.9, 0, 1);
+    property <int> pass: floor(t / 14);
+    if root.fly > 0 && root.fly < 1: Rectangle {
+        width: 144px;
+        height: 72px;
+        x: root.width * (0.25 + 0.4 * mod(root.pass * 0.37, 1)) + root.fly * 420px;
+        y: root.height * (0.08 + 0.2 * mod(root.pass * 0.61, 1)) + root.fly * 180px;
+        opacity: sin(root.fly * 180deg);
+        // The trail follows the 7:3 flight path even without transform support.
+        Path {
+            width: parent.width;
+            height: parent.height;
+            viewbox-width: 144;
+            viewbox-height: 72;
+            commands: "M 6 6 L 132.4 59 L 131.6 61 Z";
+            fill: @linear-gradient(90deg, Theme.star.transparentize(1) 0%, Theme.accent.with-alpha(0.4) 58%, Theme.star 92%);
+        }
+        Rectangle {
+            x: 120px; y: 48px; width: 24px; height: 24px;
+            background: @radial-gradient(circle, Theme.star.with-alpha(0.78) 0%, Theme.accent.with-alpha(0.22) 25%, Theme.accent.transparentize(1) 66%);
+        }
+        Path {
+            x: 127px; y: 55px; width: 10px; height: 10px;
+            viewbox-width: 10;
+            viewbox-height: 10;
+            commands: "M 5 0 Q 5.5 4.5 10 5 Q 5.5 5.5 5 10 Q 4.5 5.5 0 5 Q 4.5 4.5 5 0 Z";
+            fill: Theme.star;
+        }
+    }
+}

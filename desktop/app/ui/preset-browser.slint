@@ -1,0 +1,102 @@
+import { ConsoleTheme as Theme } from "theme.slint";
+
+export struct DPreset {
+    index: int,
+    name: string,
+    group: string,
+    active: bool,
+}
+
+export component PresetBrowser inherits Rectangle {
+    in property <string> instrument;
+    in property <[string]> groups;
+    in property <[DPreset]> rows;
+    in property <string> group;
+    callback action(string, int, string);
+    background: #070911b0;
+    TouchArea { clicked => { root.action("menu-close", 0, ""); } }
+    panel := Rectangle {
+        width: min(600px, parent.width - 18px);
+        height: min(440px, parent.height - 18px);
+        clip: true;
+        border-radius: 11px;
+        background: #171a29;
+        border-color: #aaa5db70;
+        border-width: 1px;
+        VerticalLayout {
+            padding: 12px; spacing: 9px;
+            HorizontalLayout {
+                height: 25px;
+                Text { text: "Пресеты  /  " + root.instrument; color: Theme.ink; font-size: 16px; font-weight: 700;
+                    horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
+                Rectangle {
+                    width: 28px; border-radius: 5px;
+                    background: closer.has-hover ? #ffffff25 : #ffffff0d;
+                    Text { text: "×"; color: Theme.ink; horizontal-alignment: center; vertical-alignment: center; }
+                    closer := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.action("menu-close", 0, ""); } }
+                }
+            }
+            Rectangle {
+                height: 32px;
+                border-radius: 6px;
+                background: #0f1220;
+                border-color: query.has-focus ? #8cc5c985 : #ffffff19;
+                border-width: 1px;
+                Text { x: 8px; height: parent.height; text: "Поиск по названию и категории"; color: Theme.dim;
+                    vertical-alignment: center; font-size: 12px; visible: query.text == ""; }
+                query := TextInput {
+                    x: 8px; width: parent.width - 16px; height: parent.height; color: Theme.ink;
+                    font-size: 12px; vertical-alignment: center; single-line: true;
+                    init => { self.focus(); }
+                    edited => { result.content-y = 0px; root.action("preset-filter", 0, self.text); }
+                    accepted => { if root.rows.length > 0 { root.action("menu-pick", root.rows[0].index, ""); } }
+                    key-pressed(e) => {
+                        if e.text == Key.Escape { root.action("menu-close", 0, ""); return accept; }
+                        if e.modifiers.control {
+                            let key = e.text.to-lowercase();
+                            if key == "м" { self.paste(); return accept; }
+                            if key == "с" { self.copy(); return accept; }
+                            if key == "ч" { self.cut(); return accept; }
+                            if key == "ф" { self.select-all(); return accept; }
+                        }
+                        reject
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: 7px; vertical-stretch: 1;
+                Flickable {
+                    mouse-drag-pan-enabled: false;
+                    width: min(148px, panel.width * 0.26); content-height: root.groups.length * 30px;
+                    for group[i] in root.groups: Rectangle {
+                        x: 0; y: i * 30px; height: 28px; width: parent.width;
+                        border-radius: 4px;
+                        background: group == root.group ? #5c669148 : (category.has-hover ? #ffffff11 : transparent);
+                        Text { x: 7px; height: parent.height; width: parent.width - 12px; text: group; font-size: 11px;
+                            color: group == root.group ? Theme.ink : #b2b9d1; overflow: elide; vertical-alignment: center; }
+                        category := TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            clicked => { result.content-y = 0px; root.action("preset-filter", 1, group); query.focus(); }
+                        }
+                    }
+                }
+                Rectangle { width: 1px; background: #ffffff17; }
+                result := Flickable {
+                    mouse-drag-pan-enabled: false;
+                    horizontal-stretch: 1; content-height: root.rows.length * 33px;
+                    for row[i] in root.rows: Rectangle {
+                        x: 0; y: i * 33px; height: 31px; width: parent.width;
+                        border-radius: 5px;
+                        background: row.active ? #58a39630 : (entry.has-hover ? #ffffff11 : #1d2031);
+                        Text { x: 8px; y: 2px; width: parent.width - 16px; text: row.name; font-size: 12px;
+                            font-weight: row.active ? 700 : 500; color: Theme.ink; overflow: elide; }
+                        Text { x: 8px; y: 17px; width: parent.width - 16px; text: row.group; font-size: 9px;
+                            color: row.active ? #96dcce : #a5b0cd; overflow: elide; }
+                        entry := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.action("menu-pick", row.index, ""); } }
+                    }
+                    if root.rows.length == 0: Text { x: 8px; y: 8px; text: "Нет подходящих пресетов"; font-size: 11px; color: Theme.dim; }
+                }
+            }
+        }
+    }
+}

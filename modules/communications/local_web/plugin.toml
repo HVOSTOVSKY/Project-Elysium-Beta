@@ -1,0 +1,8 @@
+name = "local_web"
+version = "0.4.0"
+description = "Serve the local web interface and application API"
+provides = ["channel:webui"]
+# The panel remains available without the optional GM module.
+requires = []
+permissions = []
+enabled = true

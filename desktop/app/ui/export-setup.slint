@@ -1,0 +1,115 @@
+
+import { ConsoleTheme as Theme } from "theme.slint";
+import { Chip, Row } from "audio-setup.slint";
+
+export struct DExport {
+    open: bool,
+    stems: bool,
+    fragment: string,   // Selected range caption
+    format: int,        // 0 WAV · 1 FLAC · 2 MP3 · 3 OGG
+    rate: int,          // 0 for 44.1 kHz, 1 for 48 kHz
+    depth: int,         // 0 for 16 bit, 1 for 24 bit, 2 for 32 bit
+    mp3: int,
+    vorbis: int,
+    ceiling: int,
+    tail: int,
+    dither: bool,
+    summary: string,
+}
+
+export component ExportSetup inherits Rectangle {
+    in property <DExport> e;
+    callback act(string, int, int, float, string);
+    background: #120e1b;
+    VerticalLayout {
+        padding: 14px;
+        spacing: 10px;
+        Text {
+            text: root.e.stems ? "Стемы: мастер и каждая вставка — отдельным файлом"
+                : root.e.fragment != "" ? "Фрагмент: " + root.e.fragment : "Вся пьеса";
+            font-size: 12px;
+            color: Theme.faint;
+        }
+        Row {
+            label: "Формат";
+            for f[i] in ["WAV", "FLAC", "MP3", "OGG"]: Chip {
+                text: f;
+                on: root.e.format == i;
+                clicked => { root.act("exp-format", i, 0, 0, ""); }
+            }
+        }
+        Row {
+            label: "Частота";
+            for r[i] in ["44.1 кГц", "48 кГц"]: Chip {
+                text: r;
+                on: root.e.rate == i;
+                clicked => { root.act("exp-rate", i, 0, 0, ""); }
+            }
+        }
+        if root.e.format <= 1: Row {
+            label: "Разрядность";
+            for d[i] in ["16 бит", "24 бит", "32 float"]: Chip {
+                visible: root.e.format == 0 || i < 2;
+                width: self.visible ? self.min-width + 20px : 0px;
+                text: d;
+                on: root.e.depth == i;
+                clicked => { root.act("exp-depth", i, 0, 0, ""); }
+            }
+        }
+        if root.e.format == 2: Row {
+            label: "Битрейт MP3";
+            for b[i] in ["128", "192", "256", "320"]: Chip {
+                text: b + " кбит/с";
+                on: root.e.mp3 == i;
+                clicked => { root.act("exp-mp3", i, 0, 0, ""); }
+            }
+        }
+        if root.e.format == 3: Row {
+            label: "Качество OGG";
+            for q[i] in ["q2", "q4", "q6", "q8", "q10"]: Chip {
+                text: q;
+                on: root.e.vorbis == i;
+                clicked => { root.act("exp-vorbis", i, 0, 0, ""); }
+            }
+        }
+        Row {
+            label: "Потолок";
+            for c[i] in ["нет", "0 дБ", "−1 дБ", "−3 дБ", "−6 дБ"]: Chip {
+                text: c;
+                on: root.e.ceiling == i;
+                clicked => { root.act("exp-ceiling", i, 0, 0, ""); }
+            }
+        }
+        if root.e.fragment == "": Row {
+            label: "Хвост после конца";
+            for t[i] in ["0 с", "2 с", "4 с", "8 с"]: Chip {
+                text: t;
+                on: root.e.tail == i;
+                clicked => { root.act("exp-tail", i, 0, 0, ""); }
+            }
+        }
+        if root.e.format <= 1 && root.e.depth == 0: Row {
+            label: "Дизеринг";
+            Chip {
+                text: root.e.dither ? "Вкл" : "Выкл";
+                on: root.e.dither;
+                clicked => { root.act("exp-dither", root.e.dither ? 0 : 1, 0, 0, ""); }
+            }
+            Text {
+                text: "шум вместо ступенек на тихом хвосте 16 бит";
+                font-size: 11px;
+                color: Theme.faint;
+                vertical-alignment: center;
+            }
+        }
+        Rectangle { height: 1px; background: #ffffff14; }
+        Text { text: root.e.summary; font-size: 12px; color: Theme.ink; wrap: word-wrap; }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            Chip { text: "Отмена"; on: false; clicked => { root.act("exp-close", 0, 0, 0, ""); } }
+            Chip { text: root.e.stems ? "Записать стемы…" : "Экспортировать…"; on: true; clicked => { root.act("exp-go", 0, 0, 0, ""); } }
+        }
+        Rectangle { vertical-stretch: 1; }
+    }
+}

@@ -1,0 +1,1921 @@
+{
+  "scope": "Static declarations only. Registration, behaviour and platform support require tests.",
+  "manifests": {
+    "source": 48,
+    "installed": 48,
+    "public": 51
+  },
+  "missing_modules": [],
+  "desktop": {
+    "files": {
+      "source": 242,
+      "installed": 242,
+      "public": 248
+    },
+    "missing": [],
+    "tables": 10,
+    "different_tables": []
+  },
+  "outside_manifests": {
+    "core": {
+      "source": 56,
+      "installed": 56,
+      "public": 83,
+      "matched": 56,
+      "missing_count": 0
+    },
+    "skills": {
+      "source": 47,
+      "installed": 47,
+      "public": 48,
+      "matched": 47,
+      "missing_count": 0
+    },
+    "skill_files": {
+      "source": 119,
+      "installed": 119,
+      "public": 120,
+      "matched": 119,
+      "missing_count": 0
+    },
+    "gamesmith_app": {
+      "source": true,
+      "installed": true,
+      "public": true
+    }
+  },
+  "python_surfaces": {
+    "GameSmith": {
+      "files": {
+        "reference": 56,
+        "public": 46,
+        "unmatched": 10
+      },
+      "definitions": {
+        "reference": 899,
+        "public": 723,
+        "unmatched": 189
+      },
+      "unchanged_definitions": 496,
+      "installation_only_variants": 0
+    },
+    "core": {
+      "files": {
+        "reference": 56,
+        "public": 83,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 563,
+        "public": 687,
+        "unmatched": 17
+      },
+      "unchanged_definitions": 246,
+      "installation_only_variants": 0
+    },
+    "plugin/abilities": {
+      "files": {
+        "reference": 1,
+        "public": 1,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 19,
+        "public": 20,
+        "unmatched": 0
+      },
+      "unchanged_definitions": 7,
+      "installation_only_variants": 0
+    },
+    "plugin/affect": {
+      "files": {
+        "reference": 2,
+        "public": 3,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 22,
+        "public": 31,
+        "unmatched": 0
+      },
+      "unchanged_definitions": 10,
+      "installation_only_variants": 0
+    },
+    "plugin/avatar": {
+      "files": {
+        "reference": 0,
+        "public": 2,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 0,
+        "public": 2,
+        "unmatched": 0
+      },
+      "unchanged_definitions": 0,
+      "installation_only_variants": 0
+    },
+    "plugin/briefing": {
+      "files": {
+        "reference": 1,
+        "public": 1,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 27,
+        "public": 26,
+        "unmatched": 1
+      },
+      "unchanged_definitions": 12,
+      "installation_only_variants": 0
+    },
+    "plugin/codemap": {
+      "files": {
+        "reference": 3,
+        "public": 3,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 21,
+        "public": 21,
+        "unmatched": 0
+      },
+      "unchanged_definitions": 6,
+      "installation_only_variants": 0
+    },
+    "plugin/comfyui": {
+      "files": {
+        "reference": 1,
+        "public": 1,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 53,
+        "public": 53,
+        "unmatched": 0
+      },
+      "unchanged_definitions": 18,
+      "installation_only_variants": 0
+    },
+    "plugin/daily": {
+      "files": {
+        "reference": 1,
+        "public": 1,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 22,
+        "public": 24,
+        "unmatched": 0
+      },
+      "unchanged_definitions": 12,
+      "installation_only_variants": 0
+    },
+    "plugin/design": {
+      "files": {
+        "reference": 11,
+        "public": 11,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 89,
+        "public": 90,
+        "unmatched": 0
+      },
+      "unchanged_definitions": 48,
+      "installation_only_variants": 0
+    },
+    "plugin/desktop": {
+      "files": {
+        "reference": 8,
+        "public": 8,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 169,
+        "public": 171,
+        "unmatched": 1
+      },
+      "unchanged_definitions": 69,
+      "installation_only_variants": 0
+    },
+    "plugin/engine": {
+      "files": {
+        "reference": 7,
+        "public": 7,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 66,
+        "public": 66,
+        "unmatched": 0
+      },
+      "unchanged_definitions": 31,
+      "installation_only_variants": 0
+    },
+    "plugin/fs": {
+      "files": {
+        "reference": 1,
+        "public": 1,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 12,
+        "public": 12,
+        "unmatched": 0
+      },
+      "unchanged_definitions": 2,
+      "installation_only_variants": 0
+    },
+    "plugin/gamesmith": {
+      "files": {
+        "reference": 0,
+        "public": 5,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 0,
+        "public": 34,
+        "unmatched": 0
+      },
+      "unchanged_definitions": 0,
+      "installation_only_variants": 0
+    },
+    "plugin/git": {
+      "files": {
+        "reference": 1,
+        "public": 1,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 11,
+        "public": 11,
+        "unmatched": 0
+      },
+      "unchanged_definitions": 6,
+      "installation_only_variants": 0
+    },
+    "plugin/gm": {
+      "files": {
+        "reference": 485,
+        "public": 77,
+        "unmatched": 484
+      },
+      "definitions": {
+        "reference": 8091,
+        "public": 684,
+        "unmatched": 8091
+      },
+      "unchanged_definitions": 0,
+      "installation_only_variants": 0
+    },
+    "plugin/goals": {
+      "files": {
+        "reference": 8,
+        "public": 8,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 100,
+        "public": 103,
+        "unmatched": 3
+      },
+      "unchanged_definitions": 55,
+      "installation_only_variants": 0
+    },
+    "plugin/governor": {
+      "files": {
+        "reference": 1,
+        "public": 1,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 5,
+        "public": 5,
+        "unmatched": 0
+      },
+      "unchanged_definitions": 4,
+      "installation_only_variants": 0
+    },
+    "plugin/habits": {
+      "files": {
+        "reference": 1,
+        "public": 2,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 19,
+        "public": 29,
+        "unmatched": 0
+      },
+      "unchanged_definitions": 7,
+      "installation_only_variants": 0
+    },
+    "plugin/imagegen": {
+      "files": {
+        "reference": 39,
+        "public": 39,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 415,
+        "public": 419,
+        "unmatched": 1
+      },
+      "unchanged_definitions": 122,
+      "installation_only_variants": 0
+    },
+    "plugin/imagine": {
+      "files": {
+        "reference": 0,
+        "public": 1,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 0,
+        "public": 5,
+        "unmatched": 0
+      },
+      "unchanged_definitions": 0,
+      "installation_only_variants": 0
+    },
+    "plugin/local_web": {
+      "files": {
+        "reference": 34,
+        "public": 35,
+        "unmatched": 2
+      },
+      "definitions": {
+        "reference": 412,
+        "public": 375,
+        "unmatched": 73
+      },
+      "unchanged_definitions": 203,
+      "installation_only_variants": 0
+    },
+    "plugin/logwatch": {
+      "files": {
+        "reference": 2,
+        "public": 2,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 11,
+        "public": 11,
+        "unmatched": 0
+      },
+      "unchanged_definitions": 4,
+      "installation_only_variants": 0
+    },
+    "plugin/mcp": {
+      "files": {
+        "reference": 1,
+        "public": 1,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 15,
+        "public": 15,
+        "unmatched": 0
+      },
+      "unchanged_definitions": 13,
+      "installation_only_variants": 0
+    },
+    "plugin/memory": {
+      "files": {
+        "reference": 19,
+        "public": 21,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 228,
+        "public": 246,
+        "unmatched": 0
+      },
+      "unchanged_definitions": 64,
+      "installation_only_variants": 0
+    },
+    "plugin/mesh3d": {
+      "files": {
+        "reference": 8,
+        "public": 8,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 45,
+        "public": 45,
+        "unmatched": 0
+      },
+      "unchanged_definitions": 21,
+      "installation_only_variants": 0
+    },
+    "plugin/miniapp": {
+      "files": {
+        "reference": 3,
+        "public": 3,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 17,
+        "public": 17,
+        "unmatched": 9
+      },
+      "unchanged_definitions": 0,
+      "installation_only_variants": 0
+    },
+    "plugin/models": {
+      "files": {
+        "reference": 1,
+        "public": 1,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 34,
+        "public": 35,
+        "unmatched": 0
+      },
+      "unchanged_definitions": 14,
+      "installation_only_variants": 0
+    },
+    "plugin/music": {
+      "files": {
+        "reference": 29,
+        "public": 30,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 366,
+        "public": 367,
+        "unmatched": 0
+      },
+      "unchanged_definitions": 249,
+      "installation_only_variants": 0
+    },
+    "plugin/pulse": {
+      "files": {
+        "reference": 1,
+        "public": 1,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 25,
+        "public": 25,
+        "unmatched": 0
+      },
+      "unchanged_definitions": 13,
+      "installation_only_variants": 0
+    },
+    "plugin/research": {
+      "files": {
+        "reference": 1,
+        "public": 1,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 19,
+        "public": 19,
+        "unmatched": 0
+      },
+      "unchanged_definitions": 9,
+      "installation_only_variants": 0
+    },
+    "plugin/router": {
+      "files": {
+        "reference": 3,
+        "public": 4,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 25,
+        "public": 28,
+        "unmatched": 0
+      },
+      "unchanged_definitions": 12,
+      "installation_only_variants": 0
+    },
+    "plugin/rss": {
+      "files": {
+        "reference": 2,
+        "public": 2,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 8,
+        "public": 8,
+        "unmatched": 0
+      },
+      "unchanged_definitions": 5,
+      "installation_only_variants": 0
+    },
+    "plugin/sandbox": {
+      "files": {
+        "reference": 4,
+        "public": 4,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 36,
+        "public": 36,
+        "unmatched": 0
+      },
+      "unchanged_definitions": 10,
+      "installation_only_variants": 0
+    },
+    "plugin/scheduler": {
+      "files": {
+        "reference": 1,
+        "public": 1,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 29,
+        "public": 34,
+        "unmatched": 0
+      },
+      "unchanged_definitions": 14,
+      "installation_only_variants": 0
+    },
+    "plugin/selfdev": {
+      "files": {
+        "reference": 8,
+        "public": 8,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 66,
+        "public": 66,
+        "unmatched": 0
+      },
+      "unchanged_definitions": 45,
+      "installation_only_variants": 0
+    },
+    "plugin/shell": {
+      "files": {
+        "reference": 1,
+        "public": 1,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 15,
+        "public": 15,
+        "unmatched": 0
+      },
+      "unchanged_definitions": 5,
+      "installation_only_variants": 0
+    },
+    "plugin/sims": {
+      "files": {
+        "reference": 1,
+        "public": 1,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 12,
+        "public": 12,
+        "unmatched": 0
+      },
+      "unchanged_definitions": 7,
+      "installation_only_variants": 0
+    },
+    "plugin/skills": {
+      "files": {
+        "reference": 6,
+        "public": 6,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 87,
+        "public": 93,
+        "unmatched": 0
+      },
+      "unchanged_definitions": 37,
+      "installation_only_variants": 0
+    },
+    "plugin/stt": {
+      "files": {
+        "reference": 3,
+        "public": 3,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 9,
+        "public": 15,
+        "unmatched": 7
+      },
+      "unchanged_definitions": 0,
+      "installation_only_variants": 0
+    },
+    "plugin/studios": {
+      "files": {
+        "reference": 3,
+        "public": 3,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 31,
+        "public": 31,
+        "unmatched": 0
+      },
+      "unchanged_definitions": 24,
+      "installation_only_variants": 0
+    },
+    "plugin/telegram": {
+      "files": {
+        "reference": 32,
+        "public": 36,
+        "unmatched": 20
+      },
+      "definitions": {
+        "reference": 589,
+        "public": 336,
+        "unmatched": 488
+      },
+      "unchanged_definitions": 28,
+      "installation_only_variants": 0
+    },
+    "plugin/tom": {
+      "files": {
+        "reference": 1,
+        "public": 2,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 9,
+        "public": 16,
+        "unmatched": 0
+      },
+      "unchanged_definitions": 5,
+      "installation_only_variants": 0
+    },
+    "plugin/toolbox": {
+      "files": {
+        "reference": 1,
+        "public": 1,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 8,
+        "public": 8,
+        "unmatched": 1
+      },
+      "unchanged_definitions": 1,
+      "installation_only_variants": 0
+    },
+    "plugin/trace": {
+      "files": {
+        "reference": 1,
+        "public": 1,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 15,
+        "public": 16,
+        "unmatched": 0
+      },
+      "unchanged_definitions": 2,
+      "installation_only_variants": 0
+    },
+    "plugin/traits": {
+      "files": {
+        "reference": 3,
+        "public": 3,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 16,
+        "public": 16,
+        "unmatched": 0
+      },
+      "unchanged_definitions": 5,
+      "installation_only_variants": 0
+    },
+    "plugin/tts": {
+      "files": {
+        "reference": 5,
+        "public": 7,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 61,
+        "public": 85,
+        "unmatched": 22
+      },
+      "unchanged_definitions": 23,
+      "installation_only_variants": 0
+    },
+    "plugin/verify": {
+      "files": {
+        "reference": 9,
+        "public": 12,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 97,
+        "public": 104,
+        "unmatched": 0
+      },
+      "unchanged_definitions": 21,
+      "installation_only_variants": 0
+    },
+    "plugin/video": {
+      "files": {
+        "reference": 12,
+        "public": 12,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 54,
+        "public": 56,
+        "unmatched": 0
+      },
+      "unchanged_definitions": 46,
+      "installation_only_variants": 0
+    },
+    "plugin/voice": {
+      "files": {
+        "reference": 1,
+        "public": 1,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 6,
+        "public": 6,
+        "unmatched": 0
+      },
+      "unchanged_definitions": 3,
+      "installation_only_variants": 0
+    },
+    "plugin/watchdog": {
+      "files": {
+        "reference": 2,
+        "public": 3,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 39,
+        "public": 40,
+        "unmatched": 1
+      },
+      "unchanged_definitions": 23,
+      "installation_only_variants": 0
+    },
+    "plugin/web": {
+      "files": {
+        "reference": 3,
+        "public": 3,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 58,
+        "public": 58,
+        "unmatched": 0
+      },
+      "unchanged_definitions": 42,
+      "installation_only_variants": 0
+    },
+    "plugin/will": {
+      "files": {
+        "reference": 13,
+        "public": 15,
+        "unmatched": 0
+      },
+      "definitions": {
+        "reference": 150,
+        "public": 169,
+        "unmatched": 1
+      },
+      "unchanged_definitions": 98,
+      "installation_only_variants": 0
+    }
+  },
+  "bound_campaign": {
+    "source": {
+      "total": 42,
+      "same_arguments": 41,
+      "party_without_two_optional_arguments": 1,
+      "missing": 0,
+      "other_differences": 0
+    },
+    "installed": {
+      "total": 42,
+      "same_arguments": 41,
+      "party_without_two_optional_arguments": 1,
+      "missing": 0,
+      "other_differences": 0
+    }
+  },
+  "plugins": {
+    "abilities": {
+      "source": {
+        "python": 1,
+        "tools": 1,
+        "hooks": 1
+      },
+      "installed": {
+        "python": 1,
+        "tools": 1,
+        "hooks": 1
+      },
+      "public": {
+        "python": 1,
+        "tools": 1,
+        "hooks": 1
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "affect": {
+      "source": {
+        "python": 2,
+        "tools": 1,
+        "hooks": 6
+      },
+      "installed": {
+        "python": 2,
+        "tools": 1,
+        "hooks": 6
+      },
+      "public": {
+        "python": 3,
+        "tools": 1,
+        "hooks": 6
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "avatar": {
+      "source": {
+        "python": 0,
+        "tools": 0,
+        "hooks": 0
+      },
+      "installed": {
+        "python": 0,
+        "tools": 0,
+        "hooks": 0
+      },
+      "public": {
+        "python": 2,
+        "tools": 1,
+        "hooks": 0
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "briefing": {
+      "source": {
+        "python": 1,
+        "tools": 1,
+        "hooks": 0
+      },
+      "installed": {
+        "python": 1,
+        "tools": 1,
+        "hooks": 0
+      },
+      "public": {
+        "python": 1,
+        "tools": 1,
+        "hooks": 0
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "codemap": {
+      "source": {
+        "python": 3,
+        "tools": 4,
+        "hooks": 0
+      },
+      "installed": {
+        "python": 3,
+        "tools": 4,
+        "hooks": 0
+      },
+      "public": {
+        "python": 3,
+        "tools": 4,
+        "hooks": 0
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "comfyui": {
+      "source": {
+        "python": 1,
+        "tools": 4,
+        "hooks": 0
+      },
+      "installed": {
+        "python": 1,
+        "tools": 4,
+        "hooks": 0
+      },
+      "public": {
+        "python": 1,
+        "tools": 4,
+        "hooks": 0
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "daily": {
+      "source": {
+        "python": 1,
+        "tools": 5,
+        "hooks": 1
+      },
+      "installed": {
+        "python": 1,
+        "tools": 5,
+        "hooks": 1
+      },
+      "public": {
+        "python": 1,
+        "tools": 5,
+        "hooks": 1
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "design": {
+      "source": {
+        "python": 11,
+        "tools": 6,
+        "hooks": 0
+      },
+      "installed": {
+        "python": 11,
+        "tools": 6,
+        "hooks": 0
+      },
+      "public": {
+        "python": 11,
+        "tools": 6,
+        "hooks": 0
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "desktop": {
+      "source": {
+        "python": 8,
+        "tools": 22,
+        "hooks": 2
+      },
+      "installed": {
+        "python": 8,
+        "tools": 22,
+        "hooks": 2
+      },
+      "public": {
+        "python": 8,
+        "tools": 22,
+        "hooks": 2
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "engine": {
+      "source": {
+        "python": 7,
+        "tools": 2,
+        "hooks": 2
+      },
+      "installed": {
+        "python": 7,
+        "tools": 2,
+        "hooks": 2
+      },
+      "public": {
+        "python": 7,
+        "tools": 2,
+        "hooks": 2
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "fs": {
+      "source": {
+        "python": 1,
+        "tools": 5,
+        "hooks": 0
+      },
+      "installed": {
+        "python": 1,
+        "tools": 5,
+        "hooks": 0
+      },
+      "public": {
+        "python": 1,
+        "tools": 5,
+        "hooks": 0
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "gamesmith": {
+      "source": {
+        "python": 0,
+        "tools": 0,
+        "hooks": 0
+      },
+      "installed": {
+        "python": 0,
+        "tools": 0,
+        "hooks": 0
+      },
+      "public": {
+        "python": 5,
+        "tools": 1,
+        "hooks": 0
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "git": {
+      "source": {
+        "python": 1,
+        "tools": 5,
+        "hooks": 0
+      },
+      "installed": {
+        "python": 1,
+        "tools": 5,
+        "hooks": 0
+      },
+      "public": {
+        "python": 1,
+        "tools": 5,
+        "hooks": 0
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "gm": {
+      "source": {
+        "python": 485,
+        "tools": 42,
+        "hooks": 9
+      },
+      "installed": {
+        "python": 485,
+        "tools": 42,
+        "hooks": 9
+      },
+      "public": {
+        "python": 77,
+        "tools": 49,
+        "hooks": 9
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 41,
+      "changed_arguments": [
+        "tool:gm_attack",
+        "tool:gm_backstory",
+        "tool:gm_body",
+        "tool:gm_bonuses",
+        "tool:gm_check",
+        "tool:gm_clock",
+        "tool:gm_combat",
+        "tool:gm_combat_end",
+        "tool:gm_craft",
+        "tool:gm_create",
+        "tool:gm_damage",
+        "tool:gm_death_save",
+        "tool:gm_enemies",
+        "tool:gm_enemies_clear",
+        "tool:gm_enemy",
+        "tool:gm_form",
+        "tool:gm_freeplay",
+        "tool:gm_hero",
+        "tool:gm_item",
+        "tool:gm_look",
+        "tool:gm_mode",
+        "tool:gm_note",
+        "tool:gm_npc",
+        "tool:gm_npcs",
+        "tool:gm_party",
+        "tool:gm_place",
+        "tool:gm_places",
+        "tool:gm_portrait",
+        "tool:gm_resources",
+        "tool:gm_revive",
+        "tool:gm_scene",
+        "tool:gm_sheet",
+        "tool:gm_sheet_show",
+        "tool:gm_skill",
+        "tool:gm_thing",
+        "tool:gm_things",
+        "tool:gm_title",
+        "tool:gm_traits",
+        "tool:gm_turn",
+        "tool:gm_use",
+        "tool:gm_wear"
+      ]
+    },
+    "goals": {
+      "source": {
+        "python": 8,
+        "tools": 10,
+        "hooks": 9
+      },
+      "installed": {
+        "python": 8,
+        "tools": 10,
+        "hooks": 9
+      },
+      "public": {
+        "python": 8,
+        "tools": 10,
+        "hooks": 9
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "governor": {
+      "source": {
+        "python": 1,
+        "tools": 1,
+        "hooks": 1
+      },
+      "installed": {
+        "python": 1,
+        "tools": 1,
+        "hooks": 1
+      },
+      "public": {
+        "python": 1,
+        "tools": 1,
+        "hooks": 1
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "habits": {
+      "source": {
+        "python": 1,
+        "tools": 4,
+        "hooks": 2
+      },
+      "installed": {
+        "python": 1,
+        "tools": 4,
+        "hooks": 2
+      },
+      "public": {
+        "python": 2,
+        "tools": 4,
+        "hooks": 2
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "imagegen": {
+      "source": {
+        "python": 39,
+        "tools": 7,
+        "hooks": 4
+      },
+      "installed": {
+        "python": 39,
+        "tools": 7,
+        "hooks": 4
+      },
+      "public": {
+        "python": 39,
+        "tools": 7,
+        "hooks": 4
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "imagine": {
+      "source": {
+        "python": 0,
+        "tools": 0,
+        "hooks": 0
+      },
+      "installed": {
+        "python": 0,
+        "tools": 0,
+        "hooks": 0
+      },
+      "public": {
+        "python": 1,
+        "tools": 2,
+        "hooks": 0
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "local_web": {
+      "source": {
+        "python": 34,
+        "tools": 0,
+        "hooks": 8
+      },
+      "installed": {
+        "python": 34,
+        "tools": 0,
+        "hooks": 8
+      },
+      "public": {
+        "python": 35,
+        "tools": 0,
+        "hooks": 8
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "logwatch": {
+      "source": {
+        "python": 2,
+        "tools": 2,
+        "hooks": 0
+      },
+      "installed": {
+        "python": 2,
+        "tools": 2,
+        "hooks": 0
+      },
+      "public": {
+        "python": 2,
+        "tools": 2,
+        "hooks": 0
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "mcp": {
+      "source": {
+        "python": 1,
+        "tools": 0,
+        "hooks": 0
+      },
+      "installed": {
+        "python": 1,
+        "tools": 0,
+        "hooks": 0
+      },
+      "public": {
+        "python": 1,
+        "tools": 0,
+        "hooks": 0
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "memory": {
+      "source": {
+        "python": 19,
+        "tools": 25,
+        "hooks": 11
+      },
+      "installed": {
+        "python": 19,
+        "tools": 25,
+        "hooks": 11
+      },
+      "public": {
+        "python": 21,
+        "tools": 25,
+        "hooks": 11
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "mesh3d": {
+      "source": {
+        "python": 8,
+        "tools": 0,
+        "hooks": 0
+      },
+      "installed": {
+        "python": 8,
+        "tools": 0,
+        "hooks": 0
+      },
+      "public": {
+        "python": 8,
+        "tools": 0,
+        "hooks": 0
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "miniapp": {
+      "source": {
+        "python": 3,
+        "tools": 0,
+        "hooks": 0
+      },
+      "installed": {
+        "python": 3,
+        "tools": 0,
+        "hooks": 0
+      },
+      "public": {
+        "python": 3,
+        "tools": 0,
+        "hooks": 0
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "models": {
+      "source": {
+        "python": 1,
+        "tools": 3,
+        "hooks": 0
+      },
+      "installed": {
+        "python": 1,
+        "tools": 3,
+        "hooks": 0
+      },
+      "public": {
+        "python": 1,
+        "tools": 4,
+        "hooks": 0
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "music": {
+      "source": {
+        "python": 29,
+        "tools": 16,
+        "hooks": 0
+      },
+      "installed": {
+        "python": 29,
+        "tools": 16,
+        "hooks": 0
+      },
+      "public": {
+        "python": 30,
+        "tools": 16,
+        "hooks": 0
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "pulse": {
+      "source": {
+        "python": 1,
+        "tools": 1,
+        "hooks": 1
+      },
+      "installed": {
+        "python": 1,
+        "tools": 1,
+        "hooks": 1
+      },
+      "public": {
+        "python": 1,
+        "tools": 1,
+        "hooks": 1
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "research": {
+      "source": {
+        "python": 1,
+        "tools": 7,
+        "hooks": 5
+      },
+      "installed": {
+        "python": 1,
+        "tools": 7,
+        "hooks": 5
+      },
+      "public": {
+        "python": 1,
+        "tools": 7,
+        "hooks": 5
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "router": {
+      "source": {
+        "python": 3,
+        "tools": 3,
+        "hooks": 2
+      },
+      "installed": {
+        "python": 3,
+        "tools": 3,
+        "hooks": 2
+      },
+      "public": {
+        "python": 4,
+        "tools": 4,
+        "hooks": 2
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "rss": {
+      "source": {
+        "python": 2,
+        "tools": 1,
+        "hooks": 0
+      },
+      "installed": {
+        "python": 2,
+        "tools": 1,
+        "hooks": 0
+      },
+      "public": {
+        "python": 2,
+        "tools": 1,
+        "hooks": 0
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "sandbox": {
+      "source": {
+        "python": 4,
+        "tools": 8,
+        "hooks": 0
+      },
+      "installed": {
+        "python": 4,
+        "tools": 8,
+        "hooks": 0
+      },
+      "public": {
+        "python": 4,
+        "tools": 8,
+        "hooks": 0
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "scheduler": {
+      "source": {
+        "python": 1,
+        "tools": 5,
+        "hooks": 0
+      },
+      "installed": {
+        "python": 1,
+        "tools": 5,
+        "hooks": 0
+      },
+      "public": {
+        "python": 1,
+        "tools": 5,
+        "hooks": 0
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "selfdev": {
+      "source": {
+        "python": 8,
+        "tools": 8,
+        "hooks": 1
+      },
+      "installed": {
+        "python": 8,
+        "tools": 8,
+        "hooks": 1
+      },
+      "public": {
+        "python": 8,
+        "tools": 8,
+        "hooks": 1
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "shell": {
+      "source": {
+        "python": 1,
+        "tools": 4,
+        "hooks": 0
+      },
+      "installed": {
+        "python": 1,
+        "tools": 4,
+        "hooks": 0
+      },
+      "public": {
+        "python": 1,
+        "tools": 4,
+        "hooks": 0
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "sims": {
+      "source": {
+        "python": 1,
+        "tools": 2,
+        "hooks": 1
+      },
+      "installed": {
+        "python": 1,
+        "tools": 2,
+        "hooks": 1
+      },
+      "public": {
+        "python": 1,
+        "tools": 2,
+        "hooks": 1
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "skills": {
+      "source": {
+        "python": 6,
+        "tools": 7,
+        "hooks": 4
+      },
+      "installed": {
+        "python": 6,
+        "tools": 7,
+        "hooks": 4
+      },
+      "public": {
+        "python": 6,
+        "tools": 7,
+        "hooks": 4
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "stt": {
+      "source": {
+        "python": 3,
+        "tools": 1,
+        "hooks": 0
+      },
+      "installed": {
+        "python": 3,
+        "tools": 1,
+        "hooks": 0
+      },
+      "public": {
+        "python": 3,
+        "tools": 1,
+        "hooks": 0
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "studios": {
+      "source": {
+        "python": 3,
+        "tools": 4,
+        "hooks": 0
+      },
+      "installed": {
+        "python": 3,
+        "tools": 4,
+        "hooks": 0
+      },
+      "public": {
+        "python": 3,
+        "tools": 4,
+        "hooks": 0
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "telegram": {
+      "source": {
+        "python": 32,
+        "tools": 10,
+        "hooks": 11
+      },
+      "installed": {
+        "python": 32,
+        "tools": 10,
+        "hooks": 11
+      },
+      "public": {
+        "python": 36,
+        "tools": 10,
+        "hooks": 11
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "tom": {
+      "source": {
+        "python": 1,
+        "tools": 1,
+        "hooks": 2
+      },
+      "installed": {
+        "python": 1,
+        "tools": 1,
+        "hooks": 2
+      },
+      "public": {
+        "python": 2,
+        "tools": 1,
+        "hooks": 2
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "toolbox": {
+      "source": {
+        "python": 1,
+        "tools": 1,
+        "hooks": 0
+      },
+      "installed": {
+        "python": 1,
+        "tools": 1,
+        "hooks": 0
+      },
+      "public": {
+        "python": 1,
+        "tools": 1,
+        "hooks": 0
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "trace": {
+      "source": {
+        "python": 1,
+        "tools": 2,
+        "hooks": 6
+      },
+      "installed": {
+        "python": 1,
+        "tools": 2,
+        "hooks": 6
+      },
+      "public": {
+        "python": 1,
+        "tools": 2,
+        "hooks": 7
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "traits": {
+      "source": {
+        "python": 3,
+        "tools": 3,
+        "hooks": 1
+      },
+      "installed": {
+        "python": 3,
+        "tools": 3,
+        "hooks": 1
+      },
+      "public": {
+        "python": 3,
+        "tools": 3,
+        "hooks": 1
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "tts": {
+      "source": {
+        "python": 5,
+        "tools": 1,
+        "hooks": 1
+      },
+      "installed": {
+        "python": 5,
+        "tools": 1,
+        "hooks": 1
+      },
+      "public": {
+        "python": 7,
+        "tools": 1,
+        "hooks": 1
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "verify": {
+      "source": {
+        "python": 9,
+        "tools": 4,
+        "hooks": 6
+      },
+      "installed": {
+        "python": 9,
+        "tools": 4,
+        "hooks": 6
+      },
+      "public": {
+        "python": 12,
+        "tools": 4,
+        "hooks": 6
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "video": {
+      "source": {
+        "python": 12,
+        "tools": 0,
+        "hooks": 0
+      },
+      "installed": {
+        "python": 12,
+        "tools": 0,
+        "hooks": 0
+      },
+      "public": {
+        "python": 12,
+        "tools": 1,
+        "hooks": 0
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "voice": {
+      "source": {
+        "python": 1,
+        "tools": 1,
+        "hooks": 1
+      },
+      "installed": {
+        "python": 1,
+        "tools": 1,
+        "hooks": 1
+      },
+      "public": {
+        "python": 1,
+        "tools": 1,
+        "hooks": 1
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "watchdog": {
+      "source": {
+        "python": 2,
+        "tools": 1,
+        "hooks": 1
+      },
+      "installed": {
+        "python": 2,
+        "tools": 1,
+        "hooks": 1
+      },
+      "public": {
+        "python": 3,
+        "tools": 1,
+        "hooks": 1
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "web": {
+      "source": {
+        "python": 3,
+        "tools": 4,
+        "hooks": 0
+      },
+      "installed": {
+        "python": 3,
+        "tools": 4,
+        "hooks": 0
+      },
+      "public": {
+        "python": 3,
+        "tools": 4,
+        "hooks": 0
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    },
+    "will": {
+      "source": {
+        "python": 13,
+        "tools": 1,
+        "hooks": 5
+      },
+      "installed": {
+        "python": 13,
+        "tools": 1,
+        "hooks": 5
+      },
+      "public": {
+        "python": 15,
+        "tools": 5,
+        "hooks": 6
+      },
+      "missing_count": 0,
+      "changed_arguments_count": 0,
+      "changed_arguments": [],
+      "missing": []
+    }
+  }
+}

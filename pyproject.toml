@@ -1,0 +1,66 @@
+[project]
+name = "project-elysium"
+version = "0.9.0b1"
+description = "A personal AI companion and modular creative workspace"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+imagine = ["Pillow>=10", "PySide6-Essentials>=6.7,<7"]
+mesh3d = ["Pillow>=10"]
+metrics = ["numpy>=1.26", "Pillow>=10"]
+avatar-tools = ["numpy>=1.26", "Pillow>=10", "scipy>=1.11"]
+model-tools = ["gguf>=0.17.1", "numpy>=1.26", "soundfile>=0.12"]
+gamesmith = ["psutil>=5.9", "numpy>=1.26", "PySide6-Essentials>=6.7,<7"]
+music = ["numpy>=1.26", "scipy>=1.11", "cbor2>=6.3", "backports.zstd>=1.0; python_version < '3.14'"]
+
+[project.scripts]
+ely = "ely.cli:main"
+ely-preview = "ely.cli:main"
+ely-connect = "ely.connect:main"
+ely-install = "ely.install:main"
+ely-modules = "ely.catalog:main"
+
+[tool.setuptools]
+packages = ["ely", "ely.core", "ely.kernel", "ely.studio", "ely.locales"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "."]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py311"
+exclude = [".git", "__pycache__", ".ruff_cache", "build", "dist",
+           "tools/colab"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "SIM", "C4", "RET", "ARG", "PTH",
+          "S102", "S110", "S112", "UP"]
+ignore = [
+  "E501",
+  "ARG002",
+  "ARG005",
+  "E402",
+  "E702",
+  "SIM105",
+  "SIM102",
+  "ARG001",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S102", "S110", "B011", "ARG", "BLE", "E701", "SIM117"]
+
+[tool.mypy]
+mypy_path = "src"
+namespace_packages = true
+explicit_package_bases = true
+ignore_missing_imports = true
+follow_imports = "silent"
+
+[tool.setuptools.package-dir]
+ely = "src/ely"
+"ely.locales" = "locales"
+
+[tool.setuptools.package-data]
+"ely.locales" = ["*.toml"]

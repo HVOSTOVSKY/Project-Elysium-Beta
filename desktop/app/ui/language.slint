@@ -1,0 +1,7 @@
+export global UiLang {
+    in property <bool> ready: false;
+    pure callback translate(string) -> string;
+    pure public function t(key: string) -> string {
+        return UiLang.ready ? UiLang.translate(key) : key;
+    }
+}

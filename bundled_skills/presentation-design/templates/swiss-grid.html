@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Велопрокат «Вело.Город» — итоги сезона 2026</title>
+<!-- Align a report to twelve columns and reserve the accent color for essential data. Verify column order after the layout collapses. -->
+
+<style>
+:root{
+  --bg:#ecebe7; --paper:#fbfbf9; --ink:#0e0e0e; --dim:#626262; --hair:#d9d9d4;
+  --red:#e2231a;
+  --sans:"Golos Text","Helvetica Neue",Arial,sans-serif;
+  --gap:clamp(10px,1.5vw,22px); --pad:clamp(16px,4vw,56px);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font:400 16px/1.5 var(--sans);-webkit-font-smoothing:antialiased;
+  font-variant-numeric:tabular-nums}
+.sheet{max-width:1240px;margin:0 auto;background:var(--paper);padding:var(--pad);position:relative;
+  min-height:100vh}
+
+.sheet::before{content:"";position:absolute;inset:0 var(--pad);pointer-events:none;
+  background:repeating-linear-gradient(90deg,var(--c,rgba(226,35,26,.028)) 0 calc((100% - 11*var(--gap))/12),
+    transparent 0 calc((100% - 11*var(--gap))/12 + var(--gap)));transition:background .3s}
+.sheet.show::before{--c:rgba(226,35,26,.12)}
+.g{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:var(--gap);position:relative}
+
+header{align-items:start;padding-bottom:14px;border-bottom:4px solid var(--ink)}
+.org{grid-column:1/4;font-weight:800;font-size:15px;line-height:1.25}
+.org i{display:block;width:26px;height:26px;background:var(--red);margin-bottom:10px}
+.hmeta{grid-column:4/9;font-size:14px;color:var(--dim)}
+.hmeta b{color:var(--ink)}
+.tog{grid-column:10/13;justify-self:end;all:unset;grid-column:10/13;justify-self:end;cursor:pointer;
+  font:600 13px/1 var(--sans);border:1.5px solid var(--ink);padding:8px 12px}
+.tog[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
+.tog:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+
+.lead{padding:clamp(28px,5vw,64px) 0 clamp(20px,3vw,40px)}
+.giant{grid-column:1/-1;font-weight:900;color:var(--red);font-size:clamp(84px,19vw,270px);
+  line-height:.8;letter-spacing:-.065em;white-space:nowrap}
+.giant small{font-size:.24em;letter-spacing:-.03em;color:var(--ink);font-weight:800;margin-left:.08em}
+h1{grid-column:1/8;font-weight:800;font-size:clamp(28px,3.6vw,52px);line-height:1.02;letter-spacing:-.04em;
+  margin-top:clamp(20px,3vw,36px);text-wrap:balance}
+.lead p{grid-column:9/13;margin-top:clamp(20px,3vw,36px);align-self:end;font-size:17px}
+
+section{padding:clamp(28px,4vw,52px) 0;border-top:1.5px solid var(--ink)}
+.sn{grid-column:1/3;font-weight:800;font-size:15px;line-height:1.2}
+.sn span{display:block;color:var(--red);font-size:40px;letter-spacing:-.05em;line-height:1;margin-bottom:6px}
+.txt{grid-column:3/8;display:grid;gap:14px;align-content:start}
+.txt h2{font-weight:800;font-size:clamp(22px,2.2vw,30px);line-height:1.08;letter-spacing:-.03em;text-wrap:balance}
+.txt p{color:#333;max-width:52ch}
+.fig{grid-column:8/13;min-width:0}
+.cap{font-size:13px;color:var(--dim);margin-top:10px;border-top:1px solid var(--hair);padding-top:8px}
+
+.bars{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;align-items:end;height:220px}
+.bars div{display:flex;flex-direction:column;justify-content:flex-end;height:100%;gap:6px;font-size:12px}
+.bars i{display:block;background:var(--ink);min-height:2px}
+.bars div.peak i{background:var(--red)}
+.bars b{font-weight:700;font-size:13px}
+.bars span{color:var(--dim);border-top:1.5px solid var(--ink);padding-top:4px}
+
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-weight:600;font-size:12px;color:var(--dim);padding:0 0 8px;border-bottom:1.5px solid var(--ink)}
+td{padding:9px 0;border-bottom:1px solid var(--hair)}
+td:nth-child(n+2),th:nth-child(n+2){text-align:right}
+td.bar{width:34%;padding-left:14px}
+td.bar i{display:block;height:8px;background:var(--ink)}
+tr.up td:first-child::after{content:" ↑";color:var(--red);font-weight:800}
+
+.kpi{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,1fr);gap:var(--gap)}
+.kpi div{border-top:4px solid var(--ink);padding-top:10px}
+.kpi b{display:block;font-weight:800;font-size:clamp(30px,3.6vw,52px);letter-spacing:-.05em;line-height:1}
+.kpi span{font-size:14px;color:#333}
+.kpi .neg b{color:var(--red)}
+
+.todo{grid-column:3/13;list-style:none;display:grid;grid-template-columns:repeat(3,1fr);gap:var(--gap);counter-reset:t}
+.todo li{counter-increment:t;border-top:1.5px solid var(--ink);padding-top:10px;font-size:15px}
+.todo li::before{content:counter(t);display:block;font-weight:900;font-size:34px;line-height:1;color:var(--red);margin-bottom:8px}
+.todo b{display:block;font-size:17px;margin-bottom:4px}
+
+footer{border-top:4px solid var(--ink);padding-top:10px;font-size:13px;color:var(--dim)}
+footer span:first-child{grid-column:1/7} footer span:last-child{grid-column:7/13;text-align:right}
+
+@media(max-width:860px){
+  .org,.hmeta,.sn,.txt,.fig,h1,.lead p,.todo{grid-column:1/-1}
+  .tog{grid-column:1/-1;justify-self:start}
+  .kpi{grid-template-columns:repeat(2,1fr)}
+  .todo{grid-template-columns:1fr}
+  .sheet::before{display:none}
+  footer span:first-child,footer span:last-child{grid-column:1/-1;text-align:left}
+}
+</style>
+</head>
+<body>
+<main class="sheet" id="sheet">
+
+<header class="g">
+  <div class="org"><i></i>Вело.Город<br>городской велопрокат</div>
+  <div class="hmeta"><b>Итоги сезона 2026</b> · 15 апреля — 15 октября<br>Отчёт для департамента транспорта, выпуск 3</div>
+  <button class="tog" id="tog" aria-pressed="false">Показать сетку</button>
+</header>
+
+<div class="g lead">
+  <div class="giant">2,4<small> млн поездок</small></div>
+  <h1>Поездок на 31% больше, а станций столько же — сеть упёрлась в потолок</h1>
+  <p>В часы пик на 38 из 210 станций не остаётся ни одного велосипеда. Рост дальше
+    возможен только с новыми станциями на окраинах.</p>
+</div>
+
+<section class="g">
+  <div class="sn"><span>1</span>Спрос</div>
+  <div class="txt">
+    <h2>Июль дал четверть всего сезона</h2>
+    <p>Пик пришёлся на 18 июля — 31 400 поездок за день. Сентябрь впервые оказался
+      сильнее мая: прокат стал транспортом, а не только прогулкой.</p>
+    <p>Средняя поездка — 14 минут и 2,6 км. Две трети поездок заканчиваются
+      у станций метро или остановок.</p>
+  </div>
+  <figure class="fig"><div class="bars" id="bars"></div>
+    <figcaption class="cap">Поездки по месяцам, тыс. Апрель и октябрь — неполные.</figcaption></figure>
+</section>
+
+<section class="g">
+  <div class="sn"><span>2</span>Станции</div>
+  <div class="txt">
+    <h2>Пять станций у метро дают 12% всех поездок</h2>
+    <p>Они же пустеют первыми: к 8:40 утра на «Центральном рынке» не остаётся
+      велосипедов в 84 днях из 180. Грузовик перевозки успевает только к 10:00.</p>
+  </div>
+  <figure class="fig"><table id="stations"></table>
+    <figcaption class="cap">Поездок за сезон, тыс. ↑ — станция вошла в пятёрку впервые.</figcaption></figure>
+</section>
+
+<section class="g">
+  <div class="kpi">
+    <div><b>41 800</b><span>человек купили сезонный абонемент</span></div>
+    <div><b>14 мин</b><span>средняя поездка, как и в 2025</span></div>
+    <div class="neg"><b>−6%</b><span>исправных велосипедов к октябрю: 1 880 из 2 000</span></div>
+    <div><b>0</b><span>тяжёлых травм за сезон</span></div>
+  </div>
+</section>
+
+<section class="g">
+  <div class="sn"><span>3</span>Что делать</div>
+  <ol class="todo">
+    <li><b>Двадцать новых станций</b>Окраины без метро: Северный, Заречье, промзона у ТЭЦ. Бюджет — 46 млн ₽.</li>
+    <li><b>Вторая машина перевозки</b>Утренний рейс к 7:30 на пять станций у метро. 3,2 млн ₽ в сезон.</li>
+    <li><b>Ремонт зимой, а не в сезон</b>Все 2 000 велосипедов проходят мастерскую до 1 апреля.</li>
+  </ol>
+</section>
+
+<footer class="g"><span>Данные: система проката, 15.04–15.10.2026. Поездки короче 2 минут не учитываются.</span>
+  <span>Подготовил: отдел аналитики «Вело.Город», 20.10.2026</span></footer>
+</main>
+
+<script>
+
+const MONTHS=[['апр',118],['май',302],['июн',461],['июл',602],['авг',448],['сен',371],['окт',98]];
+const STATIONS=[['Центральный рынок',68.4,0],['Вокзальная',61.2,0],['Университет',54.9,1],['Набережная',49.1,0],['Площадь Победы',47.3,1]];
+
+const peak=Math.max(...MONTHS.map(m=>m[1]));
+document.getElementById('bars').innerHTML=MONTHS.map(([m,v])=>
+  `<div class="${v===peak?'peak':''}"><b>${v}</b><i style="height:${Math.round(v/peak*160)}px"></i><span>${m}</span></div>`).join('');
+const best=STATIONS[0][1];
+document.getElementById('stations').innerHTML='<thead><tr><th>Станция</th><th>тыс.</th><th></th></tr></thead><tbody>'+
+  STATIONS.map(([n,v,up])=>`<tr class="${up?'up':''}"><td>${n}</td><td>${String(v).replace('.',',')}</td>
+    <td class="bar"><i style="width:${v/best*100}%"></i></td></tr>`).join('')+'</tbody>';
+
+const tog=document.getElementById('tog'), sheet=document.getElementById('sheet');
+tog.addEventListener('click',()=>{const on=tog.getAttribute('aria-pressed')!=='true';
+  tog.setAttribute('aria-pressed',on);sheet.classList.toggle('show',on);
+  tog.textContent=on?'Скрыть сетку':'Показать сетку'});
+</script>
+</body></html>

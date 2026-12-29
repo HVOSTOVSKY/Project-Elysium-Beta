@@ -1,0 +1,642 @@
+import { UiLang } from "language.slint";
+import { Theme } from "theme.slint";
+import { Button, Icon, ScrollFade } from "widgets.slint";
+import { PanelTabs } from "panels.slint";
+import { ImField, ImText, Pick, Seg, IconBtn, Head, WeightSlider } from "imagine-kit.slint";
+import { Civ, ShopTab, FeedTab, InstalledTab, ModelSheet, ShotSheet, Viewer } from "imagine-civitai.slint";
+
+export struct ImModel { key: string, title: string, sub: string, on: bool }
+export struct ImLora { key: string, title: string, sub: string, on: bool, weight: float, has-examples: bool }
+export struct ImThumb { img: image, title: string, sub: string, path: string }
+export struct ImTech { title: string, sub: string, note: string }
+export struct ImBundle { name: string, sub: string, on: bool }
+
+
+export component ImaginePage inherits Rectangle {
+    in property <int> tab;
+    in property <string> engine;            // "imagine" · "comfy"
+    in property <string> comfy-note;
+    in property <string> prompt;
+    in property <string> negative;
+    in property <int> text-stamp;
+    in property <[ImModel]> models;
+    in property <string> model-title;
+    in property <string> model-sub;
+    in property <[ImLora]> loras;
+    in property <[ImLora]> tools;           // Sliders and LoRA controls
+    in property <[ImBundle]> bundles;
+    in property <string> bundle-name;
+    in property <string> bundle-title;
+    in property <string> bundle-note: "Модель и веса сохраняются автоматически";
+    in property <string> size-mode;         // Empty for native aspect, a ratio such as 1:1 or custom
+    in property <string> size-label;
+    in property <string> width-v;
+    in property <string> height-v;
+    in property <string> seed;
+    in property <string> steps;
+    in property <[ImThumb]> photos;
+    in property <string> reference;
+    in property <image> ref-img;
+    in property <string> hold;
+    in property <string> ask;
+    in property <bool> ai-busy;
+    in property <bool> busy;
+    in property <bool> loading;
+    in property <string> catalog-error;
+    in property <string> status;
+    in property <image> result;
+    in property <bool> has-result;
+    in property <string> result-info;
+    in property <[ImThumb]> gallery;
+    in property <string> gallery-note;
+    in property <string> gallery-by;
+    in property <bool> gallery-more;
+    in property <string> passport;
+    in property <string> passport-path;
+    in property <image> passport-img;
+    in property <[ImTech]> techs;
+    in property <string> tech-note;
+    callback act(string, string, float);
+
+    property <bool> ai-open;
+    property <bool> model-open;
+    property <bool> bundle-open;
+    property <bool> comfy: root.engine == "comfy";
+
+    VerticalLayout {
+                        padding-top: 12px;
+        spacing: 16px;
+        PanelTabs {
+            tabs: ["Рисовать", "Галерея", "Лента Civitai", "Магазин", "Установленные", "Учёба Элизы"];
+            current: root.tab;
+            picked(i) => { root.act("tab", "", i); }
+        }
+
+        if root.tab == 0: HorizontalLayout {
+            vertical-stretch: 1;
+            padding-left: 24px;
+            padding-right: 24px;
+            padding-bottom: 14px;
+            spacing: 18px;
+            VerticalLayout {
+              width: 470px;
+              spacing: 8px;
+              Rectangle {
+                  vertical-stretch: 1;
+                  fl9 := Flickable {
+                      width: parent.width;
+                      height: parent.height;
+                    vertical-stretch: 1;
+                    content-height: form.preferred-height;
+                    mouse-drag-pan-enabled: false;
+                    form := VerticalLayout {
+                        width: 456px;
+                        spacing: 8px;
+                        Button {
+                            text: UiLang.t("comics");
+                            about: UiLang.t("comics_about");
+                            clicked => { root.act("comics", "", 0); }
+                        }
+                        Seg {
+                            items: ["Imagine", "ComfyUI"];
+                            current: root.comfy ? 1 : 0;
+                            picked(i) => { root.act("engine", i == 1 ? "comfy" : "imagine", 0); }
+                        }
+                        Text {
+                            text: root.comfy ? root.comfy-note : "Свой движок: родные размеры, LoRA, образец и правка.";
+                            color: Theme.faint; font-size: 11.5px; wrap: word-wrap;
+                        }
+                        if !root.comfy: Rectangle {
+                            height: bundle-box.preferred-height;
+                            border-radius: 12px;
+                            border-width: 1px;
+                            border-color: Theme.line;
+                            background: Theme.panel;
+                            bundle-box := VerticalLayout {
+                                padding: 10px;
+                                spacing: 8px;
+                                HorizontalLayout {
+                                    Text { text: "Подборка · " + root.bundle-title; color: Theme.ink; font-size: 12.5px; font-weight: 600; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
+                                    Button { small: true; kind: "ghost"; text: root.bundle-open ? "Свернуть" : "Сохранить / выбрать"; clicked => { root.bundle-open = !root.bundle-open; } }
+                                }
+                                Text { text: root.bundle-note; color: Theme.faint; font-size: 11px; wrap: word-wrap; }
+                                if root.bundle-open: HorizontalLayout {
+                                    spacing: 6px;
+                                    ImField { horizontal-stretch: 1; value: root.bundle-name; hint: "Название сочетания"; edit(t) => { root.act("bundle-name", t, 0); } commit(t) => { root.act("bundle-save", "", 0); } }
+                                    Button { small: true; text: "Сохранить"; about: "Сохранить модель, выбранные LoRA и веса. То же имя — заменить подборку."; clicked => { root.act("bundle-save", "", 0); } }
+                                }
+                                if root.bundle-open && root.bundles.length == 0: Text {
+                                    text: "Именованных подборок пока нет. Выбери модель и LoRA, задай веса и сохрани сочетание.";
+                                    color: Theme.faint; font-size: 11.5px; wrap: word-wrap;
+                                }
+                                if root.bundle-open && root.bundles.length > 0: Flickable {
+                                    height: min(180px, root.bundles.length * 34px);
+                                    content-height: root.bundles.length * 34px;
+                                    mouse-drag-pan-enabled: false;
+                                    for b[i] in root.bundles: Rectangle {
+                                        y: i * 34px; width: parent.width; height: 32px;
+                                        border-radius: 8px;
+                                        background: b.on ? Theme.accent.with-alpha(0.2) : (bta.has-hover ? Theme.hover : transparent);
+                                        Text { x: 8px; width: parent.width - 90px; text: b.name; font-size: 12px; color: Theme.ink; vertical-alignment: center; overflow: elide; }
+                                        Text { x: parent.width - 76px; width: 68px; text: b.sub; font-size: 11px; color: Theme.dim; vertical-alignment: center; horizontal-alignment: right; }
+                                        bta := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.act("bundle-use", b.name, 0); } }
+                                    }
+                                }
+                            }
+                        }
+                        Rectangle { height: 2px; }
+                        Head { text: "ОПИСАНИЕ"; }
+                        Rectangle {
+                            height: 150px;
+                            ImText {
+                                width: parent.width; height: parent.height; pad-bottom: 40px;
+                                value: root.prompt; stamp: root.text-stamp;
+                                hint: "Опиши сцену, свет и стиль на русском или английском. Кнопка «Элиза» поможет с формулировкой.";
+                                edit(t) => { root.act("prompt", t, 0); }
+                            }
+                            ai := Rectangle {
+                                x: parent.width - self.width - 8px;
+                                y: parent.height - self.height - 8px;
+                                width: ai-row.preferred-width;
+                                height: 28px;
+                                border-radius: 14px;
+                                background: root.ai-open || aita.has-hover
+                                    ? @linear-gradient(135deg, Theme.accent 0%, Theme.rose 100%)
+                                    : @linear-gradient(135deg, Theme.accent.with-alpha(0.35) 0%, Theme.rose.with-alpha(0.3) 100%);
+                                border-width: 1px;
+                                border-color: ai-keys.has-focus ? Theme.ink : Theme.accent.with-alpha(0.8);
+                                animate background { duration: Theme.fast; }
+                                accessible-role: button;
+                                accessible-label: "Помощь Элизы с описанием";
+                                accessible-action-default => { root.ai-open = !root.ai-open; }
+                                ai-keys := FocusScope {
+                                    key-pressed(e) => {
+                                        if e.text == Key.Return || e.text == " " { if !e.repeat { root.ai-open = !root.ai-open; } return accept; }
+                                        reject
+                                    }
+                                }
+                                aita := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.ai-open = !root.ai-open; } }
+                                ai-row := HorizontalLayout {
+                                    padding-left: 10px; padding-right: 12px; spacing: 6px;
+                                    Icon { y: 6px; width: 16px; height: 16px; d: "M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM19 15l.8 2.2 2.2.8-2.2.8L19 21l-.8-2.2-2.2-.8 2.2-.8z"; tint: root.ai-open || aita.has-hover ? Theme.on-accent : Theme.ink; }
+                                    Text { text: root.ai-busy ? "Пишет…" : "Элиза"; font-size: 12px; font-weight: 700; color: root.ai-open || aita.has-hover ? Theme.on-accent : Theme.ink; vertical-alignment: center; }
+                                }
+                            }
+                        }
+                        if root.ai-open: Rectangle {
+                            height: ai-box.preferred-height;
+                            border-radius: 12px;
+                            background: @linear-gradient(160deg, Theme.accent.with-alpha(0.16) 0%, Theme.panel 80%);
+                            border-width: 1px;
+                            border-color: Theme.accent.with-alpha(0.5);
+                            ai-box := VerticalLayout {
+                                padding: 10px;
+                                spacing: 8px;
+                                HorizontalLayout {
+                                    Text { text: "Элиза · мастерская промпта"; font-size: 12.5px; font-weight: 600; color: Theme.ink; vertical-alignment: center; horizontal-stretch: 1; }
+                                    IconBtn { width: 26px; height: 26px; d: "M6 6l12 12M18 6L6 18"; clicked => { root.ai-open = false; } }
+                                }
+                                ImField {
+                                    value: root.ask;
+                                    hint: "«девушка-рыцарь в дождь», «под Мияби», «в стиле гравюры»…";
+                                    edit(t) => { root.act("ask", t, 0); }
+                                    commit(t) => { root.act("assist", "new", 0); }
+                                }
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    Button { small: true; text: root.ai-busy ? "Пишет…" : "Написать новый"; about: "Элиза пишет промпт с нуля под выбранную модель по твоему пожеланию"; clicked => { if !root.ai-busy { root.act("assist", "new", 0); } } }
+                                    Button { small: true; kind: "ghost"; text: "Доработать мой"; about: "Элиза переделывает текущий промпт по пожеланию (пусто — просто подтянет под модель)"; clicked => { if !root.ai-busy { root.act("assist", "rework", 0); } } }
+                                    Rectangle { horizontal-stretch: 1; }
+                                }
+                            }
+                        }
+                        Head { text: "ЧТО ИСКЛЮЧИТЬ"; }
+                        ImText { height: 58px; value: root.negative; stamp: root.text-stamp; hint: "Чего избегать в кадре. При CFG 1 поле не влияет на результат."; edit(t) => { root.act("negative", t, 0); } }
+
+                        Head { text: "МОДЕЛЬ"; }
+                        Rectangle {
+                            height: 44px;
+                            border-radius: 11px;
+                            background: mta.has-hover || root.model-open ? Theme.panel-2 : Theme.panel;
+                            border-width: 1px;
+                            border-color: root.model-open ? Theme.accent.with-alpha(0.7) : Theme.line;
+                            mta := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.model-open = !root.model-open; } }
+                            Text { x: 12px; y: 5px; width: parent.width - 50px; text: root.model-title == "" ? "выбери модель из списка" : root.model-title; color: Theme.ink; font-size: 13.5px; font-weight: 600; overflow: elide; }
+                            Text { x: 12px; y: 24px; width: parent.width - 50px; text: root.model-sub; color: Theme.dim; font-size: 12px; overflow: elide; }
+                            Icon { x: parent.width - 30px; y: 13px; width: 18px; height: 18px; d: root.model-open ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"; tint: Theme.dim; }
+                        }
+                        if root.model-open: Rectangle {
+                            height: min(300px, root.models.length * 36px + 8px);
+                            border-radius: 11px;
+                            background: Theme.panel-solid;
+                            border-width: 1px;
+                            border-color: Theme.line-2;
+                            clip: true;
+                            Flickable {
+                                y: 4px;
+                                height: parent.height - 8px;
+                                content-height: root.models.length * 36px;
+                                for m[i] in root.models: Rectangle {
+                                    x: 4px;
+                                    y: i * 36px;
+                                    width: parent.width - 8px;
+                                    height: 34px;
+                                    border-radius: 8px;
+                                    background: m.on ? Theme.accent.with-alpha(0.22) : (mt.has-hover ? Theme.hover : transparent);
+                                    Text { x: 10px; width: parent.width - 160px; text: m.title; color: Theme.ink; font-size: 12.5px; font-weight: m.on ? 600 : 400; vertical-alignment: center; overflow: elide; }
+                                    Text { x: parent.width - 148px; width: 138px; text: m.sub; color: Theme.faint; font-size: 11px; horizontal-alignment: right; vertical-alignment: center; overflow: elide; }
+                                    mt := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.act("model", m.key, i); root.model-open = false; } }
+                                }
+                            }
+                        }
+
+                        if !root.comfy: Head { text: root.loras.length == 0 ? "LORA — ПОД ЭТУ БАЗУ НЕТ (ЕСТЬ ВО ВКЛАДКЕ «МАГАЗИН»)" : "LORA · ВЕС — ТЯГОЙ ИЛИ КОЛЁСИКОМ"; }
+                        if !root.comfy: VerticalLayout {
+                            spacing: 4px;
+                            for l[i] in root.loras: Rectangle {
+                                height: 34px;
+                                border-radius: 9px;
+                                background: l.on ? Theme.accent.with-alpha(0.16) : (lta.has-hover ? Theme.hover : Theme.panel);
+                                border-width: 1px;
+                                border-color: l.on ? Theme.accent.with-alpha(0.6) : Theme.line;
+                                Rectangle {
+                                    x: 9px; y: 9px; width: 16px; height: 16px; border-radius: 4px;
+                                    border-width: 1.5px; border-color: l.on ? Theme.accent : Theme.line-2;
+                                    background: l.on ? Theme.accent : transparent;
+                                    if l.on: Icon { x: 1px; y: 1px; width: 14px; height: 14px; d: "M5 12l5 5 9-10"; tint: Theme.on-accent; }
+                                }
+                                Text { x: 34px; width: parent.width - (l.on ? (l.has-examples ? 250px : 216px) : (l.has-examples ? 78px : 44px)); text: l.title; color: Theme.ink; font-size: 12px; vertical-alignment: center; overflow: elide; }
+                                lta := TouchArea { width: l.on ? parent.width - (l.has-examples ? 212px : 176px) : (l.has-examples ? parent.width - 40px : parent.width); mouse-cursor: MouseCursor.pointer; clicked => { root.act("lora", l.key, i); } }
+                                if l.has-examples: IconBtn {
+                                    x: parent.width - (l.on ? 206px : 34px); y: 3px; width: 28px; height: 28px;
+                                    d: "M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15.5 8.5h.01";
+                                    about: "Примеры этой LoRA";
+                                    clicked => { root.act("lora-examples", l.key, 0); }
+                                }
+                                if l.on: WeightSlider {
+                                    x: parent.width - 172px; width: 164px;
+                                    value: l.weight;
+                                    changed(v) => { root.act("weight", l.key, v); }
+                                    typed(text) => { root.act("weight-typed", l.key + "\n" + text, 0); }
+                                }
+                            }
+                        }
+
+                        if !root.comfy && root.tools.length > 0: Head { text: "СЛАЙДЕРЫ И ИНСТРУМЕНТЫ · ВЛЕВО — МЕНЬШЕ, ВПРАВО — БОЛЬШЕ"; }
+                        if !root.comfy: VerticalLayout {
+                            spacing: 4px;
+                            for l[i] in root.tools: Rectangle {
+                                height: 34px;
+                                border-radius: 9px;
+                                background: l.on ? Theme.gold.with-alpha(0.13) : (tta.has-hover ? Theme.hover : Theme.panel);
+                                border-width: 1px;
+                                border-color: l.on ? Theme.gold.with-alpha(0.6) : Theme.line;
+                                Icon { x: 9px; y: 8px; width: 18px; height: 18px; d: "M4 8h10M18 8h2M4 16h2M10 16h10M16 6v4M8 14v4"; tint: l.on ? Theme.gold : Theme.faint; }
+                                Text { x: 34px; width: parent.width - (l.on ? (l.has-examples ? 286px : 216px) : (l.has-examples ? 78px : 44px)); text: l.title; color: Theme.ink; font-size: 12px; vertical-alignment: center; overflow: elide; }
+                                tta := TouchArea { width: l.on ? parent.width - (l.has-examples ? 252px : 216px) : (l.has-examples ? parent.width - 40px : parent.width); mouse-cursor: MouseCursor.pointer; clicked => { root.act("lora", l.key, i); } }
+                                if l.has-examples: IconBtn {
+                                    x: parent.width - (l.on ? 248px : 34px); y: 3px; width: 28px; height: 28px;
+                                    d: "M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15.5 8.5h.01";
+                                    about: "Примеры этого слайдера или инструмента";
+                                    clicked => { root.act("lora-examples", l.key, 0); }
+                                }
+                                if l.on: WeightSlider {
+                                    x: parent.width - 212px; width: 204px;
+                                    value: l.weight; minimum: -2; maximum: 2; step: 0.1; bipolar: true; tint: Theme.gold;
+                                    changed(v) => { root.act("weight", l.key, v); }
+                                    typed(text) => { root.act("weight-typed", l.key + "\n" + text, 0); }
+                                }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            Head { text: "РАЗМЕР"; vertical-alignment: center; horizontal-stretch: 1; }
+                            Text { text: root.size-label; color: Theme.dim; font-size: 11.5px; vertical-alignment: center; }
+                        }
+                        HorizontalLayout {
+                            spacing: 4px;
+                            Pick { text: root.hold == "edit" ? "1 Мп" : "родной"; on: root.size-mode == ""; clicked => { root.act("size", "", 0); } }
+                            if root.hold != "edit": Pick { text: "1:1"; on: root.size-mode == "1:1"; clicked => { root.act("size", "1:1", 0); } }
+                            if root.hold != "edit": Pick { text: "3:4"; on: root.size-mode == "3:4"; clicked => { root.act("size", "3:4", 0); } }
+                            if root.hold != "edit": Pick { text: "2:3"; on: root.size-mode == "2:3"; clicked => { root.act("size", "2:3", 0); } }
+                            if root.hold != "edit": Pick { text: "9:16"; on: root.size-mode == "9:16"; clicked => { root.act("size", "9:16", 0); } }
+                            if root.hold != "edit": Pick { text: "4:3"; on: root.size-mode == "4:3"; clicked => { root.act("size", "4:3", 0); } }
+                            if root.hold != "edit": Pick { text: "16:9"; on: root.size-mode == "16:9"; clicked => { root.act("size", "16:9", 0); } }
+                            if root.hold == "edit": Pick { text: "4 Мп · 2K"; on: root.size-mode == "edit2k"; clicked => { root.act("size", "edit2k", 0); } }
+                            Pick { text: "свой"; on: root.size-mode == "custom"; clicked => { root.act("size", "custom", 0); } }
+                            Rectangle { horizontal-stretch: 1; }
+                        }
+                        if root.size-mode == "custom": HorizontalLayout {
+                            spacing: 8px;
+                            ImField { value: root.width-v; hint: "ширина"; suffix: "px"; edit(t) => { root.act("width", t, 0); } }
+                            Text { text: "×"; color: Theme.faint; font-size: 14px; vertical-alignment: center; }
+                            ImField { value: root.height-v; hint: "высота"; suffix: "px"; edit(t) => { root.act("height", t, 0); } }
+                        }
+                        HorizontalLayout {
+                            spacing: 10px;
+                            VerticalLayout {
+                                spacing: 6px;
+                                width: 150px;
+                                Head { text: "ШАГИ"; }
+                                if root.hold == "edit" || (root.model-title == "Qwen Image 2.1 Turbo · Sakura"): Text { text: "8 · Turbo"; color: Theme.ink; }
+                                if root.hold != "edit" && !(root.model-title == "Qwen Image 2.1 Turbo · Sakura"): ImField { value: root.steps; hint: "родные"; edit(t) => { root.act("steps", t, 0); } }
+                            }
+                            VerticalLayout {
+                                spacing: 6px;
+                                Head { text: "SEED"; }
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    ImField { value: root.seed; hint: "случайный"; edit(t) => { root.act("seed", t, 0); } }
+                                    IconBtn { d: "M4 4h16v16H4zM8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01"; about: "случайный"; clicked => { root.act("seed", "", 0); } }
+                                }
+                            }
+                        }
+
+                        if !root.comfy: Head { text: "ПРАВКА ФОТО · QWEN IMAGE 2.1 TURBO · 8 ШАГОВ"; }
+                        if !root.comfy: HorizontalLayout {
+                            spacing: 6px;
+                            Button { small: true; text: "Добавить фото · " + root.photos.length + "/10"; clicked => { root.act("photo-add", "", 0); } }
+                            if root.photos.length > 0: Button { small: true; kind: "ghost"; text: "Очистить"; clicked => { root.act("reference", "", 0); } }
+                            Pick { text: "Черновик"; on: root.size-mode == "quick"; clicked => { root.act("size", root.size-mode == "quick" ? "" : "quick", 0); } }
+                            Rectangle { horizontal-stretch: 1; }
+                        }
+                        if !root.comfy && root.hold == "edit": VerticalLayout {
+                            spacing: 5px;
+                            Text { text: "В промпте укажи, что взять с каждого фото по номеру. Первое задаёт пропорции. По умолчанию около 1 Мп, доступен свой размер."; color: Theme.dim; wrap: word-wrap; font-size: 12px; }
+                            for photo[i] in root.photos: HorizontalLayout {
+                                height: 46px; spacing: 6px;
+                                Image { width: 46px; source: photo.img; image-fit: contain; }
+                                Text { text: (i + 1) + (i == 0 ? " · Основа · " : " · ") + photo.title; horizontal-stretch: 1; overflow: elide; vertical-alignment: center; color: Theme.ink; font-size: 12px; }
+                                if i > 1: Button { small: true; kind: "ghost"; text: "Выше"; clicked => { root.act("photo-up", "", i); } }
+                                if i > 0: Button { small: true; kind: "ghost"; text: "Первым"; clicked => { root.act("photo-first", "", i); } }
+                                IconBtn { d: "M6 6l12 12M18 6L6 18"; about: "Убрать фото"; clicked => { root.act("photo-remove", "", i); } }
+                            }
+                        }
+                        if !root.comfy && root.reference != "" && root.hold != "edit": Rectangle {
+                            height: 72px;
+                            border-radius: 12px;
+                            background: Theme.panel;
+                            border-width: 1px;
+                            border-color: Theme.accent.with-alpha(0.5);
+                            Rectangle {
+                                x: 6px; y: 6px; width: 60px; height: 60px; border-radius: 8px; clip: true; background: Theme.panel-2;
+                                Image { width: parent.width; height: parent.height; source: root.ref-img; image-fit: cover; }
+                            }
+                            Text { x: 76px; y: 12px; width: parent.width - 120px; text: "Образец выбран"; color: Theme.ink; font-size: 12.5px; font-weight: 600; }
+                            Text { x: 76px; y: 32px; width: parent.width - 120px; text: root.reference; color: Theme.faint; font-size: 11px; overflow: elide; }
+                            IconBtn { x: parent.width - 40px; y: 19px; d: "M6 6l12 12M18 6L6 18"; about: "убрать образец"; clicked => { root.act("reference", "", 0); } }
+                        }
+                        if !root.comfy && root.reference == "": Text { text: "Без образца — рисует по одному промпту. Образец задаёт манеру, позу или персонажа."; color: Theme.faint; font-size: 11.5px; wrap: word-wrap; }
+                        if !root.comfy: HorizontalLayout {
+                            spacing: 6px;
+                            Button { small: true; kind: "ghost"; text: "Последняя"; about: "Взять образцом последнюю нарисованную картинку"; clicked => { root.act("reference-last", "", 0); } }
+                            Button { small: true; kind: "ghost"; text: "Из галереи"; about: "Открыть галерею: у выбранной картинки — кнопка «Образцом»"; clicked => { root.act("tab", "", 1); } }
+                            Button { small: true; kind: "ghost"; text: "Файл…"; about: "Выбрать картинку с диска"; clicked => { root.act("reference-file", "", 0); } }
+                            Rectangle { horizontal-stretch: 1; }
+                        }
+                        if !root.comfy && root.reference != "" && root.photos.length <= 1: HorizontalLayout {
+                            spacing: 4px;
+                            Pick { text: "манера"; on: root.hold == "style"; clicked => { root.act("hold", "style", 0); } }
+                            Pick { text: "поза"; on: root.hold == "structure"; clicked => { root.act("hold", "structure", 0); } }
+                            Pick { text: "персонаж"; on: root.hold == "character"; clicked => { root.act("hold", "character", 0); } }
+                            Pick { text: "правка"; on: root.hold == "edit"; clicked => { root.act("hold", "edit", 0); } }
+                            Pick { text: "вольно"; on: root.hold == ""; clicked => { root.act("hold", "", 0); } }
+                            Rectangle { horizontal-stretch: 1; }
+                        }
+                        Rectangle { height: 10px; }
+                    }
+                  }
+              }
+              Button {
+                  width: parent.width;
+                  height: 46px;
+                  enabled: !root.busy && !root.loading;
+                  text: root.busy ? "Рисую…" : root.loading ? "Загружаю модели…" :
+                      root.catalog-error != "" ? "Повторить загрузку каталога" :
+                      root.models.length == 0 ? "Обновить каталог моделей" :
+                      (root.comfy ? "Нарисовать в ComfyUI" : "Нарисовать");
+                  clicked => { root.act(root.catalog-error == "" && root.models.length > 0 ? "draw" : "reload-catalog", "", 0); }
+              }
+              Text {
+                  text: root.catalog-error == "" ? root.status : root.catalog-error;
+                  color: root.catalog-error == "" ? Theme.dim : Theme.red;
+                  font-size: 13px; max-height: 54px; wrap: word-wrap; overflow: elide;
+              }
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+                border-radius: 18px;
+                background: Theme.panel;
+                border-width: 1px;
+                border-color: Theme.line;
+                clip: true;
+                if root.has-result: Image { x: 14px; y: 14px; width: parent.width - 28px; height: parent.height - 96px; source: root.result; image-fit: contain; }
+                if !root.has-result: VerticalLayout {
+                    alignment: center;
+                    spacing: 10px;
+                    Icon { width: 56px; height: 56px; x: (parent.width - 56px) / 2; d: "M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15.5 8.5h.01"; tint: Theme.faint; }
+                    Text {
+                        text: root.busy ? "Генерация изображения" : "Предпросмотр";
+                        color: Theme.ink; font-size: 18px; font-weight: 600; horizontal-alignment: center;
+                    }
+                    Text {
+                        text: root.busy ? root.status : root.loading ? "Загружаю каталог…" :
+                            root.catalog-error != "" ? "Повтори загрузку каталога. Текст сохранён в форме." :
+                            root.model-title != "" ? root.model-title : root.models.length == 0 ? "Каталог пуст. Проверь вкладку «Установленные»." : "Выбери модель.";
+                        color: Theme.dim; font-size: 14px; horizontal-alignment: center; wrap: word-wrap; overflow: elide; max-height: 64px;
+                    }
+                }
+                if root.has-result: HorizontalLayout {
+                    y: parent.height - 74px;
+                    height: 32px;
+                    padding-left: 14px;
+                    padding-right: 14px;
+                    spacing: 6px;
+                    Button { small: true; text: "Ещё вариант"; about: "Тот же промпт и модель, новый seed"; clicked => { if !root.busy { root.act("again", "", 0); } } }
+                    if !root.comfy: Button { small: true; kind: "ghost"; text: "Образцом"; about: "Взять эту картинку образцом"; clicked => { root.act("reference-last", "", 0); } }
+                    Button { small: true; kind: "ghost"; text: "Папка"; about: "Открыть папку с картинкой"; clicked => { root.act("open-folder", "", 0); } }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+                Text { x: 14px; y: parent.height - 36px; width: parent.width - 28px; height: 30px; text: root.result-info; color: Theme.faint; font-size: 11px; wrap: word-wrap; overflow: elide; }
+            }
+        }
+
+        if root.tab == 1: HorizontalLayout {
+            vertical-stretch: 1;
+            padding-left: 24px;
+            padding-right: 24px;
+            padding-bottom: 14px;
+            spacing: 16px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 10px;
+                HorizontalLayout {
+                    spacing: 4px;
+                    Pick { text: "все"; on: root.gallery-by == ""; clicked => { root.act("gallery-by", "", 0); } }
+                    Pick { text: "студия"; on: root.gallery-by == "студия"; clicked => { root.act("gallery-by", "студия", 0); } }
+                    Pick { text: "чат"; on: root.gallery-by == "чат"; clicked => { root.act("gallery-by", "чат", 0); } }
+                    Pick { text: "учёба Элизы"; on: root.gallery-by == "учёба"; clicked => { root.act("gallery-by", "учёба", 0); } }
+                    Pick { text: "ComfyUI"; on: root.gallery-by == "ComfyUI"; clicked => { root.act("gallery-by", "ComfyUI", 0); } }
+                    Rectangle { width: 10px; }
+                    Text { text: root.gallery-note; color: Theme.faint; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                }
+                Rectangle {
+                    vertical-stretch: 1;
+                    fl8 := Flickable {
+                        width: parent.width;
+                        height: parent.height;
+                        vertical-stretch: 1;
+                        property <int> cols: max(1, Math.floor((self.width / 1px + 10) / 190));
+                        property <length> tile: (self.width - (self.cols - 1) * 10px) / self.cols;
+                        property <length> cell-h: self.tile + 50px;
+                        content-height: Math.ceil(root.gallery.length / self.cols) * self.cell-h + (root.gallery-more ? 56px : 0px);
+                        for g[i] in root.gallery: Rectangle {
+                            opacity: ScrollFade.k(self.y + fl8.content-y, self.height, fl8.height);
+                            x: Math.mod(i, parent.cols) * (parent.tile + 10px);
+                            y: Math.floor(i / parent.cols) * parent.cell-h;
+                            width: parent.tile;
+                            height: parent.cell-h - 10px;
+                            border-radius: 12px;
+                            background: g.path == root.passport-path ? Theme.accent.with-alpha(0.22) : (gt.has-hover ? Theme.hover : Theme.panel);
+                            border-width: 1px;
+                            border-color: g.path == root.passport-path ? Theme.accent : (gt.has-hover ? Theme.line-2 : Theme.line);
+                            Rectangle {
+                                x: 7px; y: 7px; width: parent.width - 14px; height: parent.height - 52px; border-radius: 8px; clip: true; background: Theme.panel-2;
+                                border-width: 1px; border-color: #ffffff1c; drop-shadow-blur: 14px; drop-shadow-offset-y: 4px; drop-shadow-color: #00000090;
+                                Image { width: parent.width; height: parent.height; source: g.img; image-fit: cover; }
+                            }
+                            Text { x: 9px; y: parent.height - 41px; width: parent.width - 18px; text: g.title == "" ? "—" : g.title; color: Theme.ink; font-size: 11.5px; overflow: elide; }
+                            Text { x: 9px; y: parent.height - 24px; width: parent.width - 18px; text: g.sub; color: Theme.faint; font-size: 10.5px; overflow: elide; }
+                            gt := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.act("passport", g.path, i); } double-clicked => { Civ.act("view", g.path, i); } }
+                        }
+                        if root.gallery-more: Button {
+                            x: (parent.width - self.width) / 2;
+                            y: Math.ceil(root.gallery.length / parent.cols) * parent.cell-h + 10px;
+                            small: true; kind: "ghost"; text: "Показать ещё";
+                            clicked => { root.act("gallery-more", "", 0); }
+                        }
+                    }
+                }
+            }
+            Rectangle {
+                width: 370px;
+                border-radius: 18px;
+                background: Theme.panel;
+                border-width: 1px;
+                border-color: Theme.line;
+                clip: true;
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 8px;
+                    if root.passport-path != "": Rectangle {
+                        height: 240px;
+                        property <float> sw: max(1, root.passport-img.width);
+                        property <float> sh: max(1, root.passport-img.height);
+                        property <float> k: min(self.width / 1px / self.sw, 228 / self.sh);
+                        Rectangle {
+                            width: parent.sw * parent.k * 1px;
+                            height: parent.sh * parent.k * 1px;
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                            border-radius: 10px;
+                            clip: true;
+                            border-width: 1px;
+                            border-color: #ffffff1c;
+                            drop-shadow-blur: 16px;
+                            drop-shadow-offset-y: 4px;
+                            drop-shadow-color: #000000a0;
+                            Image { width: parent.width; height: parent.height; source: root.passport-img; image-fit: cover; }
+                        }
+                    }
+                    Rectangle {
+                        vertical-stretch: 1;
+                        fl7 := Flickable {
+                            mouse-drag-pan-enabled: false;
+                            width: parent.width;
+                            height: parent.height;
+                            vertical-stretch: 1;
+                            content-height: pt.preferred-height + 6px;
+                            pt := TextInput {
+                                width: parent.width;
+                                read-only: true;
+                                single-line: false;
+                                wrap: word-wrap;
+                                text: root.passport == "" ? "Нажми на картинку — здесь будет её паспорт: модель, промпт, числа. Двойной щелчок — открыть во весь экран." : root.passport;
+                                color: Theme.dim;
+                                font-size: 11.5px;
+                                selection-background-color: Theme.accent.with-alpha(0.4);
+                                key-pressed(e) => { if e.modifiers.control { if e.text == "с" || e.text == "С" { self.copy(); return accept; } if e.text == "ф" || e.text == "Ф" { self.select-all(); return accept; } } reject }
+                            }
+                        }
+                    }
+                    if root.passport-path != "": HorizontalLayout {
+                        spacing: 6px;
+                        Button { small: true; text: "Повторить"; about: "Перенести промпт, модель и числа во вкладку «Рисовать»"; clicked => { root.act("repeat", root.passport-path, 0); } }
+                        Button { small: true; kind: "ghost"; text: "Образцом"; about: "Взять эту картинку образцом во вкладке «Рисовать»"; clicked => { root.act("as-reference", root.passport-path, 0); } }
+                        Button { small: true; kind: "ghost"; text: "Папка"; about: "Открыть папку с картинкой"; clicked => { root.act("open-folder", root.passport-path, 0); } }
+                        Rectangle { horizontal-stretch: 1; }
+                        Button { small: true; kind: Civ.del-path == root.passport-path ? "danger" : "ghost"; text: Civ.del-path == root.passport-path ? "Точно?" : "Удалить"; about: "В корзину вместе с паспортом"; clicked => { Civ.act("gallery-delete", root.passport-path, 0); } }
+                    }
+                }
+            }
+        }
+
+        if root.tab == 2: FeedTab { vertical-stretch: 1; }
+        if root.tab == 3: ShopTab { vertical-stretch: 1; }
+        if root.tab == 4: InstalledTab { vertical-stretch: 1; }
+
+        if root.tab == 5: VerticalLayout {
+            vertical-stretch: 1;
+            padding-left: 24px;
+            padding-right: 24px;
+            padding-bottom: 14px;
+            spacing: 12px;
+            Rectangle {
+                height: about.preferred-height;
+                border-radius: 14px;
+                background: @linear-gradient(160deg, Theme.gold.with-alpha(0.12) 0%, Theme.panel 70%);
+                border-width: 1px;
+                border-color: Theme.line;
+                about := HorizontalLayout {
+                    padding: 14px;
+                    spacing: 14px;
+                    Icon { width: 30px; height: 30px; d: "M4 6l8-3 8 3-8 3zM7 8v5c0 1.7 2.2 3 5 3s5-1.3 5-3V8M20 6v6"; tint: Theme.gold; }
+                    VerticalLayout {
+                        spacing: 4px;
+                        Text { text: "Как Элиза учится рисовать"; color: Theme.ink; font-size: 14px; font-weight: 600; }
+                        Text {
+                            text: "В простое она берёт на Civitai картинку, нарисованную одной из наших моделей, разбирает её глазами вместе с промптом и выносит приём. До трёх раз в день пробует его сама и сравнивает с образцом. Приёмы с оценкой от 2,5 из 5 сами попадают в промпты, которые она пишет.";
+                            color: Theme.dim; font-size: 12px; wrap: word-wrap;
+                        }
+                        Text { text: root.tech-note; color: Theme.faint; font-size: 11.5px; wrap: word-wrap; }
+                    }
+                }
+            }
+            Rectangle {
+                vertical-stretch: 1;
+                fl6 := Flickable {
+                    width: parent.width;
+                    height: parent.height;
+                    vertical-stretch: 1;
+                    content-height: root.techs.length * 92px;
+                    for t[i] in root.techs: Rectangle {
+                        opacity: ScrollFade.k(self.y + fl6.content-y, self.height, fl6.height);
+                        y: i * 92px;
+                        height: 84px;
+                        border-radius: 12px;
+                        background: Theme.panel;
+                        border-width: 1px;
+                        border-color: Theme.line;
+                        Text { x: 14px; y: 8px; width: parent.width - 28px; text: t.title; color: Theme.ink; font-size: 13.5px; font-weight: 600; overflow: elide; }
+                        Text { x: 14px; y: 28px; width: parent.width - 28px; height: 32px; text: t.note; color: Theme.dim; font-size: 11.5px; wrap: word-wrap; overflow: elide; }
+                        Text { x: 14px; y: 62px; width: parent.width - 28px; text: t.sub; color: Theme.faint; font-size: 11px; overflow: elide; }
+                    }
+                }
+            }
+        }
+    }
+
+    if Civ.page-open: ModelSheet { }
+    if Civ.shot-open: ShotSheet { }
+    if Civ.view-open: Viewer { }
+}

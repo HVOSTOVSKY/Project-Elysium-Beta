@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>«Дыши» — сеть датчиков воздуха на балконах</title>
+<!-- Place an animated illustration behind a short headline. Relate motion to the subject and provide a still view for reduced motion. -->
+
+<style>
+:root{
+  --bg:#0c1311; --panel:#121c19; --ink:#e8efe9; --dim:#8a9a92; --line:#223330;
+  --good:#5cc98a; --mid:#e9c547; --bad:#e8634a; --gate:#e8efe9;
+  --display:Tektur,"Arial Black",sans-serif; --mono:"JetBrains Mono",ui-monospace,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font:400 16px/1.55 var(--mono);-webkit-font-smoothing:antialiased;overflow-x:hidden}
+.wrap{max-width:1280px;margin:0 auto;padding:0 clamp(16px,4vw,48px)}
+
+.hero{position:relative;min-height:100svh;display:grid;grid-template-columns:5fr 7fr;align-items:center;gap:clamp(16px,3vw,40px)}
+.copy{position:relative;z-index:2;padding:clamp(80px,12vh,120px) 0 40px}
+.brand{font:700 18px/1 var(--display);letter-spacing:.02em;display:flex;align-items:center;gap:10px}
+.brand i{width:12px;height:12px;border-radius:50%;background:var(--good);box-shadow:0 0 0 4px rgba(92,201,138,.2)}
+h1{font:700 clamp(38px,4.8vw,72px)/1 var(--display);letter-spacing:-.01em;margin:28px 0 18px;text-wrap:balance}
+.lede{color:var(--dim);font-size:16px;max-width:42ch}
+.lede b{color:var(--ink);font-weight:600}
+.cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}
+.btn{display:inline-flex;align-items:center;min-height:48px;padding:0 20px;border:1px solid var(--line);color:var(--ink);
+  text-decoration:none;font:600 14px/1 var(--mono);border-radius:4px}
+.btn.main{background:var(--good);border-color:var(--good);color:#07110c}
+.btn:focus-visible{outline:2px solid var(--mid);outline-offset:3px}
+
+.board{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;align-items:end;margin-top:36px;padding-top:14px;border-top:1px solid var(--line);max-width:420px}
+.board b{font:700 clamp(46px,5vw,72px)/.9 var(--display);font-variant-numeric:tabular-nums;color:var(--mid);min-width:2.2ch}
+.board span{color:var(--dim);font-size:13px}
+
+.map{position:relative;align-self:stretch;min-height:520px}
+#net{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:crosshair}
+.tip{position:absolute;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:6px 9px;font-size:12px;
+  white-space:nowrap;opacity:0;transition:opacity .15s;z-index:3}
+.legend{position:absolute;right:0;bottom:24px;display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--dim);z-index:2}
+.legend span{display:flex;align-items:center;gap:6px}
+.legend i{width:10px;height:10px;border-radius:50%}
+.legend i.q{border-radius:0;background:var(--gate)}
+
+section{padding:clamp(64px,10vw,130px) 0;border-top:1px solid var(--line)}
+h2{font:700 clamp(28px,3.4vw,48px)/1.05 var(--display);max-width:20ch;text-wrap:balance}
+.chain{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;gap:16px;align-items:stretch;margin-top:40px}
+.link{border:1px solid var(--line);border-radius:4px;padding:18px;background:var(--panel)}
+.link h3{font:700 18px/1.2 var(--display);margin-bottom:8px}
+.link p{color:var(--dim);font-size:14px}
+.link small{display:block;margin-top:12px;color:var(--good);font-size:12px}
+.arrow{align-self:center;color:var(--dim);font:400 22px/1 var(--mono)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:clamp(40px,6vw,72px);border-top:1px solid var(--ink);padding-top:16px}
+.stats b{display:block;font:700 clamp(34px,4vw,56px)/1 var(--display);font-variant-numeric:tabular-nums}
+.stats span{color:var(--dim);font-size:13px}
+footer{padding:28px 0;border-top:1px solid var(--line);color:var(--dim);font-size:13px}
+
+@media(max-width:900px){
+  .hero{grid-template-columns:1fr;min-height:auto}
+  .copy{padding-bottom:0}
+  .map{min-height:420px}
+  .legend{left:0;right:auto}
+  .chain{grid-template-columns:1fr}.arrow{transform:rotate(90deg);justify-self:start;margin-left:18px}
+  .stats{grid-template-columns:repeat(2,1fr)}
+}
+</style>
+</head>
+<body>
+<header class="wrap hero">
+  <div class="copy">
+    <div class="brand"><i></i>Дыши</div>
+    <h1>Воздух у каждого двора, а не у одной станции на весь город</h1>
+    <p class="lede"><b>212 датчиков</b> на балконах жителей Заречного района. Каждую минуту —
+      мелкая пыль PM2.5, температура и влажность. Данные открыты всем.</p>
+    <div class="cta"><a class="btn main" href="#how" data-magnet="12">Поставить датчик на балкон</a>
+      <a class="btn" href="#how">Как это устроено</a></div>
+    <div class="board" aria-live="polite"><b id="now">18</b>
+      <span>мкг/м³ PM2.5 — среднее по району<br>обновлено <span id="ago">только что</span></span></div>
+  </div>
+  <div class="map">
+    <canvas id="net" aria-label="Схема сети датчиков: точки — датчики, цвет — уровень пыли"></canvas>
+    <div class="tip" id="tip"></div>
+    <div class="legend"><span><i style="background:var(--good)"></i>до 15 — норма ВОЗ</span><span><i style="background:var(--mid)"></i>15–35</span>
+      <span><i style="background:var(--bad)"></i>выше 35</span><span><i class="q"></i>шлюз</span></div>
+  </div>
+</header>
+
+<section id="how"><div class="wrap">
+  <h2>Три звена, и в каждом можно разобраться за вечер</h2>
+  <div class="chain">
+    <div class="link"><h3>Датчик</h3><p>Лазерный счётчик частиц и плата с Wi-Fi в коробке размером с мыльницу. Питание — от розетки на балконе.</p><small>≈ 2 400 ₽ деталями</small></div>
+    <span class="arrow">→</span>
+    <div class="link"><h3>Соседи и шлюз</h3><p>Если у датчика нет Wi-Fi, он передаёт данные через соседние по радиосети до ближайшего из трёх шлюзов.</p><small>до 400 м между соседями</small></div>
+    <span class="arrow">→</span>
+    <div class="link"><h3>Открытая карта</h3><p>Значения раз в минуту на карте и в открытом API. Раз в месяц — отчёт для администрации района.</p><small>выгрузка CSV за любой период</small></div>
+  </div>
+  <div class="stats">
+    <div><b data-odometer="212">212</b><span>датчиков в сети</span></div>
+    <div><b data-odometer="3">3</b><span>шлюза</span></div>
+    <div><b data-odometer="97">97</b><span>% минут без пропусков за август</span></div>
+    <div><b data-odometer="41">41</b><span>дней выше нормы ВОЗ с января</span></div>
+  </div>
+</div></section>
+
+<footer><div class="wrap">«Дыши» · инициатива жителей · код и схемы открыты</div></footer>
+
+<script>
+(()=>{
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+let seed=7; const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const STREETS=['Заречная','Садовая','Лесная','Мира','Речная','Школьная','Полевая','Заводская','Кленовая','Новая'];
+const cv=document.getElementById('net'), ctx=cv.getContext('2d'), tip=document.getElementById('tip');
+const col=v=>v<15?'#5cc98a':v<35?'#e9c547':'#e8634a';
+let W,H,nodes=[],gates=[],edges=[],packets=[],hover=null;
+
+function build(){
+  const d=Math.min(devicePixelRatio||1,2);
+  W=cv.clientWidth; H=cv.clientHeight; cv.width=W*d; cv.height=H*d; ctx.setTransform(d,0,0,d,0,0);
+  seed=7; nodes=[];
+  const n=W<600?110:212;
+  for(let i=0;i<n;i++){
+    const x=.04+rnd()*.92, y=.06+rnd()*.88;
+    const river=.5+.12*Math.sin(x*6);
+    if(Math.abs(y-river)<.035){i--;continue}
+    const east=Math.max(0,x-.7)*90;
+    const v=Math.round(6+rnd()*14+east+(rnd()<.05?20:0));
+    nodes.push({x:x*W,y:y*H,v,addr:`${STREETS[Math.floor(rnd()*STREETS.length)]}, ${1+Math.floor(rnd()*60)}`});
+  }
+  gates=[[.22,.3],[.55,.72],[.8,.25]].map(([x,y])=>({x:x*W,y:y*H}));
+  edges=[];
+  nodes.forEach((a,i)=>{
+    const near=nodes.map((b,j)=>[j,Math.hypot(a.x-b.x,a.y-b.y)]).filter(([j])=>j!==i).sort((p,q)=>p[1]-q[1]).slice(0,2);
+    near.forEach(([j])=>{if(i<j||!edges.some(e=>e[0]===j&&e[1]===i))edges.push([i,j])});
+    a.gate=gates.reduce((m,g,k)=>Math.hypot(a.x-g.x,a.y-g.y)<Math.hypot(a.x-gates[m].x,a.y-gates[m].y)?k:m,0);
+  });
+  draw();
+}
+function draw(){
+  ctx.clearRect(0,0,W,H);
+
+  ctx.beginPath();
+  for(let x=0;x<=W;x+=8){const y=(.5+.12*Math.sin(x/W*6))*H; x?ctx.lineTo(x,y):ctx.moveTo(x,y)}
+  ctx.strokeStyle='rgba(120,170,190,.18)'; ctx.lineWidth=18; ctx.stroke();
+
+  ctx.lineWidth=1; ctx.strokeStyle='rgba(232,239,233,.09)';
+  ctx.beginPath(); edges.forEach(([i,j])=>{ctx.moveTo(nodes[i].x,nodes[i].y);ctx.lineTo(nodes[j].x,nodes[j].y)}); ctx.stroke();
+
+  packets.forEach(p=>{const x=p.a.x+(p.b.x-p.a.x)*p.t, y=p.a.y+(p.b.y-p.a.y)*p.t;
+    ctx.fillStyle='rgba(232,239,233,.85)'; ctx.fillRect(x-1.5,y-1.5,3,3)});
+
+  nodes.forEach(nd=>{ctx.beginPath();ctx.arc(nd.x,nd.y,nd===hover?6:3.2,0,7);ctx.fillStyle=col(nd.v);ctx.fill()});
+
+  gates.forEach(g=>{ctx.fillStyle='#e8efe9';ctx.fillRect(g.x-6,g.y-6,12,12);ctx.strokeStyle='rgba(232,239,233,.35)';ctx.strokeRect(g.x-11,g.y-11,22,22)});
+}
+function tick(){
+  if(Math.random()<.5&&packets.length<40){const a=nodes[Math.floor(Math.random()*nodes.length)];
+    packets.push({a,b:gates[a.gate],t:0,s:.004+Math.random()*.006})}
+  packets.forEach(p=>p.t+=p.s); packets=packets.filter(p=>p.t<1);
+  draw(); requestAnimationFrame(tick);
+}
+addEventListener('resize',build); build();
+if(!still)requestAnimationFrame(tick);
+cv.addEventListener('pointermove',e=>{
+  const r=cv.getBoundingClientRect(), x=e.clientX-r.left, y=e.clientY-r.top;
+  hover=nodes.reduce((m,nd)=>{const d=Math.hypot(nd.x-x,nd.y-y);return d<14&&(!m||d<m.d)?Object.assign(nd,{d}):m},null);
+  if(hover){tip.style.opacity=1;tip.style.left=Math.min(hover.x+12,W-170)+'px';tip.style.top=(hover.y-34)+'px';
+    tip.textContent=`${hover.addr} · ${hover.v} мкг/м³`}else tip.style.opacity=0;
+  if(still)draw();
+});
+cv.addEventListener('pointerleave',()=>{hover=null;tip.style.opacity=0;if(still)draw()});
+
+const now=document.getElementById('now'), ago=document.getElementById('ago');
+let last=Date.now(), val=18;
+function scramble(to){
+  if(still){now.textContent=to;return}
+  let f=0; const iv=setInterval(()=>{now.textContent=f<10?String(10+Math.floor(Math.random()*40)):to; if(++f>10)clearInterval(iv)},45);
+}
+setInterval(()=>{val=Math.max(12,Math.min(26,val+Math.round((Math.random()-.5)*4)));scramble(String(val));last=Date.now()},6000);
+setInterval(()=>{const s=Math.round((Date.now()-last)/1000);ago.textContent=s<2?'только что':`${s} с назад`},1000);
+
+document.querySelectorAll('[data-magnet]').forEach(el=>{
+  if(still)return; const f=+el.dataset.magnet||12;
+  el.style.transition='transform .25s cubic-bezier(.2,.7,.3,1)';
+  el.addEventListener('pointermove',e=>{const r=el.getBoundingClientRect();
+    el.style.transform=`translate(${(e.clientX-r.left-r.width/2)/r.width*f}px,${(e.clientY-r.top-r.height/2)/r.height*f}px)`});
+  el.addEventListener('pointerleave',()=>el.style.transform='');
+});
+
+document.querySelectorAll('[data-odometer]').forEach(el=>{
+  const t=+el.dataset.odometer; if(still)return;
+  el.textContent='0';
+  const io=new IntersectionObserver(es=>{if(!es[0].isIntersecting)return;io.disconnect();
+    const t0=performance.now();const step=n=>{const p=Math.min(1,(n-t0)/1400);
+      el.textContent=Math.round(t*(1-Math.pow(1-p,4)));if(p<1)requestAnimationFrame(step)};requestAnimationFrame(step)},{threshold:.5});
+  io.observe(el);
+});
+})();
+</script>
+</body></html>

@@ -1,0 +1,81 @@
+/* Eliza panel corner widget (static/avatar.js) */
+.ely-av{position:fixed; right:18px; bottom:86px; z-index:40;
+  width:var(--ely-w,230px); display:flex; flex-direction:column; align-items:center;
+  pointer-events:none; user-select:none; -webkit-user-select:none}
+/* Hidden mode keeps only the circular portrait. */
+.ely-av.ely-halo-only{display:none}
+.halo .ely-av.ely-halo-only{display:flex}
+.ely-av .ely-stage{width:100%; aspect-ratio:400/560; pointer-events:auto; cursor:default;
+  filter:drop-shadow(0 10px 28px rgba(0,0,0,.55))}
+.ely-av .ely-stage svg{width:100%; height:100%; display:block; overflow:visible}
+.ely-av .ely-stage svg *{transition:none}
+.ely-av .ely-status{pointer-events:none; margin-top:-14px; max-width:100%;
+  font:500 12px/1.3 var(--display,"Unbounded",sans-serif); letter-spacing:.02em;
+  color:var(--teal,#f4b8ca); background:var(--panel,rgba(26,24,26,.95));
+  border:1px solid var(--line-2,#4a3a44); border-radius:999px; padding:5px 12px;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.ely-av .ely-status:empty{display:none}
+.ely-av .ely-ctl{pointer-events:auto; display:flex; flex-wrap:nowrap; gap:5px; margin-top:8px;
+  opacity:.0; transform:translateY(-4px); transition:opacity .2s, transform .2s}
+.ely-av:hover .ely-ctl, .ely-av:focus-within .ely-ctl,
+.ely-av[data-state="listening"] .ely-ctl{opacity:1; transform:none}
+.ely-av .ely-ctl button{font:500 12px/1.3 var(--display,"Unbounded",sans-serif); white-space:nowrap;
+  color:var(--ink,#f1f1f1); background:var(--panel-2,#211f21);
+  border:1px solid var(--line-2,#4a3a44); border-radius:999px; padding:7px 10px;
+  display:inline-flex; align-items:center; gap:6px; cursor:pointer}
+.ely-av .ely-ctl button:hover{border-color:var(--blush,#c16c8a)}
+.ely-av .ely-ctl .ely-mic{touch-action:none;background:#f4b8ca;color:#29172b; border-color:transparent; padding:7px 12px}
+.ely-av[data-state="listening"] .ely-mic{box-shadow:0 0 0 4px rgba(244,184,202,.25); animation:elyPulse 1.1s ease-in-out infinite}
+@keyframes elyPulse{50%{box-shadow:0 0 0 8px rgba(244,184,202,.08)}}
+.ely-av .ely-ctl button[hidden]{display:none}
+/* Collapsed portrait */
+.ely-av.ely-collapsed{width:76px}
+.ely-av.ely-collapsed .ely-stage{aspect-ratio:1; border-radius:50%; overflow:hidden; cursor:pointer;
+  background:var(--panel-2,#211f21); border:1px solid var(--line-2,#4a3a44)}
+.ely-av.ely-collapsed .ely-status{display:none}
+.ely-av.ely-collapsed .ely-ctl{flex-direction:column}
+.ely-av.ely-collapsed .ely-mode{display:none}
+@media (max-width:640px){ .ely-av{width:150px; right:10px; bottom:96px} .ely-av:not(.ely-desk) .ely-ctl .ely-mode{display:none} }
+.ely-av .ely-ctl button[hidden]{display:none}
+.ely-av :focus-visible{outline:3px solid #fff;outline-offset:1px;box-shadow:0 0 0 6px #332653}
+.ely-av .ely-ctl button{min-height:34px;justify-content:center}
+.ely-av.ely-desk .ely-ctl{max-width:100%;flex-wrap:wrap;justify-content:center}
+@media (hover:none){.ely-av .ely-ctl{opacity:1;transform:none}}
+
+@media (prefers-reduced-motion: reduce){ .ely-av .ely-ctl{transition:none} .ely-av[data-state="listening"] .ely-mic{animation:none} }
+
+/* Panel preferences */
+.ely-cfg .ely-grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:12px 16px; margin:10px 0}
+.ely-cfg label{display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--dim,#c3b3bb)}
+.ely-cfg select{font:inherit; color:var(--ink,#f1f1f1); background:var(--panel-2,#211f21);
+  border:1px solid var(--line-2,#4a3a44); border-radius:10px; padding:8px 10px}
+
+/* Transparent desktop window (/avatar) */
+html.ely-desktop, html.ely-desktop body{background:transparent; margin:0; height:100%; overflow:hidden}
+.ely-av.ely-desk{position:fixed; top:0; left:0; right:0; bottom:0; width:auto; justify-content:flex-end; padding-bottom:6px}
+.ely-av.ely-desk .ely-stage{flex:1; min-height:0; width:100%; aspect-ratio:auto; filter:drop-shadow(0 6px 18px rgba(0,0,0,.6))}
+.ely-desk-grip{position:fixed; top:0; left:0; right:0; height:24px; z-index:50; cursor:grab;
+  background:linear-gradient(rgba(26,24,26,.0),rgba(26,24,26,0)); transition:background .2s}
+html.ely-desktop body:hover .ely-desk-grip{background:linear-gradient(rgba(193,108,138,.35),rgba(193,108,138,0))}
+
+/* Use the 3D canvas instead of the portrait. */
+.ely-av .ely-stage .ely-canvas{width:100%; height:100%; display:block}
+.ely-av.ely-3d .ely-stage{filter:none}
+.ely-still{display:block; width:100%; aspect-ratio:1; object-fit:cover; border-radius:50%;
+  background:radial-gradient(circle at 50% 30%,var(--glow-b,#e0709a),var(--sky-2,#1b1033))}
+/* Full-screen desktop canvas */
+.ely-av.ely-body{position:fixed; top:0; left:0; right:0; bottom:0; width:auto; pointer-events:none}
+.ely-av.ely-body .ely-stage{position:absolute; inset:0; width:100%; height:100%; aspect-ratio:auto; pointer-events:auto}
+.ely-av.ely-body .ely-ctl{display:none}
+.ely-av.ely-body .ely-status{position:fixed; margin:0; transform:translate(-50%,-100%); max-width:340px; white-space:normal}
+
+/* Companion menu opens on click. */
+.ely-av .ely-stage{cursor:pointer}
+.ely-av .ely-quick{pointer-events:auto; display:flex; flex-wrap:wrap; gap:6px; justify-content:center;
+  margin:-6px 0 8px; padding:8px; border-radius:14px; background:var(--panel, rgba(20,16,32,.86));
+  border:1px solid var(--line, rgba(255,255,255,.12)); box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.ely-av .ely-quick[hidden]{display:none}
+.ely-av .ely-quick button{font:inherit; font-size:.82rem; padding:5px 9px; border-radius:999px; cursor:pointer;
+  color:var(--ink, #eee); background:var(--chip, rgba(255,255,255,.06)); border:1px solid var(--line, rgba(255,255,255,.14))}
+.ely-av .ely-quick button:hover{border-color:var(--teal, #9fb4ff)}
+.ely-av.ely-collapsed .ely-quick{display:none}

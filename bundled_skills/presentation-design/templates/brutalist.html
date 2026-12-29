@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ЗИНФЕСТ — ярмарка самиздата, 10 октября</title>
+<!-- Use heavy borders, square corners and overlapping labels. Keep the date, location and headline readable at narrow widths. -->
+
+<style>
+:root{
+  --paper:#ebe6d6; --ink:#0b0b0b; --pink:#ff2d78; --blue:#1638ff; --white:#fffdf6;
+  --display:"Dela Gothic One",Impact,sans-serif; --body:"PT Mono","Courier New",monospace;
+  --b:4px solid var(--ink);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--paper);color:var(--ink);font:400 16px/1.5 var(--body);
+  padding:clamp(10px,2.4vw,34px);
+
+  background-image:radial-gradient(rgba(0,0,0,.07) 1px,transparent 1.2px);
+  background-size:5px 5px}
+.sheet{max-width:1240px;margin:0 auto;border:var(--b);background:var(--paper);
+  box-shadow:10px 10px 0 var(--ink)}
+
+.top{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px 18px;
+  border-bottom:var(--b);padding:10px 16px;font-weight:700;font-size:13px;text-transform:uppercase}
+.top b{background:var(--ink);color:var(--paper);padding:1px 8px}
+
+.head{display:grid;grid-template-columns:8fr 4fr;border-bottom:var(--b)}
+.shout{padding:clamp(22px,4vw,56px) clamp(16px,3.4vw,46px);border-right:var(--b);
+  position:relative;overflow:hidden;min-width:0}
+h1{font:400 clamp(40px,6.6vw,100px)/.86 var(--display);text-transform:uppercase;
+  letter-spacing:-.03em;text-shadow:.06em .06em 0 var(--pink);max-width:calc(100% - 6px)}
+h1 span{display:block;font-size:.34em;line-height:1.08;letter-spacing:0;text-shadow:none;
+  margin-top:.4em;max-width:17ch}
+.dates{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px;margin-top:22px}
+.dates strong{font:400 clamp(34px,5.4vw,78px)/1 var(--display);background:var(--ink);
+  color:var(--paper);padding:.04em .16em}
+.dates em{font-style:normal;font-weight:700;text-transform:uppercase;font-size:15px}
+
+.sticker{position:absolute;right:clamp(12px,3vw,40px);bottom:clamp(14px,3vw,36px);
+  width:clamp(104px,13vw,160px);aspect-ratio:1;border-radius:50%;background:var(--blue);
+  color:var(--white);display:grid;place-content:center;text-align:center;
+  font:400 clamp(15px,1.7vw,22px)/1 var(--display);text-transform:uppercase;
+  transform:rotate(14deg);border:3px solid var(--ink)}
+.sticker small{display:block;font:700 11px/1.2 var(--body);margin-top:6px}
+
+.prog{padding:clamp(18px,2.6vw,30px);background:var(--white);min-width:0}
+.prog h2,.who h2{font:400 22px/1 var(--display);text-transform:uppercase;margin-bottom:14px}
+.prog ol{list-style:none}
+.prog li{display:grid;grid-template-columns:58px 1fr;gap:10px;padding:9px 0;border-top:2px solid var(--ink)}
+.prog time{font-weight:700}
+.prog li.hot{background:var(--pink);color:var(--white);margin:0 -10px;padding:9px 10px}
+
+.mid{display:grid;grid-template-columns:5fr 7fr;border-bottom:var(--b)}
+
+.xerox{border-right:var(--b);min-height:340px;position:relative;overflow:hidden;
+  background:var(--white)}
+.xerox::before{content:"";position:absolute;inset:-10%;
+  background:radial-gradient(var(--ink) 38%,transparent 42%) 0 0/7px 7px;
+  -webkit-mask:radial-gradient(ellipse 34% 40% at 50% 38%,#000 60%,transparent 62%),
+    radial-gradient(ellipse 48% 44% at 50% 100%,#000 70%,transparent 72%),
+    linear-gradient(115deg,transparent 40%,rgba(0,0,0,.55) 55%,transparent 75%);
+  mask:radial-gradient(ellipse 34% 40% at 50% 38%,#000 60%,transparent 62%),
+    radial-gradient(ellipse 48% 44% at 50% 100%,#000 70%,transparent 72%),
+    linear-gradient(115deg,transparent 40%,rgba(0,0,0,.55) 55%,transparent 75%)}
+.xerox figcaption{position:absolute;left:12px;bottom:12px;background:var(--ink);color:var(--paper);
+  font-size:12px;padding:3px 8px;text-transform:uppercase}
+.who{padding:clamp(18px,2.6vw,30px);min-width:0}
+.who p{font-size:14px;line-height:1.7;text-transform:uppercase;text-align:justify;hyphens:auto}
+.who p b{background:var(--pink);color:var(--white);padding:0 4px;font-weight:400}
+.count{display:flex;align-items:baseline;gap:14px;margin-top:18px;border-top:2px solid var(--ink);padding-top:12px}
+.count strong{font:400 clamp(56px,8vw,110px)/.85 var(--display);letter-spacing:-.04em}
+.count span{font-weight:700;text-transform:uppercase;max-width:22ch}
+
+.ticker{overflow:hidden;white-space:nowrap;background:var(--ink);color:var(--paper);border-bottom:var(--b)}
+.ticker span{display:inline-block;padding:10px 0;font:400 clamp(20px,3.2vw,38px)/1 var(--display);
+  text-transform:uppercase;animation:run 24s linear infinite}
+@keyframes run{to{transform:translateX(-50%)}}
+
+.rules{display:grid;grid-template-columns:auto 1fr;border-bottom:var(--b)}
+.rules dt{font:400 18px/1.2 var(--display);text-transform:uppercase;padding:14px 18px;
+  border-right:var(--b);border-bottom:2px solid var(--ink);background:var(--pink);color:var(--white)}
+.rules dd{padding:14px 18px;border-bottom:2px solid var(--ink)}
+.rules dt:nth-last-of-type(1),.rules dd:last-child{border-bottom:0}
+
+.tabs{display:grid;grid-template-columns:repeat(10,1fr)}
+.tabs div{border-right:2px dashed var(--ink);height:190px;display:grid;place-items:center;
+  overflow:hidden;background:var(--paper);transition:transform .25s}
+.tabs div:last-child{border-right:0}
+.tabs div:hover{transform:translateY(8px) rotate(2deg)}
+.tabs span{writing-mode:vertical-rl;transform:rotate(180deg);font-size:12px;font-weight:700;
+  text-transform:uppercase;white-space:nowrap}
+.tabs span b{font-family:var(--display);font-weight:400;font-size:15px}
+
+@media(max-width:860px){
+  .head,.mid{grid-template-columns:1fr}
+  .shout,.xerox{border-right:0;border-bottom:var(--b)}
+  .sticker{position:static;margin-top:20px}
+  .tabs{grid-template-columns:repeat(5,1fr)}
+  .tabs div:nth-child(n+6){display:none}
+  .tabs div:nth-child(5){border-right:0}
+  .rules{grid-template-columns:1fr}
+  .rules dt{border-right:0;border-bottom:0}
+  .who p{text-align:left}
+}
+@media(prefers-reduced-motion:reduce){.ticker span{animation:none}}
+</style>
+</head>
+<body>
+<main class="sheet">
+
+<div class="top"><b>Вход свободный</b><span>Лист №&nbsp;3 из 40 · расклеить до 05.10</span><span>16+</span></div>
+
+<section class="head">
+  <div class="shout">
+    <h1>Зинфест<span>ярмарка самиздата и малых тиражей</span></h1>
+    <div class="dates"><strong>10.10</strong><em>суббота · 12:00–20:00<br>цех №&nbsp;4, ул. Кожевенная, 7</em></div>
+    <div class="sticker">Свой<br>стол<small>бесплатно<br>до 1 октября</small></div>
+  </div>
+  <aside class="prog">
+    <h2>Программа</h2>
+    <ol>
+      <li><time>12:00</time><span>Открытие. Столы, обмен зинами</span></li>
+      <li><time>13:30</time><span>Ризограф вживую: печатаем обложку за 20 минут</span></li>
+      <li class="hot"><time>15:00</time><span>Лекция «Зин за один вечер: от листа А4 до тиража в 50»</span></li>
+      <li><time>17:00</time><span>Переплёт на скобу и на нитку, мастерская</span></li>
+      <li><time>19:00</time><span>Аукцион одного экземпляра</span></li>
+    </ol>
+  </aside>
+</section>
+
+<section class="mid">
+  <figure class="xerox"><figcaption>Фото: ксерокопия №&nbsp;3</figcaption></figure>
+  <div class="who">
+    <h2>Кто привезёт</h2>
+    <p><b>«Подвал»</b> · Типография на кухне · <b>Зин про грибы</b> · Мост через Тьму ·
+      «Полутон» · Кошачий вестник · <b>Самокат и я</b> · Сорок листов · «Трамвай 7» ·
+      Карты несуществующих мест · <b>Бабушкины рецепты</b> · «Шов» · Скрепка ·
+      Ночной автобус · «Ризо-Ризо» · Дневник огородника · <b>Все жанры</b> ·
+      Стихи на кассовых чеках · «Копир» · Тихий ужас · Выпуск нулевой · и ещё 42 стола</p>
+    <div class="count"><strong>63</strong><span>издательства из девяти городов</span></div>
+  </div>
+</section>
+
+<div class="ticker" aria-hidden="true"><span>печатай сам · меняйся · не спрашивай разрешения · печатай сам · меняйся · не спрашивай разрешения · </span></div>
+
+<dl class="rules">
+  <dt>Стол</dt><dd>Бесплатно. Заявка до 1 октября, 63 места из 80 уже заняты.</dd>
+  <dt>Деньги</dt><dd>Только наличные и перевод по номеру — терминалов нет.</dd>
+  <dt>Обмен</dt><dd>Принёс свой зин — забираешь любой другой. Без вопросов.</dd>
+</dl>
+
+<div class="tabs" aria-label="Адрес и время">
+  <div><span><b>10.10</b> · Кожевенная, 7</span></div><div><span><b>10.10</b> · Кожевенная, 7</span></div>
+  <div><span><b>10.10</b> · Кожевенная, 7</span></div><div><span><b>10.10</b> · Кожевенная, 7</span></div>
+  <div><span><b>10.10</b> · Кожевенная, 7</span></div><div><span><b>10.10</b> · Кожевенная, 7</span></div>
+  <div><span><b>10.10</b> · Кожевенная, 7</span></div><div><span><b>10.10</b> · Кожевенная, 7</span></div>
+  <div><span><b>10.10</b> · Кожевенная, 7</span></div><div><span><b>10.10</b> · Кожевенная, 7</span></div>
+</div>
+
+</main>
+</body></html>

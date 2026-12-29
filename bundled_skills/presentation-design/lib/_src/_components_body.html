@@ -1,0 +1,193 @@
+<header class="sc-head">
+  <div class="sc-file"><span><b>ui.css</b> + tokens.css + motion.css + layouts.css</span><span>копируй кусок, а не файл</span></div>
+  <h1>Блоки, собранные в одну настоящую страницу</h1>
+  <p class="lead">Все образцы — из жизни одной веломастерской: запись на ТО, прайс, частые вопросы.
+    Так видно, как блок ведёт себя с живым текстом, а не с «Первый блок, короткое пояснение».</p>
+  <div class="pal" role="group" aria-label="Палитра"><span>палитра на &lt;body&gt;:</span>
+    <button data-t="t-sand" aria-pressed="true"><i style="background:#c2622d"></i>t-sand</button>
+    <button data-t="t-ink" aria-pressed="false"><i style="background:#b4402a"></i>t-ink</button>
+    <button data-t="t-forest" aria-pressed="false"><i style="background:#2f7d52"></i>t-forest</button>
+    <button data-t="t-rose" aria-pressed="false"><i style="background:#d6455f"></i>t-rose</button>
+    <button data-t="t-carbon" aria-pressed="false"><i style="background:#5ee0a0"></i>t-carbon</button>
+    <button data-t="t-cobalt" aria-pressed="false"><i style="background:#4d7cff"></i>t-cobalt</button>
+    <button data-t="t-neon" aria-pressed="false"><i style="background:#c6ff3d"></i>t-neon</button>
+    <button data-t="t-mono" aria-pressed="false"><i style="background:#f0f0f0"></i>t-mono</button>
+  </div>
+</header>
+
+<div class="sc-body">
+<nav class="sc-toc" aria-label="Разделы"><ol>
+  <li><a href="#buttons">Кнопки</a></li><li><a href="#cards">Карточки</a></li><li><a href="#type">Типографика</a></li>
+  <li><a href="#form">Форма</a></li><li><a href="#notes">Сообщения</a></li><li><a href="#steps">Шаги и списки</a></li>
+  <li><a href="#tabs">Вкладки</a></li><li><a href="#faq">Вопросы и цитата</a></li><li><a href="#table">Таблица и люди</a></li>
+  <li><a href="#rail">Лента</a></li><li><a href="#load">Загрузка</a></li><li><a href="#caution">С осторожностью</a></li>
+</ol></nav>
+
+<main>
+<section class="spec" id="buttons">
+  <div class="spec-h"><h2>Кнопки</h2><p><b>Одна основная на экран.</b> Остальные — обычные или тихие. Группа — когда выбирают одно из нескольких.</p>
+    <div class="cls"><code>.btn</code><code>.btn-solid</code><code>.btn-ghost</code><code>.btn-lg / .btn-sm</code><code>.btn-group</code><code>.h-line</code><code>.h-fill</code><code>.spinner</code></div></div>
+  <div class="stage stack-y">
+    <div class="bar-book">
+      <div class="sum">ТО полное, городской велосипед<b>3 900 ₽</b></div>
+      <button class="btn btn-ghost h-line">Что входит</button>
+      <button class="btn h-fill">Позвонить</button>
+      <button class="btn btn-solid btn-lg">Записаться на четверг</button>
+    </div>
+    <div class="row">
+      <div class="btn-group" role="group" aria-label="Период"><button class="btn">Сегодня</button><button class="btn on">Неделя</button><button class="btn">Месяц</button></div>
+      <button class="btn btn-sm"><span class="spinner"></span> Сохраняю заказ</button>
+      <button class="btn btn-sm" disabled>Нет свободных окон</button>
+    </div>
+  </div>
+</section>
+
+<section class="spec" id="cards">
+  <div class="spec-h"><h2>Карточки</h2><p><b>Разный вес для разного смысла:</b> обычная — для равноправных вещей, полоска — для пояснения, номер — когда важен порядок.</p>
+    <div class="cls"><code>.card</code><code>.card-edge</code><code>.card-num .corner</code><code>.h-lift</code></div></div>
+  <div class="stage cards4">
+    <div class="card h-lift"><b>Сезонное ТО</b><p class="dim">Чистка и смазка цепи, настройка тормозов и переключателей.</p></div>
+    <div class="card card-edge"><b>Важно</b><p class="dim">Электровелосипеды принимаем только с зарядкой.</p></div>
+    <div class="card card-num"><span class="corner">1</span><b>Привезите</b><p class="dim">В любое время с 10 до 20, без записи.</p></div>
+    <div class="card card-num"><span class="corner">2</span><b>Заберите</b><p class="dim">Через 2 дня, придёт СМС с суммой.</p></div>
+  </div>
+</section>
+
+<section class="spec" id="type">
+  <div class="spec-h"><h2>Типографика</h2><p><b>Иерархия — это расстояние между кеглями.</b> Мега-заголовок, надзаголовок, лид в узкой мере, большое число со своим смыслом.</p>
+    <div class="cls"><code>.mega</code><code>.kicker</code><code>.lead</code><code>.measure</code><code>.num-big</code><code>.tag .tag-on .tag-warn</code></div></div>
+  <div class="stage type-spec">
+    <p class="kicker">сезон закрываем 15 ноября</p>
+    <div class="mega">Зимнее хранение</div>
+    <div class="num-big">900 ₽</div>
+    <p class="lead">Велосипед зимует у нас в сухом подвале, весной забираете его уже после ТО.</p>
+    <div class="tags"><span class="tag">до 30 мест</span><span class="tag tag-on">осталось 7</span><span class="tag tag-warn">только до 15.11</span></div>
+    <p class="measure dim">Основной текст держится в пределах шестидесяти знаков: на длинной строке глаз теряет начало следующей. Цена — за месяц, первый и последний месяц считаются целиком.</p>
+  </div>
+</section>
+
+<section class="spec" id="form">
+  <div class="spec-h"><h2>Форма</h2><p><b>Подпись над полем, пример внутри.</b> Поля в две колонки только когда они короткие и связанные.</p>
+    <div class="cls"><code>.field</code><code>.check</code><code>input / textarea / select</code></div></div>
+  <form class="stage form2" onsubmit="return false">
+    <label class="field"><span>Как к вам обращаться</span><input type="text" placeholder="Андрей"></label>
+    <label class="field"><span>Телефон</span><input type="text" placeholder="+7 912 000-00-00"></label>
+    <label class="field wide"><span>Что случилось с велосипедом</span><textarea rows="3" placeholder="Скрипит каретка, задний тормоз слабо держит"></textarea></label>
+    <label class="field"><span>Когда удобно привезти</span><select><option>Четверг, 24 сентября</option><option>Пятница, 25 сентября</option><option>Суббота, 26 сентября</option></select></label>
+    <label class="check" style="align-self:end;padding-bottom:10px"><input type="checkbox" checked> Прислать СМС, когда будет готово</label>
+    <div class="row wide"><button class="btn btn-solid">Записаться</button><button class="btn btn-ghost" type="reset">Очистить</button></div>
+  </form>
+</section>
+
+<section class="spec" id="notes">
+  <div class="spec-h"><h2>Сообщения</h2><p><b>Говорят, что случилось и что делать.</b> Цвет полоски — степень серьёзности, а не украшение.</p>
+    <div class="cls"><code>.note</code><code>.note-ok</code><code>.note-warn</code><code>.note-bad</code></div></div>
+  <div class="stage stack-y" style="max-width:680px">
+    <div class="note note-ok">Заказ В-1485 готов. Можно забрать сегодня до 20:00.</div>
+    <div class="note note-warn">Кассета 11–46 приедет 24.09 — срок сдвигается на два дня.</div>
+    <div class="note note-bad">СМС клиенту не ушло: номер указан с ошибкой. Позвоните ему.</div>
+    <div class="note">В воскресенье мастерская закрыта.</div>
+  </div>
+</section>
+
+<section class="spec" id="steps">
+  <div class="spec-h"><h2>Шаги и списки</h2><p><b>Нумерация — только когда важен порядок.</b> Галочки — для того, что проверено; зачёркнутое — для того, чего не делаем.</p>
+    <div class="cls"><code>.steps</code><code>.checks</code><code>.checks li.no</code><code>.l-thirds</code></div></div>
+  <div class="stage l-thirds">
+    <ol class="steps">
+      <li><div><b>Осмотр при вас</b><span class="dim">10 минут: говорим, что нужно, а что может подождать</span></div></li>
+      <li><div><b>Смета до начала работ</b><span class="dim">Сумма больше сметы — только после звонка</span></div></li>
+      <li><div><b>Тест-драйв во дворе</b><span class="dim">Проверяете тормоза и передачи до оплаты</span></div></li>
+    </ol>
+    <ul class="checks">
+      <li>гарантия на работу — 30 дней</li>
+      <li>старые детали отдаём вам</li>
+      <li>оплата картой и по СБП</li>
+      <li class="no">ремонт карбоновых рам</li>
+    </ul>
+  </div>
+</section>
+
+<section class="spec" id="tabs">
+  <div class="spec-h"><h2>Вкладки</h2><p><b>Для равноправных разделов одного предмета.</b> Если человеку нужно всё сразу — это не вкладки, а страница.</p>
+    <div class="cls"><code>.tabs</code><code>data-tabs / data-tab / data-panel</code></div></div>
+  <div class="stage">
+    <div class="tabs" data-tabs>
+      <button class="btn btn-ghost" data-tab="a">Цены</button><button class="btn btn-ghost" data-tab="b">Сроки</button><button class="btn btn-ghost" data-tab="c">Гарантия</button>
+    </div>
+    <div data-panel="a"><p class="measure">Замена камеры — 400 ₽, покрышки — 500 ₽, прокачка гидравлики — 1 200 ₽ за тормоз. Детали — по цене магазина.</p></div>
+    <div data-panel="b" hidden><p class="measure">Мелкий ремонт — в течение дня. ТО — два дня. Если нужна деталь под заказ — от трёх до семи дней.</p></div>
+    <div data-panel="c" hidden><p class="measure">30 дней на работу. Если за это время что-то из сделанного разладилось — исправим бесплатно.</p></div>
+  </div>
+</section>
+
+<section class="spec" id="faq">
+  <div class="spec-h"><h2>Вопросы и цитата</h2><p><b>Раскрывающийся список</b> экономит место для вторичного. Цитата — только с подписью, кто это сказал.</p>
+    <div class="cls"><code>.acc</code><code>.quote</code><code>.tip</code></div></div>
+  <div class="stage two">
+    <div>
+      <details class="acc" open><summary>Можно ли подождать, пока чинят?</summary><p class="dim">Да, если это прокол или настройка — 20–30 минут. Есть чайник и зарядка для телефона.</p></details>
+      <details class="acc"><summary>Что такое <span class="tip" data-tip="Все работы по списку, без замены деталей">ТО без деталей</span>?</summary><p class="dim">Чистка, смазка, регулировка. Если нужна деталь — позвоним и согласуем.</p></details>
+      <details class="acc"><summary>Забираете велосипед из дома?</summary><p class="dim">В пределах района — 500 ₽ в обе стороны.</p></details>
+    </div>
+    <blockquote class="quote">Тормоза сделали за полчаса, пока я пил чай. Старые колодки отдали — сравнить.<cite>Сергей, Trek FX 2</cite></blockquote>
+  </div>
+</section>
+
+<section class="spec" id="table">
+  <div class="spec-h"><h2>Таблица и люди</h2><p><b>Числа — вправо, текст — влево.</b> Строка при наведении подсвечивается, чтобы глаз не терял её.</p>
+    <div class="cls"><code>table</code><code>.avatar</code><code>.pulse-dot</code></div></div>
+  <div class="stage">
+    <table class="price"><thead><tr><th>Работа</th><th>Срок</th><th>Цена</th></tr></thead><tbody>
+      <tr><td>Настройка переключателей</td><td class="dim">30 мин</td><td>700 ₽</td></tr>
+      <tr><td>Прокачка гидравлики</td><td class="dim">40 мин</td><td>1 200 ₽</td></tr>
+      <tr><td>Переборка втулки</td><td class="dim">1 день</td><td>1 500 ₽</td></tr>
+      <tr><td>ТО полное</td><td class="dim">2 дня</td><td>3 900 ₽</td></tr>
+    </tbody></table>
+    <div class="who-row">
+      <div><span class="avatar">ТМ</span><div><b>Тимур</b><small><span class="pulse-dot"></span>на смене до 20:00</small></div></div>
+      <div><span class="avatar" style="background:var(--dim)">ОК</span><div><b>Олег</b><small>выходной, вернётся в пятницу</small></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="spec" id="rail">
+  <div class="spec-h"><h2>Лента</h2><p><b>Горизонтальная прокрутка</b> — для однородного ряда, который не жалко не досмотреть: работы, отзывы, фото.</p>
+    <div class="cls"><code>.l-rail</code></div></div>
+  <div class="stage l-rail">
+    <div class="card"><b>Brompton M6L</b><p class="dim">Настроили планетарку, заменили тросики.</p><span>сентябрь · 1 800 ₽</span></div>
+    <div class="card"><b>Merida Big.Nine</b><p class="dim">Цепь, кассета и звёзды после 3 000 км.</p><span>сентябрь · 6 400 ₽</span></div>
+    <div class="card"><b>Детский Novatrack</b><p class="dim">Тормозные тросики и новые ручки.</p><span>сентябрь · 900 ₽</span></div>
+    <div class="card"><b>Stels Navigator</b><p class="dim">Прокол, покрышка с защитой.</p><span>август · 1 350 ₽</span></div>
+  </div>
+</section>
+
+<section class="spec" id="load">
+  <div class="spec-h"><h2>Загрузка</h2><p><b>Скелет повторяет форму</b> того, что загрузится: пользователь заранее видит, где будет строка, а где сумма.</p>
+    <div class="cls"><code>.skeleton</code><code>.spinner</code></div></div>
+  <div class="stage stack-y" style="max-width:560px;gap:12px">
+    <div class="spread"><div class="skeleton" style="height:16px;width:55%"></div><div class="skeleton" style="height:16px;width:18%"></div></div>
+    <div class="spread"><div class="skeleton" style="height:16px;width:42%"></div><div class="skeleton" style="height:16px;width:14%"></div></div>
+    <div class="spread"><div class="skeleton" style="height:16px;width:61%"></div><div class="skeleton" style="height:16px;width:16%"></div></div>
+  </div>
+</section>
+
+<section class="spec" id="caution">
+  <div class="spec-h"><h2>С осторожностью</h2><p><b>Эти приёмы есть в библиотеке, но быстрее всего делают страницу «сгенерированной».</b> Стекло — только поверх фактуры, свечение за курсором — один раз на странице.</p>
+    <div class="cls"><code>.card-glass</code><code>.h-spot</code><code>.a-glow</code><code>.grad-text</code></div></div>
+  <div class="stage caution">
+    <div class="textured"><div class="card card-glass"><b>Стекло к месту</b><p class="dim">Под ним полосатая фактура — есть что размывать. На ровном фоне стекло — просто бледная карточка.</p></div></div>
+    <div class="card h-spot"><b>Свечение за курсором</b><p class="dim">Наведи. Хорошо на одном главном блоке; на всех карточках сразу — шум.</p></div>
+  </div>
+</section>
+</main>
+</div>
+<footer class="sc-foot"><span>Все цвета — из токенов палитры: переключи её вверху.</span><span>components.html · собирается _src/_build.py</span></footer>
+
+<script>
+
+document.querySelectorAll('.pal button').forEach(b=>b.addEventListener('click',()=>{
+  document.body.className=document.body.className.split(/\s+/).filter(c=>!c.startsWith('t-')).concat(b.dataset.t).join(' ');
+  document.querySelectorAll('.pal button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+}));
+</script>

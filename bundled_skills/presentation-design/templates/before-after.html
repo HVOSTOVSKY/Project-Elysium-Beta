@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Запись к врачу: было 11 полей, стало 4</title>
+<!-- Compare the same view at the same scale. Keep both states visible and support keyboard control of the comparison. -->
+
+<style>
+:root{
+  --bg:#f5f4f0; --ink:#17191c; --dim:#676a70; --line:#dedcd5;
+  --old:#8e9094; --oldbg:#e6e5e1; --new:#0d6e6e; --new-ink:#effaf9; --newsoft:#d7ecea; --mark:#f2c14e;
+  --disp:Commissioner,"Segoe UI",system-ui,sans-serif; --ui:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font:400 17px/1.55 var(--ui);-webkit-font-smoothing:antialiased;
+  font-variant-numeric:tabular-nums}
+.wrap{max-width:1220px;margin:0 auto;padding:clamp(28px,5vw,72px) clamp(16px,4vw,44px)}
+
+header{display:grid;grid-template-columns:7fr 5fr;gap:clamp(20px,4vw,64px);align-items:end;
+  margin-bottom:clamp(28px,4vw,52px)}
+.eyebrow{font:600 14px/1.3 var(--ui);color:var(--new)}
+h1{font:750 clamp(36px,5vw,76px)/.98 var(--disp);letter-spacing:-.04em;margin-top:12px;text-wrap:balance}
+h1 s{color:var(--old);text-decoration-thickness:.07em}
+header p{color:var(--dim);max-width:44ch}
+
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:clamp(12px,2vw,24px)}
+.side{border-radius:14px;padding:clamp(16px,2.4vw,30px);display:flex;flex-direction:column;gap:16px;min-width:0}
+.side.was{background:var(--oldbg);color:#55575b}
+.side.now{background:var(--new);color:var(--new-ink)}
+.tag{font:700 13px/1 var(--disp);letter-spacing:.02em;display:flex;justify-content:space-between;gap:10px}
+.tag span:last-child{font-weight:500;opacity:.8}
+.phone{background:#fff;color:var(--ink);border-radius:12px;padding:16px;width:min(100%,340px);align-self:center;
+  box-shadow:0 1px 0 rgba(0,0,0,.08);font-size:13px}
+.was .phone{filter:grayscale(1);opacity:.9}
+.phone h3{font:600 15px/1.2 var(--ui);margin-bottom:10px}
+.f{display:grid;gap:3px;margin-bottom:7px}
+.f label{font-size:11px;color:#6b6d70}
+.f i{display:block;height:24px;border:1px solid #c9c9c9;border-radius:3px;background:#fafafa}
+.f i.req::after{content:"*";color:#c33;margin-left:calc(100% + 4px)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.cap{height:30px;border:1px dashed #b8b8b8;border-radius:3px;display:grid;place-content:center;font:italic 12px/1 serif;color:#999;letter-spacing:.3em}
+.oldbtn{margin-top:8px;height:28px;border-radius:3px;background:#9a9a9a;color:#fff;display:grid;place-content:center;font-size:12px}
+
+.now .phone{padding:18px}
+.step{font:500 11px/1 var(--ui);color:var(--new);margin-bottom:6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 14px}
+.chips span{border:1.5px solid var(--line);border-radius:8px;padding:8px 10px;font-weight:500}
+.chips span.on{border-color:var(--new);background:var(--newsoft);font-weight:600}
+.slots{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0 14px}
+.slots span{text-align:center;border:1.5px solid var(--line);border-radius:8px;padding:8px 0;font-weight:600}
+.slots span.on{background:var(--new);border-color:var(--new);color:#fff}
+.slots span.gone{color:#bbb;text-decoration:line-through;border-style:dashed}
+.newbtn{height:46px;border-radius:10px;background:var(--ink);color:#fff;display:grid;place-content:center;font-weight:600;font-size:15px}
+.gos{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--dim);margin-top:10px}
+.gos i{width:14px;height:14px;border-radius:3px;background:#2d5fd1;display:block}
+.side p.say{font-size:15px;max-width:40ch}
+
+.metrics{margin-top:clamp(28px,4vw,48px);display:grid;gap:0;border-top:2px solid var(--ink)}
+.m{display:grid;grid-template-columns:minmax(150px,3fr) 7fr minmax(90px,2fr);gap:18px;align-items:center;
+  padding:16px 0;border-bottom:1px solid var(--line)}
+.m h3{font:650 17px/1.25 var(--disp)}
+.m h3 small{display:block;font:400 13px/1.3 var(--ui);color:var(--dim)}
+.bars{display:grid;gap:5px}
+.bars div{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--dim)}
+.bars i{display:block;height:12px;border-radius:2px;transform-origin:left;transform:scaleX(0);
+  transition:transform 1s cubic-bezier(.2,.7,.2,1)}
+.bars .o i{background:var(--old)} .bars .n i{background:var(--new)}
+.on .bars i{transform:none}
+.bars b{font-weight:600;color:var(--ink);white-space:nowrap}
+.diff{font:800 clamp(26px,2.6vw,38px)/1 var(--disp);letter-spacing:-.04em;color:var(--new);text-align:right}
+
+.cut{margin-top:clamp(36px,5vw,64px);display:grid;grid-template-columns:4fr 8fr;gap:clamp(20px,4vw,64px)}
+.cut h2{font:750 clamp(26px,2.8vw,40px)/1.05 var(--disp);letter-spacing:-.035em}
+.cut ul{list-style:none;display:grid;border-top:1px solid var(--ink)}
+.cut li{display:grid;grid-template-columns:minmax(120px,1fr) 2fr;gap:16px;padding:12px 0;border-bottom:1px solid var(--line);font-size:16px}
+.cut li s{color:var(--old)}
+.cut li span{color:var(--dim)}
+footer{margin-top:clamp(32px,4vw,56px);font-size:14px;color:var(--dim)}
+
+@media(max-width:820px){
+  header,.cut{grid-template-columns:1fr}
+  .pair{grid-template-columns:1fr}
+  .m{grid-template-columns:1fr auto}
+  .m .bars{grid-column:1/-1;grid-row:2}
+  .cut li{grid-template-columns:1fr}
+}
+@media(prefers-reduced-motion:reduce){.bars i{transition:none;transform:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div><p class="eyebrow">Редизайн записи к врачу · поликлиника №&nbsp;2, весна 2026</p>
+    <h1>Было <s>11 полей</s>, стало 4 — и записываются вдвое чаще</h1></div>
+  <p>Мы убрали всё, что регистратура и так знала о пациенте, и показали свободное время
+    раньше, чем попросили что-то заполнить. Ниже — те же два экрана и то, что поменялось в цифрах.</p>
+</header>
+
+<div class="pair">
+  <section class="side was" aria-label="Прежняя форма">
+    <div class="tag"><span>Было</span><span>до марта 2026</span></div>
+    <div class="phone" aria-hidden="true">
+      <h3>Запись на приём</h3>
+      <div class="row2"><div class="f"><label>Фамилия</label><i class="req"></i></div><div class="f"><label>Имя</label><i class="req"></i></div></div>
+      <div class="row2"><div class="f"><label>Отчество</label><i></i></div><div class="f"><label>Дата рождения</label><i class="req"></i></div></div>
+      <div class="f"><label>Номер полиса ОМС (16 цифр)</label><i class="req"></i></div>
+      <div class="f"><label>СНИЛС</label><i class="req"></i></div>
+      <div class="row2"><div class="f"><label>Телефон</label><i class="req"></i></div><div class="f"><label>E-mail</label><i></i></div></div>
+      <div class="f"><label>Специальность врача</label><i class="req"></i></div>
+      <div class="f"><label>Желаемая дата</label><i class="req"></i></div>
+      <div class="cap">k7Fq2</div>
+      <div class="oldbtn">Отправить заявку</div>
+    </div>
+    <p class="say">Время приёма пациент узнавал из звонка регистратуры — через день или два.</p>
+  </section>
+
+  <section class="side now" aria-label="Новая форма">
+    <div class="tag"><span>Стало</span><span>с 14 марта 2026</span></div>
+    <div class="phone" aria-hidden="true">
+      <p class="step">Шаг 1 из 2</p><h3>К кому записаться?</h3>
+      <div class="chips"><span class="on">Терапевт</span><span>Педиатр</span><span>Хирург</span><span>ЛОР</span></div>
+      <h3>Четверг, 24 сентября</h3>
+      <div class="slots"><span class="gone">8:00</span><span>8:20</span><span class="on">9:40</span><span>10:00</span></div>
+      <div class="newbtn">Записаться на 9:40</div>
+      <div class="gos"><i></i>Имя, полис и телефон подтянутся из Госуслуг</div>
+    </div>
+    <p class="say">Сначала — врач и время. Данные о человеке — одной кнопкой, если он уже есть в базе.</p>
+  </section>
+</div>
+
+<section class="metrics" id="metrics" aria-label="Метрики до и после">
+  <div class="m"><h3>Время на запись<small>медиана, мобильные</small></h3>
+    <div class="bars"><div class="o"><i style="width:100%"></i><b>4 мин 10 с</b></div><div class="n"><i style="width:20%"></i><b>50 с</b></div></div>
+    <div class="diff">−80%</div></div>
+  <div class="m"><h3>Дошли до конца<small>из начавших заполнять</small></h3>
+    <div class="bars"><div class="o"><i style="width:38%"></i><b>38%</b></div><div class="n"><i style="width:81%"></i><b>81%</b></div></div>
+    <div class="diff">×2,1</div></div>
+  <div class="m"><h3>Звонков в регистратуру<small>в день, в среднем</small></h3>
+    <div class="bars"><div class="o"><i style="width:100%"></i><b>420</b></div><div class="n"><i style="width:60%"></i><b>250</b></div></div>
+    <div class="diff">−170</div></div>
+  <div class="m"><h3>Неявки на приём<small>доля записей</small></h3>
+    <div class="bars"><div class="o"><i style="width:14%"></i><b>14%</b></div><div class="n"><i style="width:9%"></i><b>9%</b></div></div>
+    <div class="diff">−5 п.п.</div></div>
+</section>
+
+<section class="cut">
+  <h2>Что убрали и почему это было можно</h2>
+  <ul>
+    <li><s>Отчество, дата рождения, СНИЛС</s><span>Есть в карте пациента: мы находим его по полису или по Госуслугам.</span></li>
+    <li><s>E-mail</s><span>Им пользовались 3% записавшихся; напоминание теперь приходит СМС.</span></li>
+    <li><s>Желаемая дата</s><span>Заменена настоящим расписанием: человек выбирает то, что есть, а не то, чего нет.</span></li>
+    <li><s>Капча</s><span>Защиту от ботов перенесли на сервер — живым людям она мешала больше, чем ботам.</span></li>
+  </ul>
+</section>
+
+<footer>Замеры: 1–28 февраля (было) и 1–28 апреля 2026 (стало), 38 тыс. сессий записи. Продуктовая группа поликлиники.</footer>
+</div>
+
+<script>
+
+const m=document.getElementById('metrics');
+new IntersectionObserver((es,io)=>es.forEach(e=>{if(e.isIntersecting){m.classList.add('on');io.disconnect()}}),{threshold:.25}).observe(m);
+</script>
+</body></html>

@@ -1,0 +1,6 @@
+name = "mcp"
+version = "0.1.0"
+description = "Connect tools from configured MCP servers"
+provides = ["service:mcp"]
+permissions = ["process"]
+enabled = true

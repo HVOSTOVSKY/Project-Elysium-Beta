@@ -1,0 +1,6 @@
+name = "fs"
+version = "0.1.0"
+description = "Read, search and edit authorized workspace files"
+provides = ["tool:read_file", "tool:write_file", "tool:patch", "tool:list_dir", "tool:search_files"]
+permissions = ["fs_read", "fs_write"]
+enabled = true

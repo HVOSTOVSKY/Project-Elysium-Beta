@@ -1,0 +1,209 @@
+import { CodeAssist, CodeAssistPanel } from "code-assist.slint";
+import { Theme } from "theme.slint";
+
+export struct CodeToken { prefix: string, text: string, tone: color }
+export struct CodeLine { number: int, indent: int, tokens: [CodeToken] }
+export struct CodeIssue { line: int, column: int, message: string }
+export struct CodePosition { line: int, column: int }
+export struct CodeEdit { start: int, end: int, text: string, select-end: int }
+export global CodeTools {
+    pure callback highlight(string, string, int, int) -> [CodeLine];
+    pure callback position(string, int) -> CodePosition;
+    pure callback outline(string) -> string;
+    pure callback columns(string) -> int;
+    pure callback command(string, int, int, string) -> CodeEdit;
+    callback type-text(string);
+    callback edited(string, string);
+    callback check(string, string);
+    in-out property <bool> injecting;
+    in-out property <string> checked-path;
+    in-out property <string> checked-text;
+    in-out property <string> status;
+    in-out property <[CodeIssue]> issues;
+}
+
+export component CodeEditor inherits Rectangle {
+    in property <string> path;
+    in property <string> initial;
+    out property <string> text: input.text;
+    callback save(string);
+    background: #100c1d;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.accent.with-alpha(0.6) : Theme.line;
+    clip: true;
+    property <length> row-height: input.preferred-height / max(1, CodeTools.position(input.text, 2147483647).line);
+    property <length> char-width: metrics.preferred-width / 4;
+    property <length> caret-x;
+    property <length> caret-y;
+    out property <bool> cursor-visible: root.caret-x + 64px + scroll.content-x >= 54px
+        && root.caret-x + 64px + scroll.content-x < scroll.width
+        && root.caret-y + scroll.content-y >= 0px
+        && root.caret-y + scroll.content-y < scroll.height;
+    property <bool> blink: true;
+    property <bool> pending: true;
+    property <bool> fresh: CodeTools.checked-path == root.path && CodeTools.checked-text == input.text;
+    property <[CodeIssue]> problems: root.fresh ? CodeTools.issues : [];
+    property <CodePosition> pos: CodeTools.position(input.text, input.cursor-position-byte-offset);
+    property <int> first: max(0, floor(-scroll.content-y / root.row-height) - 1);
+    property <[CodeLine]> lines: CodeTools.highlight(root.path, input.text, root.first, ceil(scroll.height / root.row-height) + 3);
+    property <bool> assist-pending;
+    property <bool> dismissed;
+    property <bool> assist-fresh: CodeAssist.path == root.path && CodeAssist.source == input.text
+        && CodeAssist.cursor == input.cursor-position-byte-offset && !root.dismissed && input.has-focus;
+    property <bool> suggestions: root.assist-fresh && CodeAssist.items.length > 0;
+    function live() {
+        CodeAssist.live-path = root.path; CodeAssist.live-source = input.text;
+        CodeAssist.live-cursor = input.cursor-position-byte-offset;
+    }
+    function ask(kind: string) { root.live(); root.assist-pending = false; root.dismissed = false;
+        CodeAssist.request(root.path, input.text, input.cursor-position-byte-offset, kind);
+    }
+    function complete(index: int) {
+        if root.suggestions && index >= 0 && index < CodeAssist.items.length {
+            let item = CodeAssist.items[index];
+            input.focus(); input.set-selection-offsets(item.start, item.end);
+            CodeTools.type-text(item.text); root.dismissed = true;
+        }
+    }
+    Timer { interval: 350ms; running: root.assist-pending && input.has-focus;
+        triggered => { root.ask("auto"); }
+    }
+    Timer { interval: 60ms; running: CodeAssist.arriving && CodeAssist.destination == root.path;
+        triggered => { CodeAssist.arriving = false; input.focus(); input.set-selection-offsets(CodeAssist.offset, CodeAssist.offset); }
+    }
+    public function focus-editor() { input.focus(); }
+    public function select-range(a: int, b: int) { input.set-selection-offsets(a, b); }
+    function insert-command(name: string) {
+        let change = CodeTools.command(input.text, input.anchor-position-byte-offset, input.cursor-position-byte-offset, name);
+        if change.start != change.end || change.text != "" {
+            input.set-selection-offsets(change.start, change.end);
+            CodeTools.type-text(change.text);
+            if change.select-end >= 0 { input.set-selection-offsets(change.start, change.select-end); }
+        }
+    }
+    changed initial => { input.text = root.initial; root.pending = true; }
+    changed path => { root.pending = true; }
+    Timer { interval: 550ms; running: input.has-focus;
+        triggered => { root.blink = !root.blink; }
+    }
+    Timer { interval: 650ms; running: root.pending;
+        triggered => { root.pending = false; CodeTools.check(root.path, input.text); }
+    }
+    metrics := Text { text: "0000"; font-family: Theme.mono-font; font-size: 13px; visible: false; }
+    scroll := Flickable {
+        x: 0; y: 8px;
+        width: parent.width; height: parent.height - 62px;
+        mouse-drag-pan-enabled: false;
+        content-height: max(self.height, input.preferred-height + 20px);
+        content-width: max(self.width, CodeTools.columns(input.text) * root.char-width + 80px);
+        Rectangle {
+            x: -scroll.content-x; y: root.caret-y;
+            width: scroll.width; height: root.row-height;
+            background: #c9a7ff0c;
+        }
+        for line in root.lines: Rectangle {
+            x: 0; y: (line.number - 1) * root.row-height;
+            width: scroll.content-width; height: root.row-height;
+            for level in floor(line.indent / 4): Rectangle {
+                x: 64px + level * 4 * root.char-width;
+                width: 1px; height: root.row-height;
+                background: #c9a7ff22;
+            }
+        }
+        input := TextInput {
+            x: 64px; y: 0;
+            width: scroll.content-width - 72px;
+            height: self.preferred-height;
+            text: root.initial;
+            font-family: Theme.mono-font; font-size: 13px;
+            single-line: false; wrap: no-wrap;
+            color: self.preedit-text == "" ? transparent : #e8e0f5;
+            selection-foreground-color: transparent;
+            selection-background-color: #8564bf70;
+            text-cursor-width: 0px;
+            page-height: scroll.height;
+            edited => {
+                root.pending = true; root.blink = true; root.assist-pending = true; root.dismissed = false; root.live();
+                CodeTools.edited(root.path, self.text);
+            }
+            cursor-position-changed(p) => {
+                root.assist-pending = true; root.dismissed = false; root.live();
+                root.caret-x = p.x; root.caret-y = p.y; root.blink = true;
+                if p.y + scroll.content-y > scroll.height - 2 * root.row-height {
+                    scroll.content-y = scroll.height - 2 * root.row-height - p.y;
+                }
+                if p.y + scroll.content-y < 0 { scroll.content-y = -p.y; }
+                if p.x + scroll.content-x > scroll.width - 90px { scroll.content-x = scroll.width - 90px - p.x; }
+                if p.x + scroll.content-x < 0 { scroll.content-x = -p.x; }
+            }
+            key-pressed(e) => {
+                if CodeTools.injecting { return reject; }
+                if e.text == Key.Escape { root.dismissed = true; return accept; }
+                if e.text == Key.F12 { root.ask("definition"); return accept; }
+                if e.text == Key.F1 { root.ask("hover"); return accept; }
+                if e.modifiers.control && e.text == " " { root.ask(e.modifiers.shift ? "signature" : "complete"); return accept; }
+                if root.suggestions {
+                    if e.text == Key.DownArrow { CodeAssist.selected = mod(CodeAssist.selected + 1, CodeAssist.items.length); return accept; }
+                    if e.text == Key.UpArrow { CodeAssist.selected = mod(CodeAssist.selected + CodeAssist.items.length - 1, CodeAssist.items.length); return accept; }
+                    if e.text == Key.Tab || e.text == Key.Return { root.complete(CodeAssist.selected); return accept; }
+                }
+                if e.modifiers.control {
+                    if e.text == "s" || e.text == "S" || e.text == "ы" || e.text == "Ы" { root.save(self.text); return accept; }
+                    if e.text == "м" || e.text == "М" { self.paste(); return accept; }
+                    if e.text == "с" || e.text == "С" { self.copy(); return accept; }
+                    if e.text == "ч" || e.text == "Ч" { self.cut(); return accept; }
+                    if e.text == "ф" || e.text == "Ф" { self.select-all(); return accept; }
+                }
+                if e.text == Key.Tab { root.insert-command(e.modifiers.shift ? "outdent" : "indent"); return accept; }
+                if e.text == Key.Return && !e.modifiers.control { root.insert-command("newline"); return accept; }
+                reject
+            }
+        }
+        for line in root.lines: Rectangle {
+            y: (line.number - 1) * root.row-height;
+            height: root.row-height; width: scroll.content-width;
+            for token in line.tokens: Rectangle {
+                x: 64px; height: root.row-height; width: scroll.content-width - 64px;
+                prefix := Text { text: token.prefix + "0"; visible: false; font-family: Theme.mono-font; font-size: 13px; }
+                Text { x: prefix.preferred-width - root.char-width; y: 0; text: token.text; color: token.tone;
+                    font-family: Theme.mono-font; font-size: 13px;
+                    visible: input.preedit-text == "";
+                }
+            }
+        }
+        Rectangle { x: -scroll.content-x; width: 54px; height: scroll.content-height; background: #171125; }
+        for line in root.lines: Text {
+                x: -scroll.content-x + 4px; y: (line.number - 1) * root.row-height; width: 40px; height: root.row-height;
+                text: line.number; horizontal-alignment: right;
+                font-family: Theme.mono-font; font-size: 13px;
+                color: line.number == root.pos.line ? #e8e0f5 : #73668c;
+        }
+        for problem in root.problems: Rectangle {
+            x: -scroll.content-x + 47px; y: (problem.line - 1) * root.row-height + 3px;
+            width: 4px; height: root.row-height - 4px; border-radius: 2px; background: #ff708c;
+        }
+        if input.has-focus && !input.has-selection && root.blink: Rectangle {
+            x: input.x + root.caret-x; y: root.caret-y;
+            width: 1.5px; height: root.row-height; background: #e8e0f5;
+        }
+    }
+    if root.assist-fresh && (root.suggestions || CodeAssist.hint != ""): CodeAssistPanel {
+        x: max(54px, min(root.width - self.width - 8px, 64px + root.caret-x + scroll.content-x));
+        y: max(0px, min(root.height - self.height - 50px, root.caret-y + scroll.content-y + root.row-height + 8px));
+        width: min(440px, root.width - 62px);
+        choose(index) => { root.complete(index); }
+    }
+    Rectangle {
+        y: parent.height - 48px; height: 48px; width: parent.width;
+        background: #1c142c;
+        Text { x: 12px; y: 5px; font-size: 11px; color: #b8accd;
+            text: "Стр " + root.pos.line + ", стлб " + root.pos.column + "  ·  UTF-8  ·  Ctrl+Space: дополнить  ·  F1: справка  ·  F12: определение";
+        }
+        Text { x: 12px; y: 25px; width: parent.width - 24px; font-size: 11px; overflow: elide;
+            color: root.problems.length > 0 ? #ff8da2 : #b8accd;
+            text: (root.assist-fresh && CodeAssist.status != "" ? CodeAssist.status + " · " : "") + (root.problems.length > 0 ? "Строка " + root.problems[0].line + ": " + root.problems[0].message
+                : (!root.fresh ? "Проверяю синтаксис черновика…" : (CodeTools.status == "valid" ? "Синтаксис: ошибок нет" : (CodeTools.status == "unsupported" ? "Живая проверка этого языка недоступна · используй «Проверить» после сохранения" : "Проверка синтаксиса недоступна"))));
+        }
+    }
+}

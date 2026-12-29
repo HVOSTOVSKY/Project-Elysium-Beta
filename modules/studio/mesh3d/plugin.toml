@@ -1,0 +1,6 @@
+name = "mesh3d"
+version = "0.1.0"
+description = "Local image and text to GLB studio for Workstation"
+provides = []
+permissions = []
+enabled = true

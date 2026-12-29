@@ -1,0 +1,6 @@
+name = "verify"
+version = "0.1.0"
+description = "Check syntax, lint, types, tests and review evidence"
+provides = ["tool:verify_code", "tool:code_review", "hook:tool.post", "hook:turn.end"]
+permissions = ["shell"]
+enabled = true

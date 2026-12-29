@@ -1,0 +1,42 @@
+declare name "ely";
+import("stdfaust.lib");
+
+x_dist = hslider("x_dist[n:Дисторшн][g:Эффекты][o:900]", 0, 0, 1, 0.001);
+x_ph = hslider("x_ph[n:Фейзер][g:Эффекты][o:901]", 0, 0, 1, 0.001);
+x_phr = hslider("x_phr[n:Скорость фейзера][g:Эффекты][o:902][u:Гц][log]", 0.4, 0.02, 8, 0.001);
+x_ch = hslider("x_ch[n:Хорус][g:Эффекты][o:903]", 0, 0, 1, 0.001);
+x_lo = hslider("x_lo[n:Низ][g:Эффекты][o:904][u:дБ]", 0, -15, 15, 0.1);
+x_hi = hslider("x_hi[n:Верх][g:Эффекты][o:905][u:дБ]", 0, -15, 15, 0.1);
+x_dl = hslider("x_dl[n:Дилей][g:Эффекты][o:906]", 0, 0, 1, 0.001);
+x_dlt = hslider("x_dlt[n:Время дилея][g:Эффекты][o:907][u:мс][log]", 375, 10, 2000, 1);
+x_dlf = hslider("x_dlf[n:Повторы дилея][g:Эффекты][o:908]", 0.35, 0, 0.95, 0.001);
+x_rv = hslider("x_rv[n:Реверб][g:Эффекты][o:909]", 0.15, 0, 1, 0.001);
+x_rvs = hslider("x_rvs[n:Размер реверба][g:Эффекты][o:910][u:с][log]", 2.5, 0.3, 12, 0.01);
+x_cmp = hslider("x_cmp[n:Компрессор][g:Эффекты][o:911]", 0, 0, 1, 0.001);
+x_vol = hslider("x_vol[n:Выход][g:Эффекты][o:912]", 0.8, 0, 1.5, 0.001);
+x_lim = hslider("x_lim[n:Лимитер][g:Эффекты][o:913]", 0, 0, 1, 0.001);
+
+dist(x) = x * (1 - x_dist) + ma.tanh(x * (1 + x_dist * 20)) * x_dist * 0.7;
+phaser(c, x) = x * (1 - x_ph * 0.5) + wet * x_ph * 0.5
+with { wet = x : pf.phaser2_mono(4, 0, 1000, 400, 1.5, 1600, x_phr * (1 + c * 0.13), 0.6, 0.5, 0); };
+chorus(c, x) = x * (1 - x_ch * 0.5) + de.fdelay(4096, d, x) * x_ch * 0.7
+with { d = (0.012 + 0.004 * os.osc(0.6 + c * 0.17)) * ma.SR; };
+eq = fi.lowshelf(2, x_lo, 200) : fi.highshelf(2, x_hi, 4000);
+delayL(x) = x + x_dl * (x : (+ : de.fdelay(131072, x_dlt * ma.SR / 1000)) ~ (*(x_dlf) : fi.lowpass(1, 6000)));
+rev = _, _ <: (*(1 - x_rv), *(1 - x_rv)),
+      (re.zita_rev1_stereo(30, 200, 6000, x_rvs, x_rvs * 0.8, 48000) : *(x_rv), *(x_rv)) :> _, _;
+comp = _, _ <: (*(1 - x_cmp), *(1 - x_cmp)),
+       (co.compressor_stereo(4, -30 * x_cmp, 0.005, 0.12) : *(x_cmp * (1 + x_cmp * 3)), *(x_cmp * (1 + x_cmp * 3))) :> _, _;
+limit(x) = ba.if(x_lim < 0.001, x, ma.tanh(x * (1 + x_lim * 6)) / (1 + x_lim * 1.4));
+fx = (dist, dist) : (phaser(0), phaser(1)) : (chorus(0), chorus(1)) : (eq, eq)
+     : (delayL, delayL) : rev : comp : (*(x_vol), *(x_vol)) : (limit, limit);
+uniOffs = (0, 1, -1, 0.5, -0.5, 0.75, -0.75, 0.25);
+uniOff(j) = ba.take(j + 1, uniOffs);
+lfo(shape, rate) = ba.selectn(5, shape, os.osc(rate), os.lf_triangle(rate), ramp * 2 - 1,
+                              os.lf_squarewave(rate), ba.sAndH(ramp < ramp', no.noise))
+with { ramp = os.lf_sawpos(rate); };
+filter(type, cut, res, x) = ba.selectn(6, type,
+  ve.moog_vcf_2bn(res * 0.97, min(c, ma.SR * 0.4), x) * (1 + res * 2.6),
+  fi.svf.lp(c, q, x), fi.svf.hp(c, q, x), fi.svf.bp(c, q, x), fi.svf.notch(c, q, x), x)
+with { c = max(20, min(18000, cut)); q = 0.6 + res * 14; };
+drive(amount, x) = ma.tanh(x * (1 + amount * 9)) / (1 + amount * 2);

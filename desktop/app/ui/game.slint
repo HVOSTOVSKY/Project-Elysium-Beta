@@ -1,0 +1,1135 @@
+import { UiLang } from "language.slint";
+import { Theme } from "theme.slint";
+import { Tile, Label, Button, Icon, TextArea, Tip, ScrollFade } from "widgets.slint";
+import { Markdown, MdBlock } from "chat.slint";
+import { CodeEditor, CodeTools } from "code-editor.slint";
+
+export struct PartyItem {
+    key: string,
+    title: string,
+    sub: string,
+    current: bool,
+}
+
+export struct Turn {
+    gm: bool,
+    blocks: [MdBlock],
+    raw: string,
+}
+
+export struct Npc {
+    name: string,
+    who: string,
+    attitude: int,
+    near: bool,
+}
+
+export struct GameInfo {
+    has-party: bool,
+    title: string,
+    scene: string,
+    time: string,
+    weather: string,
+    hero: string,
+    aka: string,
+    role: string,
+    money: string,
+    card-money: string,
+    badges: string,     // Character details below the role
+    cond: string,
+    has-portrait: bool,
+    portrait: image,
+    busy: bool,
+    rating: string,
+    moment: string,
+    moment-why: string,
+}
+
+export struct SheetTile {
+    icon: string,
+    title: string,
+    count: string,
+    action: string,
+    arg: string,
+    on: bool,
+    about: string,      // Hover help from the server
+}
+
+export struct SheetRow {
+    kind: string,
+    label: string,
+    value: string,
+    num: float,
+    action: string,
+    arg: string,
+    min: float,
+    max: float,
+    tiles: [SheetTile],
+    depth: int,         // Nested game master shelves
+    text: string,       // Long record, feed or editor body
+    rich: styled-text,  // Highlighted code from src/highlight.rs
+}
+
+export struct SheetTab {
+    title: string,
+    rows: [SheetRow],
+}
+
+export struct QuickAction {
+    label: string,
+    action: string,
+    arg: string,
+    locked: string,
+}
+
+component Choice inherits Rectangle {
+    in property <string> text;
+    in property <int> index;
+    callback clicked;
+    property <bool> shown;
+    init => { self.shown = true; }
+    opacity: shown ? 1 : 0;
+    animate opacity { duration: 420ms; delay: index * 90ms; easing: ease-out; }
+    min-height: row.preferred-height;
+    border-radius: 16px;
+    background: ta.has-hover ? Theme.accent.with-alpha(0.14) : Theme.panel;
+    border-width: 1px;
+    border-color: ta.has-hover ? Theme.accent.with-alpha(0.55) : Theme.line;
+    transform-scale: ta.pressed ? 0.985 : 1;
+    animate background, border-color { duration: Theme.fast; }
+    animate transform-scale { duration: 200ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    row := HorizontalLayout {
+        padding: 13px;
+        padding-left: 16px;
+        spacing: 12px;
+        Text {
+            text: root.index + 1;
+            font-family: Theme.head-font;
+            font-size: 18px; font-weight: 600;
+            color: Theme.accent;
+            vertical-alignment: top;
+        }
+        Text {
+            text: root.text;
+            wrap: word-wrap;
+            font-family: Theme.prose-font;
+            font-size: 15px;
+            color: Theme.ink;
+            horizontal-stretch: 1;
+        }
+    }
+}
+
+component Pill inherits Rectangle {
+    in property <string> text;
+    in property <color> tint: Theme.dim;
+    height: 26px;
+    width: pt.preferred-width + 22px;
+    border-radius: 13px;
+    background: Theme.panel;
+    border-width: 1px;
+    border-color: Theme.line;
+    pt := Text {
+        text: root.text;
+        font-size: 12px;
+        color: root.tint;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component Slider inherits Rectangle {
+    in property <float> value;
+    in property <float> lo: 0;
+    in property <float> hi: 100;
+    callback committed(float);
+    out property <float> shown: root.value;
+    property <bool> dragging;
+    height: 22px;
+    Rectangle {
+        y: (parent.height - 6px) / 2;
+        height: 6px;
+        border-radius: 3px;
+        background: Theme.line;
+        Rectangle {
+            x: 0;
+            width: parent.width * clamp((root.shown - root.lo) / max(1, root.hi - root.lo), 0, 1);
+            height: parent.height;
+            border-radius: 3px;
+            background: @linear-gradient(90deg, Theme.accent 0%, Theme.rose 100%);
+        }
+    }
+    knob := Rectangle {
+        x: (parent.width - 14px) * clamp((root.shown - root.lo) / max(1, root.hi - root.lo), 0, 1);
+        y: (parent.height - 14px) / 2;
+        width: 14px;
+        height: 14px;
+        border-radius: 7px;
+        background: Theme.ink;
+        drop-shadow-blur: 8px;
+        drop-shadow-color: Theme.accent;
+        transform-scale: sta.pressed || sta.has-hover ? 1.2 : 1;
+        animate transform-scale { duration: 160ms; }
+    }
+    sta := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down {
+                root.dragging = true;
+                root.shown = round(root.lo + clamp(self.mouse-x / self.width, 0, 1) * (root.hi - root.lo));
+            }
+            if e.kind == PointerEventKind.up && root.dragging {
+                root.dragging = false;
+                root.committed(root.shown);
+            }
+        }
+        moved => {
+            if self.pressed {
+                root.shown = round(root.lo + clamp(self.mouse-x / self.width, 0, 1) * (root.hi - root.lo));
+            }
+        }
+    }
+}
+
+export component SheetLine inherits VerticalLayout {
+    in property <SheetRow> entry;
+    callback act(string, string);
+    callback act-value(string, string, string);
+    padding-left: root.entry.depth * 18px;
+    if root.entry.kind == "entry": Rectangle {
+        border-radius: 14px;
+        background: eta.has-hover ? Theme.hover : Theme.panel;
+        border-width: 1px;
+        border-color: root.entry.num > 0.5 ? Theme.accent.with-alpha(0.45) : Theme.line;
+        min-height: el.preferred-height;
+        animate background { duration: Theme.fast; }
+        eta := TouchArea {
+            mouse-cursor: root.entry.action != "" ? pointer : default;
+            clicked => { if root.entry.action != "" { root.act(root.entry.action, root.entry.arg); } }
+        }
+        el := VerticalLayout {
+            padding: 12px;
+            padding-left: 14px;
+            spacing: 5px;
+            HorizontalLayout {
+                spacing: 10px;
+                if root.entry.num > 0.5: Text { text: "📌"; font-size: 12px; vertical-alignment: center; }
+                Text { text: root.entry.label; font-size: 14px; font-weight: 600; color: Theme.ink; wrap: word-wrap; horizontal-stretch: 1; }
+                if root.entry.value != "": Text { text: root.entry.value; font-size: 11.5px; color: Theme.faint; horizontal-alignment: right; }
+            }
+            if root.entry.text != "": Text { text: root.entry.text; font-family: Theme.prose-font; font-size: 13.5px; color: Theme.dim; wrap: word-wrap; horizontal-stretch: 1; }
+            if root.entry.tiles.length > 0: HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                for t in root.entry.tiles: Button {
+                    text: t.title;
+                    kind: t.on ? "primary" : (t.icon == "danger" ? "danger" : "ghost");
+                    small: true;
+                    clicked => { root.act(t.action, t.arg); }
+                }
+            }
+        }
+    }
+    if root.entry.kind == "file": Rectangle {
+        height: 30px;
+        border-radius: 8px;
+        background: fta.has-hover ? Theme.hover : (root.entry.num > 0.5 ? Theme.accent.with-alpha(0.16) : transparent);
+        fta := TouchArea { mouse-cursor: pointer; clicked => { root.act(root.entry.action, root.entry.arg); } }
+        HorizontalLayout {
+            padding-left: 8px;
+            padding-right: 8px;
+            spacing: 8px;
+            Text { text: root.entry.label; font-size: 13px; vertical-alignment: center; }
+            Text { text: root.entry.value; font-size: 13px; color: Theme.ink; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+            if root.entry.text != "": Text { text: root.entry.text; font-size: 11px; color: Theme.faint; vertical-alignment: center; }
+        }
+    }
+    if root.entry.kind == "log": Rectangle {
+        height: max(34px, lt.preferred-height + 14px);
+        border-radius: 8px;
+        background: lta.has-hover ? Theme.hover : transparent;
+        lta := TouchArea {
+            mouse-cursor: root.entry.action != "" ? pointer : default;
+            clicked => { if root.entry.action != "" { root.act(root.entry.action, root.entry.arg); } }
+        }
+        HorizontalLayout {
+            padding-left: 6px;
+            padding-right: 6px;
+            spacing: 10px;
+            Text { text: root.entry.label; font-family: Theme.mono-font; font-size: 11.5px; color: Theme.faint; vertical-alignment: center; width: 62px; }
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 7px;
+                    height: 7px;
+                    border-radius: 3.5px;
+                    background: root.entry.num > 1.5 ? Theme.red : (root.entry.num > 0.5 ? Theme.gold : Theme.accent);
+                }
+            }
+            Text { text: root.entry.value; font-size: 13px; font-weight: 600; color: root.entry.num > 1.5 ? Theme.red : Theme.ink; vertical-alignment: center; width: 120px; overflow: elide; }
+            lt := Text { text: root.entry.text; font-size: 13px; color: Theme.dim; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
+            if root.entry.min > 0: Text { text: round(root.entry.min * 10) / 10 + UiLang.t("seconds"); font-family: Theme.mono-font; font-size: 11.5px; color: Theme.faint; vertical-alignment: center; }
+        }
+    }
+    if root.entry.kind == "stats": HorizontalLayout {
+        spacing: 12px;
+        for t in root.entry.tiles: Rectangle {
+            horizontal-stretch: 1;
+            height: 96px;
+            border-radius: 16px;
+            background: Theme.panel;
+            border-width: 1px;
+            border-color: Theme.line;
+            VerticalLayout {
+                padding: 14px;
+                padding-left: 16px;
+                spacing: 2px;
+                Text { text: t.icon; font-size: 12px; color: Theme.faint; }
+                Text { text: t.title; font-family: Theme.head-font; font-size: 26px; font-weight: 600; color: t.on ? Theme.accent : Theme.ink; overflow: elide; }
+                Text { text: t.count; font-size: 11.5px; color: Theme.faint; overflow: elide; }
+            }
+        }
+    }
+    if root.entry.kind == "textarea": VerticalLayout {
+        spacing: 8px;
+        if root.entry.label != "": Text { text: root.entry.label; font-size: 12px; color: Theme.faint; wrap: word-wrap; }
+        ted := TextArea {
+            height: root.entry.max > 0 ? root.entry.max * 1px : 220px;
+            initial: root.entry.text;
+            edited(t) => { if root.entry.value == "" { root.act-value(root.entry.action, root.entry.arg, t); } }
+        }
+        if root.entry.value != "": HorizontalLayout {
+            alignment: start;
+            Button { text: root.entry.value; small: true; clicked => { root.act-value(root.entry.action, root.entry.arg, ted.text); } }
+        }
+    }
+    if root.entry.kind == "codeedit": VerticalLayout {
+        spacing: 8px;
+        Text { text: root.entry.label; color: Theme.faint; font-size: 12px; overflow: elide; }
+        col := Rectangle {
+            height: 560px;
+            property <bool> wide: self.width > 850px;
+            if col.wide: Rectangle {
+                x: 0; y: 0; height: parent.height;
+                width: 190px;
+                border-radius: 10px;
+                background: Theme.panel;
+                border-width: 1px;
+                border-color: Theme.line;
+                Flickable {
+                    x: 8px; y: 8px; width: parent.width - 16px; height: parent.height - 16px;
+                    content-height: outline.preferred-height;
+                    outline := Text {
+                        width: parent.width;
+                        text: CodeTools.outline(editor.text);
+                        color: Theme.dim; font-family: Theme.mono-font; font-size: 11px;
+                    }
+                }
+            }
+            editor := CodeEditor {
+                x: parent.wide ? 200px : 0px;
+                y: 0;
+                width: parent.width - self.x;
+                height: parent.height;
+                path: root.entry.label;
+                initial: root.entry.text;
+                save(t) => { root.act-value(root.entry.action, root.entry.arg, t); }
+            }
+        }
+        HorizontalLayout {
+            alignment: start;
+            Button { text: UiLang.t("save"); small: true; clicked => { root.act-value(root.entry.action, root.entry.arg, editor.text); } }
+        }
+    }
+    if root.entry.kind == "code": Rectangle {
+        border-radius: 12px;
+        background: #0c0818cc;
+        border-width: 1px;
+        border-color: Theme.line;
+        height: ct.preferred-height + 24px;
+        ct := StyledText {
+            x: 14px;
+            y: 12px;
+            width: parent.width - 28px;
+            text: root.entry.rich;
+            default-font-family: Theme.mono-font;
+            default-font-size: 12.5px;
+            default-color: Theme.ink;
+            selectable: true;
+        }
+    }
+    if root.entry.kind == "pre": Rectangle {
+        border-radius: 12px;
+        background: #00000040;
+        border-width: 1px;
+        border-color: Theme.line;
+        height: pt.preferred-height + 20px;
+        pt := TextInput {
+            key-pressed(e) => { if e.modifiers.control { if e.text == "м" || e.text == "М" { self.paste(); return accept; } if e.text == "с" || e.text == "С" { self.copy(); return accept; } if e.text == "ч" || e.text == "Ч" { self.cut(); return accept; } if e.text == "ф" || e.text == "Ф" { self.select-all(); return accept; } } reject }
+            x: 12px;
+            y: 10px;
+            width: parent.width - 24px;
+            text: root.entry.text;
+            read-only: true;
+            wrap: word-wrap;
+            single-line: false;
+            font-family: Theme.mono-font;
+            font-size: 12px;
+            color: Theme.dim;
+        }
+    }
+    if root.entry.kind == "btnwide": Rectangle {
+        property <SheetTile> t: root.entry.tiles[0];
+        min-height: bw.preferred-height + 14px;
+        border-radius: 12px;
+        background: t.on ? Theme.accent.with-alpha(0.25) : (bwa.has-hover ? Theme.hover : Theme.panel);
+        border-width: 1px;
+        border-color: bwa.has-hover ? Theme.accent.with-alpha(0.5) : Theme.line;
+        animate background, border-color { duration: Theme.fast; }
+        bw := Text {
+            x: 12px;
+            width: parent.width - 24px;
+            text: t.title;
+            wrap: word-wrap;
+            font-size: 12.5px;
+            font-weight: 600;
+            color: Theme.ink;
+            vertical-alignment: center;
+        }
+        bwa := TouchArea { mouse-cursor: pointer; clicked => { root.act(t.action, t.arg); } }
+    }
+    if root.entry.kind == "turn": Rectangle {
+        min-height: tb.preferred-height + 4px;
+        border-radius: 14px;
+        background: Theme.panel;
+        border-width: 1px;
+        border-color: root.entry.num > 0.5 ? Theme.red.with-alpha(0.4) : Theme.line;
+        tb := VerticalLayout {
+            padding: 12px;
+            padding-left: 14px;
+            spacing: 7px;
+            HorizontalLayout {
+                spacing: 10px;
+                Text { text: root.entry.label; font-size: 13px; color: Theme.ink; wrap: word-wrap; horizontal-stretch: 1; }
+                Text { text: root.entry.value; font-family: Theme.mono-font; font-size: 11px; color: Theme.faint; horizontal-alignment: right; }
+            }
+            if root.entry.tiles.length > 0: Rectangle {
+                height: 22px;
+                clip: true;
+                HorizontalLayout {
+                spacing: 5px;
+                alignment: start;
+                for t in root.entry.tiles: Rectangle {
+                    height: 22px;
+                    width: tt.preferred-width + 16px;
+                    border-radius: 11px;
+                    background: t.on ? Theme.teal.with-alpha(0.12) : Theme.red.with-alpha(0.16);
+                    border-width: 1px;
+                    border-color: t.on ? Theme.teal.with-alpha(0.3) : Theme.red.with-alpha(0.45);
+                    tt := Text { text: t.title; font-family: Theme.mono-font; font-size: 10.5px; color: t.on ? Theme.dim : Theme.red; }
+                }
+                }
+            }
+            if root.entry.text != "": Text { text: root.entry.text; font-size: 12px; color: Theme.faint; wrap: word-wrap; }
+        }
+    }
+    if root.entry.kind == "chart": VerticalLayout {
+        spacing: 8px;
+        HorizontalLayout {
+            height: 150px;
+            spacing: 6px;
+            for t in root.entry.tiles: VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: end;
+                spacing: 0px;
+                Rectangle {
+                    height: max(2px, t.arg.to-float() * 130px);
+                    border-radius: 4px;
+                    background: Theme.accent;
+
+                }
+                Rectangle {
+                    height: max(1px, t.action.to-float() * 130px);
+                    background: Theme.rose.with-alpha(0.75);
+                }
+                Text { text: t.icon; font-size: 9.5px; color: Theme.faint; horizontal-alignment: center; overflow: elide; }
+            }
+        }
+        HorizontalLayout {
+            spacing: 14px;
+            alignment: start;
+            HorizontalLayout { spacing: 6px; Rectangle { y: 4px; width: 10px; height: 10px; border-radius: 3px; background: Theme.accent; } Text { text: UiLang.t("generating"); font-size: 11.5px; color: Theme.faint; } }
+            HorizontalLayout { spacing: 6px; Rectangle { y: 4px; width: 10px; height: 10px; border-radius: 3px; background: Theme.rose.with-alpha(0.75); } Text { text: UiLang.t("interpreting"); font-size: 11.5px; color: Theme.faint; } }
+        }
+    }
+    if root.entry.kind == "kvr": HorizontalLayout {
+        spacing: 10px;
+        height: 26px;
+        Text { text: root.entry.label; font-size: 12.5px; color: Theme.faint; vertical-alignment: center; }
+        Text { text: root.entry.value; font-size: 13px; color: Theme.ink; vertical-alignment: center; horizontal-alignment: right; horizontal-stretch: 1; overflow: elide; }
+    }
+    if root.entry.kind == "h2": HorizontalLayout {
+        padding-top: 8px;
+        spacing: 8px;
+        Text { text: root.entry.label; font-size: 13px; font-weight: 600; color: Theme.accent; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
+        if root.entry.value != "": Text { text: root.entry.value; font-size: 11px; color: Theme.faint; vertical-alignment: center; }
+    }
+    if root.entry.kind == "cta": Rectangle {
+        height: 64px;
+        border-radius: 16px;
+        background: @linear-gradient(120deg, Theme.accent.with-alpha(cta.has-hover ? 0.34 : 0.22) 0%, Theme.rose.with-alpha(cta.has-hover ? 0.26 : 0.14) 100%);
+        border-width: 1px;
+        border-color: Theme.accent.with-alpha(0.45);
+        animate background { duration: Theme.fast; }
+        cta := TouchArea { mouse-cursor: pointer; clicked => { root.act(root.entry.action, root.entry.arg); } }
+        VerticalLayout {
+            padding-left: 16px;
+            alignment: center;
+            spacing: 2px;
+            Text { text: root.entry.label; font-family: Theme.head-font; font-size: 16px; font-weight: 600; color: Theme.ink; }
+            Text { text: root.entry.value; font-size: 12px; color: Theme.dim; }
+        }
+    }
+    if root.entry.kind == "group": Rectangle {
+        height: 38px;
+        border-radius: 12px;
+        background: gta.has-hover ? Theme.hover : transparent;
+        animate background { duration: Theme.fast; }
+        gta := TouchArea { mouse-cursor: pointer; clicked => { root.act("toggle", root.entry.arg); } }
+        HorizontalLayout {
+            padding-left: 4px;
+            padding-right: 8px;
+            spacing: 8px;
+            Text {
+                text: "›";
+                font-size: 18px;
+                color: Theme.faint;
+                vertical-alignment: center;
+                transform-rotation: root.entry.num > 0.5 ? 90deg : 0deg;
+                animate transform-rotation { duration: 220ms; easing: ease-out; }
+            }
+            Text { text: root.entry.label; font-family: Theme.head-font; font-size: 16px; font-weight: 600; color: Theme.ink; vertical-alignment: center; horizontal-stretch: 1; }
+            if root.entry.value != "": Text { text: root.entry.value; font-size: 11.5px; color: Theme.faint; vertical-alignment: center; }
+        }
+    }
+    if root.entry.kind == "fact": Rectangle {
+        border-radius: 12px;
+        background: Theme.panel;
+        border-width: 1px;
+        border-color: Theme.line;
+        min-height: fl.preferred-height;
+        fl := VerticalLayout {
+            padding: 10px;
+            padding-left: 12px;
+            spacing: 3px;
+            Text { text: root.entry.label; font-size: 13px; font-weight: 600; color: Theme.ink; wrap: word-wrap; }
+            if root.entry.value != "": Text { text: root.entry.value; font-size: 12.5px; color: Theme.dim; wrap: word-wrap; }
+        }
+    }
+    if root.entry.kind == "slider": HorizontalLayout {
+        spacing: 10px;
+        height: 26px;
+        Text { text: root.entry.label; font-size: 12.5px; color: Theme.dim; width: 110px; overflow: elide; vertical-alignment: center; }
+        sl := Slider {
+            horizontal-stretch: 1;
+            y: 2px;
+            value: root.entry.num;
+            lo: root.entry.min;
+            hi: root.entry.max;
+            committed(v) => { root.act-value(root.entry.action, root.entry.arg, round(v)); }
+        }
+        Text { text: round(sl.shown); font-size: 12px; color: Theme.ink; width: 40px; horizontal-alignment: right; vertical-alignment: center; }
+    }
+    if root.entry.kind == "field": HorizontalLayout {
+        spacing: 8px;
+        height: 34px;
+        Text { text: root.entry.label; font-size: 12.5px; color: Theme.faint; width: 150px; vertical-alignment: center; overflow: elide; }
+        Rectangle {
+            horizontal-stretch: 1;
+            border-radius: 11px;
+            background: Theme.panel;
+            border-width: 1px;
+            border-color: ffin.has-focus ? Theme.accent.with-alpha(0.6) : Theme.line;
+            clip: true;
+            ffin := TextInput {
+                key-pressed(e) => { if e.modifiers.control { if e.text == "м" || e.text == "М" { self.paste(); return accept; } if e.text == "с" || e.text == "С" { self.copy(); return accept; } if e.text == "ч" || e.text == "Ч" { self.cut(); return accept; } if e.text == "ф" || e.text == "Ф" { self.select-all(); return accept; } } reject }
+                x: 10px;
+                width: parent.width - 20px;
+                y: (parent.height - self.height) / 2;
+                vertical-alignment: center;
+                text: root.entry.text;
+                font-size: 13px;
+                color: Theme.ink;
+                single-line: true;
+                accepted => { root.act-value(root.entry.action, root.entry.arg, self.text); }
+            }
+            Text { x: 10px; width: parent.width - 20px; overflow: elide; visible: ffin.text == ""; y: (parent.height - self.height) / 2; text: root.entry.value; font-size: 13px; color: Theme.faint; }
+        }
+        Button {
+            y: 2px;
+            small: true;
+            kind: "ghost";
+            text: "✓";
+            clicked => { root.act-value(root.entry.action, root.entry.arg, ffin.text); }
+        }
+    }
+    if root.entry.kind == "input": HorizontalLayout {
+        spacing: 8px;
+        height: 34px;
+        Rectangle {
+            horizontal-stretch: 1;
+            border-radius: 11px;
+            background: Theme.panel;
+            border-width: 1px;
+            border-color: fin.has-focus ? Theme.accent.with-alpha(0.6) : Theme.line;
+            clip: true;
+            fin := TextInput {
+                key-pressed(e) => { if e.modifiers.control { if e.text == "м" || e.text == "М" { self.paste(); return accept; } if e.text == "с" || e.text == "С" { self.copy(); return accept; } if e.text == "ч" || e.text == "Ч" { self.cut(); return accept; } if e.text == "ф" || e.text == "Ф" { self.select-all(); return accept; } } reject }
+                x: 10px;
+                width: parent.width - 20px;
+                y: (parent.height - self.height) / 2;
+                vertical-alignment: center;
+                font-size: 13px;
+                color: Theme.ink;
+                single-line: true;
+                accepted => { if self.text != "" { root.act-value(root.entry.action, root.entry.arg, self.text); self.text = ""; } }
+            }
+            Text { x: 10px; width: parent.width - 20px; overflow: elide; visible: fin.text == ""; y: (parent.height - self.height) / 2; text: root.entry.label; font-size: 13px; color: Theme.faint; }
+        }
+        Button {
+            y: 2px;
+            small: true;
+            text: root.entry.value != "" ? root.entry.value : "OK";
+            clicked => { if fin.text != "" { root.act-value(root.entry.action, root.entry.arg, fin.text); fin.text = ""; } }
+        }
+    }
+    if root.entry.kind == "toggle": Rectangle {
+        height: 32px;
+        tta := TouchArea { mouse-cursor: pointer; clicked => { root.act(root.entry.action, root.entry.arg); } }
+        HorizontalLayout {
+            spacing: 10px;
+            Rectangle {
+                y: 7px;
+                width: 34px;
+                height: 18px;
+                border-radius: 9px;
+                background: root.entry.num > 0.5 ? Theme.accent.with-alpha(0.55) : Theme.line-2;
+                animate background { duration: Theme.base; }
+                Rectangle {
+                    x: root.entry.num > 0.5 ? parent.width - 16px : 2px;
+                    y: 2px;
+                    width: 14px;
+                    height: 14px;
+                    border-radius: 7px;
+                    background: Theme.ink;
+                    animate x { duration: 220ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
+                }
+            }
+            Text { text: root.entry.label; font-size: 13px; color: root.entry.num > 0.5 ? Theme.ink : Theme.faint; vertical-alignment: center; horizontal-stretch: 1; }
+        }
+    }
+    if root.entry.kind == "tilerow": HorizontalLayout {
+        spacing: 8px;
+        height: 64px;
+        for t in root.entry.tiles: Rectangle {
+            horizontal-stretch: 1;
+            preferred-width: 10px;
+            min-width: 0px;
+            opacity: t.title == "" ? 0 : 1;
+            border-radius: 14px;
+            background: t.on ? Theme.accent.with-alpha(0.2) : (tla.has-hover ? Theme.hover : Theme.panel);
+            border-width: 1px;
+            border-color: t.on ? Theme.accent.with-alpha(0.55) : Theme.line;
+            animate background, border-color { duration: Theme.fast; }
+            tla := TouchArea { enabled: t.title != ""; mouse-cursor: pointer; clicked => { root.act(t.action, t.arg); } }
+            VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+                Text { text: t.icon; font-size: 18px; horizontal-alignment: center; }
+                Text { text: t.title + "  " + t.count; font-size: 11.5px; color: t.on ? Theme.ink : Theme.dim; horizontal-alignment: center; overflow: elide; }
+            }
+        }
+    }
+    if root.entry.kind == "btnrow": HorizontalLayout {
+        spacing: 6px;
+        alignment: start;
+        for t in root.entry.tiles: Button {
+            text: t.title;
+            about: t.about;
+            kind: t.on ? "primary" : "ghost";
+            small: true;
+            clicked => { Tip.text = ""; root.act(t.action, t.arg); }
+        }
+    }
+    if root.entry.kind == "h": VerticalLayout {
+        padding-top: 14px;
+        padding-bottom: 2px;
+        Text { text: root.entry.label; font-family: Theme.head-font; font-size: 17px; font-weight: 600; color: Theme.ink; }
+    }
+    if root.entry.kind == "sub": Text { text: root.entry.label; font-size: 12px; color: Theme.faint; wrap: word-wrap; }
+    if root.entry.kind == "step": HorizontalLayout {
+        spacing: 8px;
+        padding-top: 4px;
+        Text { text: root.entry.label; font-size: 11px; font-weight: 700; color: Theme.accent; vertical-alignment: center; }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Rectangle { height: 1px; background: Theme.line; }
+        }
+    }
+    if root.entry.kind == "line": Text { text: root.entry.label; font-family: Theme.prose-font; font-size: 14px; color: Theme.dim; wrap: word-wrap; }
+    if root.entry.kind == "alert": HorizontalLayout {
+        Rectangle {
+            border-radius: 10px;
+            background: Theme.danger-bg;
+            height: at.preferred-height + 10px;
+            at := Text { x: 10px; width: parent.width - 20px; text: root.entry.label; wrap: word-wrap; font-size: 12.5px; color: Theme.danger-ink; vertical-alignment: center; }
+        }
+    }
+    if root.entry.kind == "kv": HorizontalLayout {
+        spacing: 10px;
+        Text { text: root.entry.label; font-size: 12.5px; color: Theme.faint; width: 120px; wrap: word-wrap; }
+        Text { text: root.entry.value; font-size: 13px; color: Theme.ink; wrap: word-wrap; horizontal-stretch: 1; }
+    }
+    if root.entry.kind == "bar" || root.entry.kind == "bar-warn" || root.entry.kind == "bar-alarm" || root.entry.kind == "mid": HorizontalLayout {
+        spacing: 10px;
+        Text { text: root.entry.label; font-size: 12.5px; color: Theme.dim; width: 110px; overflow: elide; vertical-alignment: center; }
+        Rectangle {
+            horizontal-stretch: 1;
+            height: 6px;
+            y: 6px;
+            border-radius: 3px;
+            background: Theme.line;
+            Rectangle {
+                property <float> v: clamp(root.entry.num, -1, 1);
+                x: root.entry.kind == "mid" ? (v >= 0 ? parent.width / 2 : parent.width / 2 * (1 + v)) : 0;
+                width: root.entry.kind == "mid" ? parent.width / 2 * abs(v) : parent.width * clamp(v, 0, 1);
+                height: parent.height;
+                border-radius: 3px;
+                background: root.entry.kind == "bar-alarm" || (root.entry.kind == "mid" && v < 0) ? Theme.red
+                    : (root.entry.kind == "bar-warn" ? Theme.rose : Theme.accent);
+                animate width { duration: 700ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+            }
+        }
+        Text { text: root.entry.value; font-size: 11.5px; color: Theme.faint; min-width: 54px; horizontal-alignment: right; vertical-alignment: center; }
+    }
+    if root.entry.kind == "item": HorizontalLayout {
+        spacing: 8px;
+        min-height: 30px;
+        if root.entry.text == "": Text { text: root.entry.label; font-size: 13px; color: Theme.ink; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+        if root.entry.text != "": VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 2px;
+            alignment: center;
+            Text { text: root.entry.label; font-size: 13.5px; font-weight: 700; color: Theme.ink; wrap: word-wrap; }
+            Text { text: root.entry.text; font-size: 11.5px; color: Theme.dim; wrap: word-wrap; }
+        }
+        if root.entry.value != "": Button {
+            text: root.entry.value;
+            kind: "ghost";
+            small: true;
+            clicked => { root.act(root.entry.action, root.entry.arg); }
+        }
+    }
+    if root.entry.kind == "btn": HorizontalLayout {
+        alignment: start;
+        Button {
+            text: root.entry.label;
+            kind: "ghost";
+            small: true;
+            clicked => { root.act(root.entry.action, root.entry.arg); }
+        }
+    }
+}
+
+export component GamePage inherits Rectangle {
+    in property <bool> loading;
+    in-out property <string> draft;
+    in property <GameInfo> info;
+    in property <[Turn]> turns;
+    in property <[string]> choices;
+    in property <[SheetRow]> cards;
+    property <bool> stick: true;
+    property <int> unseen;
+    property <int> turn-count: root.turns.length;
+    changed turn-count => { if !root.stick { root.unseen += 1; } }
+    in property <[string]> chips;
+    in property <[QuickAction]> quick;
+    in property <[SheetTab]> tabs;
+    in-out property <int> tab;
+    callback say(string, bool);
+    callback copy(string);
+    callback act(string, string);
+    callback act-value(string, string, string);
+    property <bool> more-open;
+
+    HorizontalLayout {
+        padding: 22px;
+        padding-top: 8px;
+        padding-bottom: 30px;
+        spacing: 18px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            min-width: 0px;
+            spacing: 10px;
+            HorizontalLayout {
+                spacing: 6px;
+                height: 26px;
+                for c in root.chips: Pill { text: c; }
+                Rectangle { horizontal-stretch: 1; }
+            }
+            if root.info.moment != "" || root.info.moment-why != "": HorizontalLayout {
+                spacing: 8px;
+                height: 26px;
+                if root.info.moment != "": Pill { text: "● " + root.info.moment; tint: root.info.moment-why != "" ? Theme.rose : Theme.teal; }
+                Text { text: root.info.moment-why; font-size: 12px; color: Theme.faint; vertical-alignment: center; overflow: elide; }
+            }
+            Rectangle {
+                vertical-stretch: 1;
+            scene := Flickable {
+                mouse-drag-pan-enabled: false;
+                width: parent.width;
+                height: parent.height;
+                content-y: min(0px, self.height - self.content-height);
+                changed content-height => { if root.stick { self.content-y = min(0px, self.height - self.content-height); } }
+                changed height => { if root.stick { self.content-y = min(0px, self.height - self.content-height); } }
+                changed content-y => {
+                    root.stick = self.content-y <= self.height - self.content-height + 60px;
+                    if root.stick { root.unseen = 0; }
+                }
+                VerticalLayout {
+                    alignment: end;
+                    spacing: 16px;
+                    padding-right: 8px;
+                    padding-bottom: 30px;
+                    for t in root.turns: HorizontalLayout {
+                        alignment: t.gm ? stretch : end;
+                        if t.gm: gta := TouchArea {
+                            Markdown { blocks: t.blocks; }
+                            if gta.has-hover: Rectangle {
+                                x: parent.width - 30px;
+                                y: -4px;
+                                width: 26px;
+                                height: 26px;
+                                border-radius: 13px;
+                                background: gca.has-hover ? Theme.accent.with-alpha(0.3) : Theme.panel-solid;
+                                border-width: 1px;
+                                border-color: Theme.line-2;
+                                Path {
+                                    width: 14px;
+                                    height: 14px;
+                                    viewbox-width: 24;
+                                    viewbox-height: 24;
+                                    commands: "M9 9h10v12H9zM5 15V3h10";
+                                    stroke: gca.has-hover ? Theme.ink : Theme.dim;
+                                    stroke-width: 1.8px;
+                                    fill: transparent;
+                                }
+                                gca := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.copy(t.raw); } }
+                            }
+                        }
+                        if !t.gm: Rectangle {
+                            max-width: root.width * 0.4;
+                            border-radius: 16px;
+                            background: Theme.accent.with-alpha(0.12);
+                            border-width: 1px;
+                            border-color: Theme.accent.with-alpha(0.3);
+                            HorizontalLayout {
+                                padding: 12px;
+                                padding-left: 16px;
+                                padding-right: 16px;
+                                Text { text: t.raw; wrap: word-wrap; font-family: Theme.prose-font; font-size: 14.5px; font-italic: true; color: Theme.ink; }
+                            }
+                        }
+                    }
+                    if root.info.busy: HorizontalLayout {
+                        property <float> t: Theme.calm ? 0 : Theme.clock;
+                        spacing: 7px;
+                        alignment: start;
+                        for k in [0, 1, 2]: Rectangle {
+                            width: 8px;
+                            height: 8px;
+                            y: 10px - 5px * max(0, sin(parent.t * 360deg - k * 70deg));
+                            border-radius: 4px;
+                            background: Theme.accent;
+                        }
+                        Text { text: UiLang.t("writing"); color: Theme.faint; font-size: 13px; }
+                    }
+                    if root.cards.length > 0: VerticalLayout {
+                        spacing: 8px;
+                        for r in root.cards: SheetLine {
+                            entry: r;
+                            act(a, x) => { root.act(a, x); }
+                            act-value(a, x, v) => { root.act-value(a, x, v); }
+                        }
+                    }
+                    if !root.info.busy && root.choices.length > 0: VerticalLayout {
+                        spacing: 8px;
+                        for c[i] in root.choices: Choice {
+                            text: c;
+                            index: i;
+                            clicked => { root.say(c, false); }
+                        }
+                    }
+                }
+            }
+                Rectangle {
+                    x: -22px;
+                    width: parent.width + 22px + 18px;
+                    y: 0;
+                    height: 36px;
+                    background: @linear-gradient(180deg, Theme.bg.with-alpha(0.5) 0%, Theme.bg.with-alpha(0) 100%);
+                }
+                Rectangle {
+                    x: 0;
+                    width: parent.width;
+                    y: 0;
+                    height: 1px;
+                    background: @linear-gradient(90deg, Theme.line.with-alpha(0) 0%, Theme.line-2 15%, Theme.line-2 85%, Theme.line.with-alpha(0) 100%);
+                }
+                Rectangle {
+                    x: -22px;
+                    width: parent.width + 22px + 18px;
+                    y: parent.height - self.height + 10px;
+                    height: 46px;
+                    background: @linear-gradient(0deg, Theme.bg.with-alpha(0.5) 0%, Theme.bg.with-alpha(0) 100%);
+                }
+                if !root.stick: Rectangle {
+                    property <bool> fresh: root.unseen > 0;
+                    x: (parent.width - self.width) / 2;
+                    y: parent.height - self.height - 12px;
+                    height: 36px;
+                    width: gl.preferred-width + 34px;
+                    border-radius: 18px;
+                    background: fresh ? @linear-gradient(135deg, Theme.accent 0%, Theme.rose 100%) : Theme.panel-solid;
+                    border-width: 1px;
+                    border-color: fresh ? transparent : Theme.line-2;
+                    drop-shadow-blur: 18px;
+                    drop-shadow-color: #00000080;
+                    gl := Text {
+                        text: fresh ? UiLang.t("replied") : UiLang.t("bottom");
+                        font-size: 13px;
+                        font-weight: 600;
+                        color: fresh ? Theme.on-accent : Theme.ink;
+                    }
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.stick = true;
+                            root.unseen = 0;
+                            scene.content-y = min(0px, scene.height - scene.content-height);
+                        }
+                    }
+                }
+            }
+            Rectangle {
+                height: 1px;
+                background: @linear-gradient(90deg, Theme.line.with-alpha(0) 0%, Theme.line-2 15%, Theme.line-2 85%, Theme.line.with-alpha(0) 100%);
+            }
+            Rectangle {
+                height: max(58px, min(move.preferred-height, 180px) + 24px);
+                border-radius: 18px;
+                background: Theme.panel;
+                border-width: 1px;
+                border-color: move.has-focus ? Theme.accent.with-alpha(0.6) : Theme.line;
+                drop-shadow-blur: move.has-focus ? 30px : 0px;
+                drop-shadow-color: Theme.accent.with-alpha(0.3);
+                animate border-color, drop-shadow-blur { duration: Theme.base; }
+                HorizontalLayout {
+                    padding-left: 20px;
+                    padding-right: 8px;
+                    spacing: 10px;
+                    Rectangle {
+                        move := TextInput {
+                            text <=> root.draft;
+                            enabled: !root.loading && root.info.has-party;
+                            width: parent.width;
+                            height: min(self.preferred-height, 180px);
+                            y: (parent.height - self.height) / 2;
+                            font-size: 15px;
+                            color: Theme.ink;
+                            single-line: false;
+                            wrap: word-wrap;
+                            key-pressed(e) => {
+                                if e.modifiers.control { if e.text == "м" || e.text == "М" { self.paste(); return accept; } if e.text == "с" || e.text == "С" { self.copy(); return accept; } if e.text == "ч" || e.text == "Ч" { self.cut(); return accept; } if e.text == "ф" || e.text == "Ф" { self.select-all(); return accept; } }
+                                if e.text == Key.Return && !e.modifiers.shift {
+                                    if self.text != "" && !root.info.busy && !root.loading && root.info.has-party {
+                                        root.say(self.text, true);
+                                    }
+                                    return accept;
+                                }
+                                reject
+                            }
+                        }
+                        Text {
+                            x: 0;
+                            visible: move.text == "";
+                            y: (parent.height - self.height) / 2;
+                            text: root.loading ? UiLang.t("loading") : root.info.busy ? UiLang.t("writing_now") : UiLang.t("act");
+                            color: Theme.faint;
+                            font-size: 15px;
+                        }
+                    }
+                    Button {
+                        y: parent.height - 49px;
+                        text: root.loading ? UiLang.t("loading") : UiLang.t("turn");
+                        enabled: !root.info.busy && !root.loading && root.info.has-party && move.text != "";
+                        clicked => {
+                            if move.text != "" && !root.info.busy && !root.loading && root.info.has-party {
+                                root.say(move.text, true);
+                            }
+                        }
+                    }
+                }
+            }
+            Rectangle {
+                height: 30px;
+                quick-scroll := Flickable {
+                    width: parent.width;
+                    height: parent.height;
+                    content-width: quick-row.preferred-width;
+                    quick-row := HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        for q in root.quick: Rectangle {
+                            height: 30px;
+                            width: ql.preferred-width + 24px;
+                            border-radius: 15px;
+                            opacity: q.locked != "" ? 0.45 : 1;
+                            background: qta.has-hover && q.locked == "" ? Theme.hover : Theme.panel;
+                            border-width: 1px;
+                            border-color: Theme.line;
+                            ql := Text { text: q.label; font-size: 12.5px; color: Theme.dim; horizontal-alignment: center; vertical-alignment: center; }
+                            qta := TouchArea {
+                                mouse-cursor: q.locked == "" ? MouseCursor.pointer : MouseCursor.not-allowed;
+                                clicked => { if q.locked == "" { root.act(q.action, q.arg); } }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Tile {
+            order: 1;
+            width: min(440px, root.width * 0.34);
+            VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+                HorizontalLayout {
+                    spacing: 4px;
+                    for k in min(5, root.tabs.length): Rectangle {
+                        height: 32px;
+                        horizontal-stretch: 1;
+                        border-radius: 12px;
+                        background: k == root.tab ? Theme.accent.with-alpha(0.2) : (tta.has-hover ? Theme.hover : transparent);
+                        animate background { duration: Theme.fast; }
+                        Text { text: root.tabs[k].title; font-size: 12.5px; color: k == root.tab ? Theme.ink : Theme.dim; horizontal-alignment: center; vertical-alignment: center; }
+                        tta := TouchArea { mouse-cursor: pointer; clicked => { root.tab = k; } }
+                    }
+                    Rectangle {
+                        width: 34px;
+                        height: 32px;
+                        border-radius: 12px;
+                        background: root.more-open || root.tab >= 5 ? Theme.accent.with-alpha(0.16) : (mta.has-hover ? Theme.hover : transparent);
+                        Text { text: "⋯"; font-size: 16px; color: Theme.dim; horizontal-alignment: center; vertical-alignment: center; }
+                        mta := TouchArea { mouse-cursor: pointer; clicked => { root.more-open = !root.more-open; } }
+                    }
+                }
+                if root.more-open || root.tab >= 5: HorizontalLayout {
+                    spacing: 4px;
+                    for k in max(0, root.tabs.length - 5): Rectangle {
+                        height: 30px;
+                        horizontal-stretch: 1;
+                        border-radius: 11px;
+                        background: k + 5 == root.tab ? Theme.accent.with-alpha(0.2) : (t2a.has-hover ? Theme.hover : Theme.panel);
+                        Text { text: root.tabs[k + 5].title; font-size: 12px; color: k + 5 == root.tab ? Theme.ink : Theme.dim; horizontal-alignment: center; vertical-alignment: center; }
+                        t2a := TouchArea { mouse-cursor: pointer; clicked => { root.tab = k + 5; } }
+                    }
+                }
+                Rectangle {
+                    vertical-stretch: 1;
+                    fl16 := Flickable {
+                        mouse-drag-pan-enabled: false;
+                        content-height: max(self.height, body.preferred-height);
+                        body := VerticalLayout {
+                            spacing: 7px;
+                            alignment: start;
+                            if root.tab == 0: Rectangle {
+                                height: max(168px, hero-row.preferred-height);
+                                border-radius: 18px;
+                                background: @linear-gradient(135deg, Theme.accent.with-alpha(0.14) 0%, Theme.rose.with-alpha(0.06) 60%, transparent 100%);
+                                border-width: 1px;
+                                border-color: Theme.line;
+                                hero-row := HorizontalLayout {
+                                    padding: 12px;
+                                    spacing: 16px;
+                                    if root.info.has-portrait: Rectangle {
+                                        width: 108px;
+                                        border-radius: 14px;
+                                        clip: true;
+                                        border-width: 1px;
+                                        border-color: pta.has-hover ? Theme.accent.with-alpha(0.7) : Theme.line-2;
+                                        drop-shadow-blur: 18px;
+                                        drop-shadow-color: Theme.accent.with-alpha(0.25);
+                                        animate border-color { duration: Theme.fast; }
+                                        Image { width: parent.width; height: parent.height; source: root.info.portrait; image-fit: cover; vertical-alignment: top; }
+                                        pta := TouchArea { mouse-cursor: pointer; clicked => { root.act("open_portrait", ""); } }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        spacing: 6px;
+                                        Text { text: root.info.hero; font-family: Theme.display-font; font-size: 24px; color: Theme.ink; wrap: word-wrap; }
+                                        if root.info.role != "" || root.info.aka != "": Text {
+                                            text: root.info.role + (root.info.aka != "" ? (root.info.role != "" ? " · " : "") + UiLang.t("previous") + root.info.aka : "");
+                                            font-size: 12.5px;
+                                            color: Theme.dim;
+                                            wrap: word-wrap;
+                                        }
+                                        HorizontalLayout {
+                                            spacing: 6px;
+                                            alignment: start;
+                                            if root.info.money != "": Rectangle {
+                                                height: 24px;
+                                                width: mt.preferred-width + 20px;
+                                                border-radius: 12px;
+                                                background: Theme.gold.with-alpha(0.14);
+                                                border-width: 1px;
+                                                border-color: Theme.gold.with-alpha(0.35);
+                                                mt := Text { text: "💰 " + root.info.money; font-size: 12px; color: Theme.gold; }
+                                            }
+                                            if root.info.card-money != "": Rectangle {
+                                                height: 24px;
+                                                width: ct.preferred-width + 20px;
+                                                border-radius: 12px;
+                                                background: Theme.teal.with-alpha(0.12);
+                                                border-width: 1px;
+                                                border-color: Theme.teal.with-alpha(0.35);
+                                                ct := Text { text: "💳 " + root.info.card-money; font-size: 12px; color: Theme.teal; }
+                                            }
+                                        }
+                                        if root.info.badges != "": Text { text: root.info.badges; font-size: 12px; color: Theme.dim; wrap: word-wrap; }
+                                        if root.info.cond != "": Text { text: root.info.cond; font-size: 12px; color: Theme.faint; wrap: word-wrap; }
+                                    }
+                                }
+                            }
+                            for r in (root.tab < root.tabs.length ? root.tabs[root.tab].rows : []): Rectangle {
+                                height: sl.preferred-height;
+                                opacity: ScrollFade.k(self.y + fl16.content-y, self.height, fl16.height);
+                                sl := SheetLine {
+                                    width: parent.width;
+                                    entry: r;
+                                    act(a, x) => { root.act(a, x); }
+                                    act-value(a, x, v) => { root.act-value(a, x, v); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

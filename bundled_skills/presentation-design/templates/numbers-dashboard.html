@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Пекарня «Сдоба» — неделя в цифрах</title>
+<!-- Show the period, unit and comparison for every metric. Mark changes consistently and avoid relying on color alone. -->
+
+<style>
+:root{
+  --bg:#f3f1ec; --card:#fffdf9; --ink:#1b1a17; --dim:#6d685e; --line:#e2ddd2; --faint:#cfc8b8;
+  --good:#2f7a4f; --bad:#b5452c; --flour:#e9dfc8; --crust:#b9772f;
+  --sans:Manrope,"Segoe UI",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font:400 15px/1.5 var(--sans);-webkit-font-smoothing:antialiased;
+  font-variant-numeric:tabular-nums}
+.wrap{max-width:1320px;margin:0 auto;padding:clamp(16px,3vw,40px)}
+.mono{font:400 12px/1.4 var(--mono);color:var(--dim)}
+
+header{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:16px;
+  padding-bottom:18px;border-bottom:1.5px solid var(--ink);margin-bottom:16px}
+h1{font-weight:800;font-size:clamp(24px,2.6vw,36px);letter-spacing:-.035em;line-height:1.05}
+h1 span{color:var(--dim);font-weight:500}
+.weeks{display:flex;border:1.5px solid var(--ink);border-radius:6px;overflow:hidden}
+.weeks button{all:unset;cursor:pointer;padding:8px 14px;font:600 14px/1 var(--sans)}
+.weeks button[aria-pressed="true"]{background:var(--ink);color:var(--card)}
+.weeks button:focus-visible{outline:2px solid var(--crust);outline-offset:-4px}
+
+.dash{display:grid;grid-template-columns:repeat(12,1fr);gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:18px;min-width:0;
+  display:flex;flex-direction:column;gap:8px}
+.card h2{font:500 13px/1.2 var(--sans);color:var(--dim)}
+.val{font-weight:800;font-size:clamp(30px,3vw,44px);letter-spacing:-.045em;line-height:1}
+.val small{font-size:.45em;font-weight:600;letter-spacing:-.01em;color:var(--dim);margin-left:.15em}
+.delta{font:500 13px/1.3 var(--sans)}
+.delta b{font-weight:800}
+.up b{color:var(--good)} .down b{color:var(--bad)}
+.main{grid-column:span 6;grid-row:span 2}
+.main .val{font-size:clamp(46px,5.4vw,80px)}
+.k{grid-column:span 3}
+
+.chart{margin-top:auto;position:relative}
+.chart svg{width:100%;height:200px;display:block;overflow:visible}
+.chart .days{display:grid;grid-template-columns:repeat(7,1fr);text-align:center}
+.legend{display:flex;gap:16px;flex-wrap:wrap}
+.legend span{display:flex;align-items:center;gap:6px}
+.legend i{width:18px;height:0;border-top:2.5px solid var(--ink)}
+.legend i.prev{border-top:2px dashed var(--faint)}
+
+.bullet{position:relative;height:18px;background:var(--flour);border-radius:3px;margin-top:auto}
+.bullet i{position:absolute;left:0;top:4px;bottom:4px;background:var(--ink);border-radius:2px}
+.bullet b{position:absolute;top:-4px;bottom:-4px;width:2.5px;background:var(--bad)}
+.scale{display:flex;justify-content:space-between}
+
+.spark{margin-top:auto;height:40px;width:100%}
+
+.hours{grid-column:span 6}
+.heat{display:grid;grid-template-columns:repeat(15,1fr);gap:3px;margin-top:6px}
+.heat i{aspect-ratio:1/1.3;border-radius:3px;background:var(--crust)}
+.heat+.mono{display:flex;justify-content:space-between;margin-top:4px}
+
+.tbl{grid-column:span 12}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font:500 12px/1 var(--mono);color:var(--dim);padding:6px 10px 10px 0;border-bottom:1.5px solid var(--ink)}
+td{padding:10px 10px 10px 0;border-bottom:1px solid var(--line)}
+td.n,th.n{text-align:right}
+td.name{font-weight:700}
+.share{display:flex;align-items:center;gap:10px;min-width:140px}
+.share i{height:8px;background:var(--ink);border-radius:2px;display:block}
+.share span{font:500 12px/1 var(--mono);color:var(--dim)}
+.note{grid-column:span 12;border-left:3px solid var(--crust);padding:6px 0 6px 14px;color:var(--dim);font-size:14px}
+.note b{color:var(--ink)}
+
+@media(max-width:1000px){.main,.hours{grid-column:span 12}.k{grid-column:span 6}}
+@media(max-width:560px){
+  .k{grid-column:span 12}
+  th:nth-child(3),td:nth-child(3){display:none}
+  .share{min-width:0}.share span{display:none}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div><p class="mono">Пекарня «Сдоба» · 3 точки · данные касс на 22:00</p>
+    <h1>Неделя <span id="wlabel"></span></h1></div>
+  <div class="weeks" role="group" aria-label="Неделя" id="weeks"></div>
+</header>
+
+<main class="dash">
+  <article class="card main">
+    <h2>Выручка за неделю</h2>
+    <div class="val" id="rev"></div>
+    <div class="delta" id="revd"></div>
+    <div class="chart">
+      <svg id="line" viewBox="0 0 700 200" preserveAspectRatio="none" aria-label="Выручка по дням"></svg>
+      <div class="days mono"><span>пн</span><span>вт</span><span>ср</span><span>чт</span><span>пт</span><span>сб</span><span>вс</span></div>
+    </div>
+    <div class="legend mono"><span><i></i>эта неделя</span><span><i class="prev"></i>прошлая</span><span id="anom"></span></div>
+  </article>
+
+  <article class="card k"><h2>Средний чек</h2><div class="val" id="avg"></div><div class="delta" id="avgd"></div>
+    <svg class="spark" id="sp1" viewBox="0 0 100 40" preserveAspectRatio="none"></svg></article>
+  <article class="card k"><h2>Чеков</h2><div class="val" id="chk"></div><div class="delta" id="chkd"></div>
+    <svg class="spark" id="sp2" viewBox="0 0 100 40" preserveAspectRatio="none"></svg></article>
+  <article class="card k"><h2>Списания от выпечки</h2><div class="val" id="waste"></div><div class="delta" id="wasted"></div>
+    <div class="bullet" aria-hidden="true"><i id="wbar"></i><b style="left:50%"></b></div>
+    <div class="scale mono"><span>0%</span><span>цель 6%</span><span>12%</span></div></article>
+  <article class="card k"><h2>Отзывы в картах</h2><div class="val" id="stars"></div><div class="delta" id="starsd"></div>
+    <p class="mono" style="margin-top:auto">последний: «круассаны к 8:00 уже закончились»</p></article>
+
+  <article class="card hours"><h2>Когда покупают — чеки по часам, среднее за день</h2>
+    <div class="heat" id="heat"></div>
+    <div class="mono"><span>7:00</span><span>14:00</span><span>21:00</span></div></article>
+
+  <article class="card k"><h2>Лучшая точка</h2><div class="val" style="font-size:26px" id="best"></div>
+    <div class="delta" id="bestd"></div></article>
+  <article class="card k"><h2>Остаток муки</h2><div class="val" id="flour"></div>
+    <div class="delta">заказ у мельницы — <b>каждый четверг</b></div></article>
+
+  <article class="card tbl"><h2>Что продаётся</h2>
+    <table><thead><tr><th>Товар</th><th class="n">Штук</th><th>Доля выручки</th><th class="n">К прошлой</th></tr></thead>
+      <tbody id="rows"></tbody></table></article>
+
+  <p class="note" id="note"></p>
+</main>
+</div>
+
+<script>
+
+const WEEKS={
+  38:{label:'38 · 14–20 сентября',days:[118,121,126,131,97,188,172],prev:[112,117,120,128,134,176,165],
+      checks:3420,prevChecks:3310,waste:7.8,prevWaste:6.9,stars:4.7,prevStars:4.7,flour:'1,9 т',
+      best:['Садовая, 12',412],anom:[4,'пт: ливень весь день'],
+      heat:[62,140,118,74,66,88,96,70,58,61,84,102,77,41,18],
+      items:[['Круассан',1240,21,+12],['Хлеб на закваске',860,24,+4],['Синнабон',610,14,-3],['Багет',540,9,+1],['Кофе с собой',1980,18,+7]],
+      note:'<b>Круассаны кончаются к 8:40</b> на Садовой пять дней из семи. Если печь вторую закладку к 8:00, по прошлым неделям это ещё около 60 штук в день.'},
+  37:{label:'37 · 7–13 сентября',days:[112,117,120,128,134,176,165],prev:[104,109,118,121,127,169,160],
+      checks:3310,prevChecks:3190,waste:6.9,prevWaste:7.4,stars:4.7,prevStars:4.6,flour:'2,6 т',
+      best:['Садовая, 12',398],anom:[5,'сб: ярмарка на площади'],
+      heat:[58,131,112,70,64,84,90,68,55,60,80,98,72,39,16],
+      items:[['Круассан',1110,19,+6],['Хлеб на закваске',830,24,+2],['Синнабон',630,15,+5],['Багет',535,10,0],['Кофе с собой',1850,17,+3]],
+      note:'<b>Списания упали до 6,9%</b> после того, как вечернюю выпечку сократили на треть. Цель — 6%.'},
+  36:{label:'36 · 31 августа–6 сентября',days:[104,109,118,121,127,169,160],prev:[98,104,110,118,120,158,151],
+      checks:3190,prevChecks:3050,waste:7.4,prevWaste:8.1,stars:4.6,prevStars:4.6,flour:'1,4 т',
+      best:['Вокзальная, 3',371],anom:[1,'вт: 1 сентября'],
+      heat:[55,126,108,69,62,80,85,64,52,57,76,94,70,36,15],
+      items:[['Круассан',1040,18,+2],['Хлеб на закваске',810,25,+3],['Синнабон',600,15,+1],['Багет',530,10,-2],['Кофе с собой',1760,16,+2]],
+      note:'<b>Первая неделя сентября</b> — утренний час пик сместился на 7:30, к школе.'},
+};
+const fmt=n=>n.toLocaleString('ru-RU'), sum=a=>a.reduce((x,y)=>x+y,0);
+const pct=(a,b)=>Math.round((a/b-1)*1000)/10;
+function delta(el,v,unit,goodIfUp=true,label='к прошлой неделе'){
+  const up=v>0, good=goodIfUp?up:!up;
+  el.className='delta '+(v===0?'':good?'up':'down');
+  el.innerHTML=`<b>${v>0?'+':v<0?'−':''}${String(Math.abs(v)).replace('.',',')}${unit}</b> ${label}`;
+}
+const path=(arr,w,h,max,min=0)=>arr.map((v,i)=>`${i?'L':'M'}${(i/(arr.length-1)*w).toFixed(1)},${(h-(v-min)/(max-min)*h).toFixed(1)}`).join(' ');
+
+function render(n){
+  const W=WEEKS[n];
+  document.getElementById('wlabel').textContent=W.label;
+  const rev=sum(W.days), prev=sum(W.prev);
+  document.getElementById('rev').innerHTML=`${fmt(rev)}<small>тыс. ₽</small>`;
+  delta(document.getElementById('revd'),pct(rev,prev),'%');
+  const max=Math.max(...W.days,...W.prev)*1.08, min=Math.min(...W.days,...W.prev)*.8;
+  const [ai,atext]=W.anom, ax=ai/6*700, ay=200-(W.days[ai]-min)/(max-min)*200;
+  document.getElementById('line').innerHTML=`
+    <path d="${path(W.prev,700,200,max,min)}" fill="none" stroke="var(--faint)" stroke-width="2" stroke-dasharray="6 6" vector-effect="non-scaling-stroke"/>
+    <path d="${path(W.days,700,200,max,min)} L700,200 L0,200 Z" fill="var(--flour)" opacity=".55"/>
+    <path d="${path(W.days,700,200,max,min)}" fill="none" stroke="var(--ink)" stroke-width="2.5" vector-effect="non-scaling-stroke"/>
+    <circle cx="${ax}" cy="${ay}" r="5" fill="var(--bad)"/>`;
+  document.getElementById('anom').innerHTML=`<i style="width:9px;height:9px;border:0;border-radius:50%;background:var(--bad)"></i>${atext}`;
+  const avg=Math.round(rev*1000/W.checks), pavg=Math.round(prev*1000/W.prevChecks);
+  document.getElementById('avg').innerHTML=`${fmt(avg)}<small>₽</small>`;
+  delta(document.getElementById('avgd'),pct(avg,pavg),'%');
+  document.getElementById('chk').textContent=fmt(W.checks);
+  delta(document.getElementById('chkd'),pct(W.checks,W.prevChecks),'%');
+  const daily=W.days.map((d,i)=>d*1000/(W.checks/7)), cnt=W.days;
+  document.getElementById('sp1').innerHTML=`<path d="${path(daily,100,38,Math.max(...daily)*1.02,Math.min(...daily)*.95)}" fill="none" stroke="var(--ink)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`;
+  document.getElementById('sp2').innerHTML=`<path d="${path(cnt,100,38,Math.max(...cnt)*1.02,Math.min(...cnt)*.9)}" fill="none" stroke="var(--ink)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`;
+  document.getElementById('waste').innerHTML=`${String(W.waste).replace('.',',')}<small>%</small>`;
+  delta(document.getElementById('wasted'),Math.round((W.waste-W.prevWaste)*10)/10,' п.п.',false);
+  document.getElementById('wbar').style.width=(W.waste/12*100)+'%';
+  document.getElementById('stars').innerHTML=`${String(W.stars).replace('.',',')}<small>из 5</small>`;
+  delta(document.getElementById('starsd'),Math.round((W.stars-W.prevStars)*10)/10,'');
+  const hmax=Math.max(...W.heat);
+  document.getElementById('heat').innerHTML=W.heat.map((v,i)=>`<i title="${7+i}:00 — ${v} чеков" style="opacity:${(.12+.88*v/hmax).toFixed(2)}"></i>`).join('');
+  document.getElementById('best').textContent=W.best[0];
+  document.getElementById('bestd').innerHTML=`<b>${W.best[1]} тыс. ₽</b> за неделю`;
+  document.getElementById('flour').textContent=W.flour;
+  const smax=Math.max(...W.items.map(r=>r[2]));
+  document.getElementById('rows').innerHTML=W.items.map(([n,q,s,d])=>`<tr><td class="name">${n}</td><td class="n">${fmt(q)}</td>
+    <td><div class="share"><i style="width:${s/smax*100}%"></i><span>${s}%</span></div></td>
+    <td class="n" style="color:${d>0?'var(--good)':d<0?'var(--bad)':'var(--dim)'};font-weight:700">${d>0?'+':d<0?'−':''}${Math.abs(d)}%</td></tr>`).join('');
+  document.getElementById('note').innerHTML=W.note;
+}
+const wk=document.getElementById('weeks');
+wk.innerHTML=Object.keys(WEEKS).sort().map(n=>`<button data-w="${n}" aria-pressed="false">${n}</button>`).join('');
+const btns=[...wk.children];
+function pick(n){btns.forEach(b=>b.setAttribute('aria-pressed',b.dataset.w==n));render(n)}
+btns.forEach(b=>b.addEventListener('click',()=>pick(b.dataset.w)));
+pick(38);
+</script>
+</body></html>

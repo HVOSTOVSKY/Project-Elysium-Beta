@@ -1,0 +1,7 @@
+name = "studios"
+version = "0.1.0"
+description = "Share assets and coordinate creative projects across editors"
+provides = ["tool:studio_assets", "tool:studio_transfer", "tool:studio_sketch", "tool:studio_sketch_status"]
+permissions = ["fs_write"]
+enabled = true
+requires = ['design', 'music', 'video']

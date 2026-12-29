@@ -1,0 +1,5 @@
+name = "gamesmith"
+version = "1.3.0"
+description = "GameSmith launcher, Steam and local games, tuning, sessions and mod profiles"
+provides = ["tool:steam_games"]
+enabled = true

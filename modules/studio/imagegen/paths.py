@@ -1,0 +1,67 @@
+"""Share paths across Imagine and comparison tools."""
+
+import os
+from pathlib import Path
+
+from ely.paths import profile_home
+
+ModelRoots = str | Path | list[str] | tuple[Path, ...]
+
+
+def model_roots(section: dict) -> list[str]:
+    roots = section.get("roots")
+    if isinstance(roots, (str, Path)):
+        roots = [roots]
+    if not isinstance(roots, (list, tuple)):
+        return []
+    return [str(Path(root).expanduser()) for root in roots
+            if isinstance(root, (str, Path)) and str(root).strip()]
+
+
+def library_paths(roots: ModelRoots) -> tuple[Path, ...]:
+    """Freeze relative paths before changing the worker's directory."""
+    paths = model_roots({"roots": roots})
+    return tuple(dict.fromkeys(Path(item).absolute() for item in paths))
+
+
+def find_weight(roots: ModelRoots, kind: str, needle: str, *, prefix_only: bool = False) -> str:
+    """Prefer an exact name, then library order, then the shallowest match."""
+    key = needle.strip().casefold()
+    if not key or "/" in key or "\\" in key:
+        return ""
+    folders = (kind, "clip") if kind == "text_encoders" else (kind,)
+
+    def matches():
+        for index, root in enumerate(library_paths(roots)):
+            for alias, folder in enumerate(folders):
+                base = root / folder
+                for parent, _, files in os.walk(base, followlinks=False):
+                    for name in files:
+                        if not name.casefold().endswith((".safetensors", ".sft")):
+                            continue
+                        path = Path(parent) / name
+                        stem = path.stem.casefold()
+                        if key in (name.casefold(), stem):
+                            rank = 0
+                        elif stem.startswith(key):
+                            rank = 1
+                        elif not prefix_only and key in stem:
+                            rank = 2
+                        else:
+                            continue
+                        if path.is_file():
+                            rel = path.relative_to(base)
+                            yield (rank, index, alias, len(rel.parts),
+                                   path.suffix.lower() == ".sft", str(rel).casefold(), str(path))
+
+    match = min(matches(), default=None)
+    return match[-1] if match else ""
+
+
+def comfy_directory(section: dict, comfyui: dict | None = None) -> str:
+    """Use explicit engine paths only. Model directories may contain untrusted files."""
+    workdir = comfyui.get("workdir") if isinstance(comfyui, dict) else None
+    for value in (section.get("comfy_root"), workdir):
+        if isinstance(value, (str, Path)) and str(value).strip():
+            return str(Path(value).expanduser())
+    return str(profile_home() / "engines" / "ComfyUI")

@@ -1,0 +1,506 @@
+"""Expose Imagine to the desktop and manage Eliza's art lessons."""
+from __future__ import annotations
+
+import contextvars
+import logging
+import re
+import secrets
+import threading
+import time
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from ely.core.creative import creative
+from ely.kernel import Plugin
+
+from .shop import ShopMixin
+from .techniques import Techniques
+
+if TYPE_CHECKING:
+    from .registry import Registry
+
+STUDY_SCOPE = "will:art"
+STUDIO_SCOPE = "desktop:imagine"
+STUDY_BUDGET = 1800.0
+_FILE = re.compile(r"^файл: (.+)$", re.M)
+_log = logging.getLogger("ely.imagegen.studio")
+
+EXACT_MODEL: contextvars.ContextVar[str] = contextvars.ContextVar("imagine_exact_model", default="")
+EXACT_LORAS: contextvars.ContextVar[bool] = contextvars.ContextVar("imagine_exact_loras", default=False)
+
+class StudioMixin(ShopMixin, Plugin):
+    dir: Path
+    log: logging.Logger
+    registry: Registry
+
+    def __init__(self):
+        super().__init__()
+        self._study_lock = threading.Lock()
+        self._jobs: dict[str, dict] = {}
+        self._jobs_lock = threading.RLock()
+        self._comic_stops: dict[str, threading.Event] = {}
+        self._studio_stop = threading.Event()
+
+    @property
+    def _studio_closed(self) -> bool:
+        return self._studio_stop.is_set()
+
+    def teardown(self):
+        with self._jobs_lock:
+            self._studio_stop.set()
+            for flag in self._comic_stops.values():
+                flag.set()
+            pending = [(key, job["scope"]) for key, job in self._jobs.items() if "finished" not in job]
+        for key, scope in pending:
+            creative.cancel(key, {scope})
+        super().teardown()
+
+    if TYPE_CHECKING:
+        _prompted: dict[str, tuple]
+        _prompted_negative: dict[str, str]
+        _prompted_recipes: dict[str, tuple]
+        _prompt_tried: dict[str, float]
+        _prompt_fallback: set[str]
+        _asked: dict[str, tuple[float, str]]
+        _frames: dict[str, dict]
+
+        def imagine_draw(self, prompt: str = "", model: str = "", **kw) -> str: ...
+        def image_prompting(self, description: str, model: str = "", **kw) -> str: ...
+        def prepared_prompt(self, scope: str = "") -> tuple[str, str]: ...
+        def _setting(self, key: str, default: str) -> str: ...
+        def _allow_nsfw(self, scope: str = "") -> bool: ...
+        def _local_by(self, digest: str = "", sha256: str = ""): ...
+        def _civitai_state(self) -> tuple[dict, dict]: ...
+        def civitai_install(self, version_id: int, version: dict | None = None, folder: str = "",
+                            file_id: int = 0, name: str = "") -> str: ...
+
+    def _draw_in(self, scope: str, role: str, **kw) -> tuple[str, str]:
+        """Run imagine_draw under the supplied scope and role, returning the path and reply."""
+        from ely.core.scope import reset_role, reset_scope, set_role, set_scope
+        scope_token, role_token = set_scope(scope), set_role(role)
+        model_token = EXACT_MODEL.set(str(kw.get("model") or ""))
+        loras_token = EXACT_LORAS.set("loras" in kw)
+        try:
+            said = self.imagine_draw(**kw)
+        finally:
+            EXACT_LORAS.reset(loras_token)
+            EXACT_MODEL.reset(model_token)
+            reset_role(role_token)
+            reset_scope(scope_token)
+        found = _FILE.search(said or "")
+        path = found.group(1).strip() if found else ""
+        return (path if path and Path(path).is_file() else ""), said
+
+    def study_draw(self, prompt: str, model: str) -> str:
+        """Render a study under the guest role to exclude restricted models."""
+        path, said = self._draw_in(STUDY_SCOPE, "guest", prompt=prompt, model=model)
+        if not path:
+            self.log.info("учёба: проба не нарисовалась — %s", (said or "")[:200])
+        return path
+
+    def art_study(self, draw: bool, vision: bool) -> dict:
+        """Run one resource-intensive art lesson at a time."""
+        from . import art
+        if not self._study_lock.acquire(blocking=False):
+            return {"ok": False, "why": "урок уже идёт"}
+        try:
+            return art.study(self, draw=draw, vision=vision,
+                             deadline=time.monotonic() + STUDY_BUDGET)
+        except Exception as fault:                       # noqa: BLE001 - Keep initiative running if learning fails
+            self.log.warning("учёба картинкам сорвалась: %s", fault)
+            return {"ok": False, "why": str(fault)[:200]}
+        finally:
+            self._study_lock.release()
+
+    @property
+    def techniques(self) -> Techniques:
+        return Techniques(self.dir)
+
+    def learned(self, base: str, asked: str) -> str:
+
+        if not base:
+            return ""
+        book = self.techniques
+        cards = book.pick(base, asked)
+        if not cards:
+            return ""
+        book.mark_used([c["id"] for c in cards])
+        self.log.info("промпт: приёмы из учёбы — %s", "; ".join(c["technique"] for c in cards))
+        return ("\n\nOptional Civitai techniques for this model:\n"
+                + book.lines(cards))
+
+    def split_loras(self, raw: str) -> list[str]:
+
+        from .choose import split_loras
+        return split_loras(raw, self.registry)
+
+    def imagine_api(self, data: dict) -> dict:
+        action = str(data.get("action") or "")
+        if action.startswith("comic_"):
+            from ely.core.scope import current_role
+
+            from .comics.batch import submit
+            from .comics.story import handle
+            if current_role() != "admin" or self._guest_scope(data):
+                return {"error": "Imagine Comics requires the local workstation."}
+            try:
+                if action in ("comic_batch", "comic_stop", "comic_train"):
+                    return submit(self, data)
+                if action in ("comic_plan", "comic_review"):
+                    return handle(self, data)
+            except (ValueError, OSError, TypeError, OverflowError) as error:
+                return {"error": str(error)}
+        handler = {
+            "catalog": self._api_catalog, "draw": self._api_draw, "job": self._api_job,
+            "gallery": self._api_gallery, "passport": self._api_passport,
+            "assist": self._api_assist, "techniques": self._api_techniques,
+            "civitai_search": self._api_search, "civitai_digest": self._api_digest,
+            "civitai_updates": self._api_updates, "civitai_install": self._api_install,
+            "browse": self._api_browse, "model": self._api_model, "feed": self._api_feed,
+            "thumb": self._api_thumb, "installed": self._api_installed, "cover": self._api_cover,
+            "remove": self._api_remove, "gallery_delete": self._api_gallery_delete,
+            "resources": self._api_resources,
+            "bundle": self._api_bundle,
+        }.get(action)
+        if handler is None:
+            return {"error": f"нет действия «{action}»"}
+        try:
+            return handler(data)
+        except (ValueError, OSError) as error:
+            return {"error": str(error)}
+
+    @staticmethod
+    def _guest_scope(data: dict) -> str:
+
+        return str(data.get("_scope") or "")
+
+    def _allow_in(self, scope: str) -> bool:
+        from ely.core.scope import reset_role, reset_scope, set_role, set_scope
+        scope_token, role_token = set_scope(scope), set_role("guest")
+        try:
+            return self._allow_nsfw(scope)
+        finally:
+            reset_role(role_token)
+            reset_scope(scope_token)
+
+    def _api_catalog(self, data: dict) -> dict:
+        from ely.core.scope import current_role
+
+        def row(e) -> dict:
+            return {"name": e.name, "title": e.title or e.name, "base": e.base, "nsfw": e.nsfw,
+                    "size_gb": e.size_gb, "steps": e.steps, "cfg": e.cfg, "sampler": e.sampler,
+                    "sizes": e.sizes, "triggers": e.triggers[:6], "model_id": e.model_id,
+                    "version": e.version, "about": e.about[:200], "tool": e.is_tool()}
+        scope = self._guest_scope(data)
+        if scope:
+
+            allow = self._allow_in(scope)
+            return {"models": [row(e) for e in self.registry.models() if allow or not e.nsfw],
+                    "loras": [row(e) for e in self.registry.loras(allow_nsfw=allow)],
+                    "menu": "", "comfy": {"present": False, "alive": False}}
+        bundles = self._bundle_store() if current_role() == "admin" else None
+        return {"models": [row(e) for e in self.registry.models()],
+                "loras": [row(e) for e in self.registry.loras()],
+                "menu": self._setting("draw_model", ""),
+                "bundles": bundles.state() if bundles else {},
+                "comfy": {"present": self._comfy() is not None,
+                          "alive": bool(self._comfy() and self._comfy().alive())}}
+
+    def _bundle_store(self):
+        """Share one stored selection between the studio and chat when a store exists."""
+        from .bundles import ImageBundles
+
+        bundles = getattr(self, "bundles", None)
+        if bundles is None and getattr(self, "store", None) is not None:
+            bundles = self.bundles = ImageBundles(self.store, self.registry)
+        return bundles
+
+    def _api_bundle(self, data: dict) -> dict:
+        from ely.core.scope import current_role
+
+        if self._guest_scope(data) or current_role() != "admin":
+            raise ValueError("подборки меняет только хозяин")
+        bundles = self._bundle_store()
+        if bundles is None:
+            raise ValueError("хранилище подборок недоступно")
+        op = str(data.get("op") or "")
+        if op == "set":
+            state = bundles.set(data.get("model", ""), data.get("loras", []))
+        elif op == "save":
+            state = bundles.save(data.get("name", ""), data.get("model", ""), data.get("loras", []))
+        elif op == "activate":
+            state = bundles.activate(str(data.get("name") or ""))
+        elif op == "get":
+            return bundles.state()
+        else:
+            raise ValueError(f"нет действия подборки «{op}»")
+
+        bundles.store.set_user_setting("global", "draw_backend", "imagine")
+        return state
+
+    def _api_draw(self, data: dict) -> dict:
+
+        prompt = str(data.get("prompt") or "").strip()
+        if not prompt:
+            raise ValueError("пустой промпт")
+        kw = {k: data[k] for k in ("negative", "model", "loras", "sampler", "reference", "hold")
+              if data.get(k)}
+        if "loras" in data:
+            kw["loras"] = str(data["loras"] or "")
+        kw.update({k: int(data[k]) for k in ("width", "height", "seed", "steps") if data.get(k)})
+        kw.update({k: float(data[k]) for k in ("denoise", "hold_strength") if data.get(k)})
+        if data.get("edit"):
+            kw["edit"] = True
+            if "references" in data:
+                kw["references"] = data["references"]
+        comfy = str(data.get("backend") or "") == "comfy"
+        scope = self._guest_scope(data)
+        if comfy and scope:
+            raise ValueError("ComfyUI — только у хозяина")
+        if comfy:
+
+            missing = [name for key, name in (("reference", "образец"), ("hold", "образец"),
+                                              ("edit", "правку"), ("loras", "LoRA")) if kw.get(key)]
+            if missing:
+                raise ValueError(f"ComfyUI не берёт {', '.join(dict.fromkeys(missing))} — "
+                                 f"это умеет только Imagine")
+            if self._comfy() is None:
+                raise ValueError("плагин ComfyUI не загружен")
+        job = "j" + secrets.token_hex(12)
+
+        def cancelled() -> None:
+            with self._jobs_lock:
+                self._jobs[job].update(state="ошибка", text="Отменено", finished=time.time())
+
+        def run() -> None:
+            with self._jobs_lock:
+                if self._studio_closed:
+                    cancelled()
+                    return
+            try:
+                path, said = (self._comfy_draw(prompt, kw) if comfy else
+                              self._draw_in(scope or STUDIO_SCOPE, "guest" if scope else "admin",
+                                            prompt=prompt, **kw))
+            except Exception as fault:                   # noqa: BLE001 - Report the error to the studio and keep the worker alive
+                self.log.warning("студия: рисование сорвалось: %s", fault)
+                path, said = "", f"не вышло: {fault}"
+            with self._jobs_lock:
+                self._jobs[job].update(state="готово" if path else "ошибка", text=said, path=path, finished=time.time())
+        with self._jobs_lock:
+            if self._studio_closed:
+                raise ValueError("Студия Imagine закрыта")
+            self._jobs[job] = {"state": "идёт", "at": time.time(), "text": "", "path": "", "scope": scope}
+            try:
+                creative.submit(job, "imagine", scope, run, cancelled)
+            except (RuntimeError, ValueError) as exc:
+                self._jobs.pop(job, None)
+                raise ValueError(str(exc)) from exc
+        return {"job": job}
+
+    def _comfy(self):
+        app = getattr(self, "app", None)
+        entry = app.registry.plugins.get("comfyui") if app else None
+        plug = getattr(entry, "instance", None) if entry else None
+        return plug if plug is not None and hasattr(plug, "studio_draw") else None
+
+    def _comfy_draw(self, prompt: str, kw: dict) -> tuple[str, str]:
+
+        from ely.core.scope import reset_role, reset_scope, set_role, set_scope
+        args = {k: kw[k] for k in ("negative", "model", "seed", "width", "height", "steps") if k in kw}
+        scope_token, role_token = set_scope(STUDIO_SCOPE), set_role("admin")
+        try:
+            said = self._comfy().studio_draw(prompt=prompt, **args)
+        finally:
+            reset_role(role_token)
+            reset_scope(scope_token)
+        found = [line[6:].strip() for line in (said or "").splitlines() if line.startswith("MEDIA:")]
+        path = next((p for p in reversed(found) if Path(p).is_file()), "")
+        return path, said
+
+    def _api_job(self, data: dict) -> dict:
+        with self._jobs_lock:
+            job = self._jobs.get(str(data.get("job") or ""), {}).copy()
+        if not job or job.get("scope", "") != self._guest_scope(data):
+            raise ValueError("нет такой задачи")
+        return {**{k: v for k, v in job.items() if k not in {"scope", "finished"}},
+                "position": creative.position(data.get("job")),
+                "seconds": round(job.get("finished", time.time()) - job["at"])}
+
+    def _out(self) -> Path:
+        return Path(self.dir) / "out"
+
+    def _comfy_out(self) -> Path | None:
+        comfy = self._comfy()
+        out = Path(str(getattr(comfy, "output_dir", "") or "")).expanduser() if comfy else None
+        return out if out and out.is_dir() else None
+
+    def _api_gallery(self, data: dict) -> dict:
+
+        pictures = (".png", ".jpg", ".jpeg", ".webp")
+        scope = self._guest_scope(data)
+        dirs = [d for d in ((self._out(),) if scope else (self._out(), self._comfy_out()))
+                if d is not None and d.is_dir()]
+        files = sorted((p for d in dirs for p in d.glob("*") if p.suffix.lower() in pictures),
+                       key=lambda p: p.stat().st_mtime, reverse=True)
+        comfy_dir = self._comfy_out()
+        rows = []
+        for p in files:
+            card = {} if comfy_dir and p.parent == comfy_dir else self._passport_of(p)
+            if scope and card.get("scope") != scope:
+                continue
+            req = card.get("request") or {}
+            by = ("ComfyUI" if comfy_dir and p.parent == comfy_dir else
+                  "учёба" if card.get("scope") == STUDY_SCOPE else
+                  "студия" if card.get("scope") == STUDIO_SCOPE else "чат")
+            rows.append({"path": str(p), "at": p.stat().st_mtime,
+                         "model": Path(str(req.get("model_path") or "")).stem,
+                         "prompt": str(req.get("prompt") or "")[:300], "seed": req.get("seed"), "by": by})
+            if data.get("by") and rows[-1]["by"] != data["by"]:
+                rows.pop()
+        start, count = int(data.get("offset") or 0), min(int(data.get("limit") or 60), 200)
+        return {"total": len(rows), "images": rows[start:start + count]}
+
+    @staticmethod
+    def _passport_of(path: Path) -> dict:
+        try:
+            import json
+            got = json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
+            return got if isinstance(got, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def _api_passport(self, data: dict) -> dict:
+        path = Path(str(data.get("path") or ""))
+        comfy_dir = self._comfy_out()
+        if comfy_dir and path.parent.resolve() == comfy_dir.resolve():
+            return {"passport": {}}
+        if path.parent.resolve() != self._out().resolve():
+            raise ValueError("картинка не из Imagine")
+        return {"passport": self._passport_of(path)}
+
+    def _api_assist(self, data: dict) -> dict:
+
+        ask = str(data.get("ask") or "").strip()
+        current = str(data.get("prompt") or "").strip()
+        if not ask and not current:
+            raise ValueError("нечего готовить")
+        description = (f"{ask}\nOriginal prompt (keep everything outside the requested change)\n{current}"
+                       if current and ask else ask or current)
+        from copy import copy
+
+        from ely.core.scope import reset_role, reset_scope, set_role, set_scope
+
+        request = copy(self)
+        request._prompted, request._prompted_negative = {}, {}
+        request._prompted_recipes, request._prompt_tried = {}, {}
+        request._prompt_fallback = set()
+        request._asked, request._frames = {}, {}
+        guest = self._guest_scope(data)
+        scope = guest or STUDIO_SCOPE
+        token = set_scope(scope)
+        role = set_role("guest") if guest else None
+        model_token = EXACT_MODEL.set(str(data.get("model") or ""))
+        loras_token = EXACT_LORAS.set("loras" in data)
+        try:
+            said = request.image_prompting(description, model=str(data.get("model") or ""),
+                                           negative=str(data.get("negative") or ""),
+                                           loras=str(data.get("loras") or ""))
+            prompt, negative = request.prepared_prompt(scope)
+        finally:
+            EXACT_LORAS.reset(loras_token)
+            EXACT_MODEL.reset(model_token)
+            if role is not None:
+                reset_role(role)
+            reset_scope(token)
+        if not prompt:
+            raise ValueError(f"Prompt preparation failed. {(said or '')[:300]}")
+        return {"prompt": prompt, "negative": negative, "notes": said}
+
+    def _api_techniques(self, _data: dict) -> dict:
+        return {"techniques": list(reversed(self.techniques.all()))}
+
+    def _bases(self) -> list[str]:
+        """Summarize the available base families using registered models."""
+        seen: list[str] = []
+        for e in self.registry.models():
+            if e.base and e.base not in seen:
+                seen.append(e.base)
+        return seen
+
+    def _offer(self, item: dict, allow: bool) -> dict | None:
+        from ely.core.refusal import minor_in_art
+
+        from . import civitai_api as api
+        versions = item.get("modelVersions") or []
+        if not versions or (item.get("nsfw") and not allow) or minor_in_art(str(item.get("name") or "")):
+            return None
+        v = versions[0]
+        f = api.primary_file(v)
+        sha = str((f.get("hashes") or {}).get("SHA256") or "")
+        images = [i for i in v.get("images") or [] if str(i.get("nsfwLevel") or "None") == "None"
+                  or allow]
+        return {"model_id": item.get("id"), "version_id": v.get("id"), "name": item.get("name"),
+                "version": v.get("name"), "type": item.get("type"), "base": v.get("baseModel"),
+                "size": api.size_text(f.get("sizeKB") or 0), "nsfw": bool(item.get("nsfw")),
+                "triggers": api.triggers(v)[:160],
+                "downloads": (item.get("stats") or {}).get("downloadCount"),
+                "have": bool(sha and self._local_by(sha256=sha)),
+                "preview": str(images[0].get("url") or "") if images else "",
+                "link": f"https://civitai.com/models/{item.get('id')}?modelVersionId={v.get('id')}"}
+
+    def _models_query(self, params: dict) -> list[dict]:
+        from . import civitai_api as api
+        allow = True
+        got = api.get("/models", {**params, "limit": params.get("limit", 12)})
+        if got.get("_error"):
+            raise ValueError(f"Civitai не ответил: {got['_error']}")
+        return [o for o in (self._offer(i, allow) for i in got.get("items") or []) if o]
+
+    def _api_search(self, data: dict) -> dict:
+        from . import civitai_api as api
+        kind = api.KINDS.get(str(data.get("kind") or "lora").lower(), "LORA")
+        return {"items": self._models_query({
+            "query": str(data.get("query") or "").strip(), "types": kind,
+            "baseModels": str(data.get("base") or "").strip(), "sort": "Most Downloaded"})}
+
+    def _api_digest(self, data: dict) -> dict:
+        """Find this week's most downloaded models and LoRAs compatible with local families."""
+        period = str(data.get("period") or "Week")
+        out = []
+        for base in self._bases()[:6]:
+            for kind in ("Checkpoint", "LORA"):
+                rows = self._models_query({"types": kind, "baseModels": base, "period": period,
+                                           "sort": "Most Downloaded", "limit": 6})
+                out += [r for r in rows if not r["have"]]
+        return {"bases": self._bases(), "items": out}
+
+    def _api_updates(self, _data: dict) -> dict:
+        """List installed assets with newer Civitai versions."""
+        from . import civitai_api as api
+        out = []
+        for e in [*self.registry.models(), *self.registry.loras()]:
+            if not e.model_id:
+                continue
+            card = api.get(f"/models/{e.model_id}")
+            versions = card.get("modelVersions") or []
+            if card.get("_error") or not versions:
+                continue
+            newest = versions[0]
+            ours = next((v for v in versions if v.get("name") == e.version), None)
+            if newest.get("name") == e.version or ours is None \
+                    or str(newest.get("baseModel") or "") != str(ours.get("baseModel") or ""):
+
+                continue
+            out.append({"title": e.title or e.name, "ours": e.version, "newest": newest.get("name"),
+                        "version_id": newest.get("id"), "base": e.base,
+                        "size": api.size_text(api.primary_file(newest).get("sizeKB") or 0),
+                        "link": f"https://civitai.com/models/{e.model_id}?modelVersionId={newest.get('id')}"})
+        return {"items": out}
+
+    def _api_install(self, data: dict) -> dict:
+        version_id = int(data.get("version_id") or 0)
+        if not version_id:
+            _, jobs = self._civitai_state()
+            return {"jobs": {str(k): v for k, v in jobs.items()}}
+
+        return {"text": self.install_with_parts(version_id)}

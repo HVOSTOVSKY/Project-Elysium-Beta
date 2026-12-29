@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Эффекты-дополнение — витрина</title>
+
+<link rel="stylesheet" href="effects-extra.css">
+<style>
+  :root{
+    --bg:#101014;--bg2:#17171d;--card:#1d1d25;--fg:#efeae0;--muted:#a09c94;
+    --line:rgba(239,234,224,.12);--accent:#ff6b3d;--accent2:#8b7bff;--accent3:#27c2a0;
+    --display:"Unbounded",system-ui,sans-serif;--body:"Onest",system-ui,sans-serif;
+  }
+  *,*::before,*::after{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;background:var(--bg);color:var(--fg);font:400 17px/1.6 var(--body);
+    -webkit-font-smoothing:antialiased}
+  h1,h2,h3{font-family:var(--display);font-weight:600;line-height:1.08;margin:0;letter-spacing:-.02em}
+  p{margin:0}
+  code{font:500 .82em/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;
+    background:rgba(255,255,255,.07);border:1px solid var(--line);padding:.15em .45em;border-radius:6px;
+    overflow-wrap:anywhere}
+  .wrap{width:min(1180px,100% - 32px);margin-inline:auto}
+  section{padding:clamp(56px,9vw,120px) 0;border-top:1px solid var(--line)}
+
+  .head{display:grid;grid-template-columns:auto 1fr;gap:4px 18px;align-items:baseline;margin-bottom:28px}
+  .num{font:600 13px/1 var(--display);color:var(--accent);letter-spacing:.08em}
+  .head h2{font-size:clamp(1.5rem,3.4vw,2.4rem)}
+  .head .meta{grid-column:2;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;color:var(--muted);font-size:15px}
+  .when{grid-column:2;max-width:62ch;color:var(--muted);font-size:15.5px;margin-top:6px}
+  .when b{color:var(--fg);font-weight:600}
+  .cost{font:600 11px/1 var(--display);letter-spacing:.08em;text-transform:uppercase;
+    padding:5px 8px;border-radius:99px;border:1px solid currentColor}
+  .c-lo{color:var(--accent3)} .c-mid{color:#f3c24b} .c-hi{color:var(--accent)}
+
+  .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:20px}
+  .grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:20px}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:24px;min-width:0}
+  .label{font:600 12px/1 var(--display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:12px}
+
+  .hero{position:relative;min-height:88vh;display:grid;align-items:end;padding:0 0 clamp(48px,8vw,96px);
+    color:var(--accent2);border-top:0;overflow:hidden}
+  .hero .wrap{color:var(--fg)}
+  .hero h1{font-size:clamp(2.3rem,8.4vw,7.2rem);font-weight:700;max-width:12ch}
+  .hero .lead{max-width:52ch;margin-top:22px;color:var(--muted);font-size:clamp(16px,1.6vw,19px)}
+  .hero .tags{display:flex;flex-wrap:wrap;gap:8px;margin-top:26px}
+  .hero::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+    background:radial-gradient(70% 60% at 15% 85%,rgba(16,16,20,.9),rgba(16,16,20,0) 75%)}
+
+  .mq{font:600 clamp(1.4rem,4vw,2.8rem)/1.1 var(--display);padding:18px 0;border-block:1px solid var(--line)}
+  .mq span{white-space:nowrap}
+  .mq i{font-style:normal;color:var(--accent)}
+  .mq.small{font:500 15px/1 var(--body);color:var(--muted);--mq-gap:1.5rem}
+  .mq.small b{border:1px solid var(--line);border-radius:99px;padding:8px 14px;font-weight:500;white-space:nowrap}
+
+  .art{display:block;width:100%;height:auto;aspect-ratio:400/260;border-radius:14px}
+  .clipbox{margin:0}
+  .clipbox figcaption{font-size:14px;color:var(--muted);margin-top:10px}
+
+  .mask{font:800 clamp(4rem,20vw,15rem)/.9 var(--display);letter-spacing:-.04em}
+
+  .grain-demo{height:220px;border-radius:18px;display:grid;place-items:end start;padding:20px;
+    background:linear-gradient(135deg,#ff6b3d,#8b7bff 60%,#27c2a0);color:#fff;font-weight:600}
+  .grain-demo.grain{--grain:.45}
+
+  .canvas-sec{position:relative;min-height:70vh;display:grid;align-content:center;overflow:hidden}
+  .topo{color:#7fd3bd;background:#0e1714}
+  .truchet{color:#f3c24b;background:#17130c}
+  .canvas-sec .panel{color:var(--fg);background:rgba(16,16,20,.78);backdrop-filter:blur(6px);max-width:560px}
+
+  .cmp{border-radius:18px;max-width:880px}
+  .cmp .art{border-radius:0}
+  .cmp .tag{position:absolute;top:14px;font:600 12px/1 var(--display);letter-spacing:.08em;
+    text-transform:uppercase;background:rgba(0,0,0,.55);color:#fff;padding:7px 10px;border-radius:99px}
+  .cmp .fx-cmp-before,.cmp .fx-cmp-after{position:relative}
+  .cmp .fx-cmp-before .tag{left:14px} .cmp .fx-cmp-after .tag{right:14px}
+  .draft{filter:grayscale(1) contrast(.55) brightness(1.25) blur(1.5px)}
+
+  .tilt-card{border-radius:20px;padding:28px;min-height:230px;display:flex;flex-direction:column;justify-content:space-between;
+    background:linear-gradient(150deg,#2a2440,#1b1b24);border:1px solid var(--line)}
+  .tilt-card h3{font-size:1.45rem}
+  .tilt-card .big{font:700 3rem/1 var(--display);color:var(--accent2)}
+
+  .stack-card{border-radius:22px;padding:clamp(24px,4vw,44px);min-height:44vh;display:grid;align-content:space-between;
+    border:1px solid rgba(255,255,255,.14);box-shadow:0 -10px 40px rgba(0,0,0,.35)}
+  .stack-card h3{font-size:clamp(1.5rem,4vw,2.8rem);max-width:16ch}
+  .stack-card p{max-width:46ch;opacity:.85}
+  .s1{background:#2b1e5a} .s2{background:#6a2a1b} .s3{background:#114437} .s4{background:#3d3413}
+
+  .hs-card{width:min(78vw,380px);height:min(58vh,420px);border-radius:22px;padding:26px;display:grid;align-content:space-between;
+    background:var(--card);border:1px solid var(--line)}
+  .hs-card b{font:700 clamp(3rem,8vw,5rem)/1 var(--display);color:var(--accent)}
+  .hs-card h3{font-size:1.35rem}
+  .hs-card p{color:var(--muted);font-size:15px}
+
+  .tw{font:500 clamp(1.3rem,3vw,2.2rem)/1.35 var(--display);max-width:26ch}
+  .ud-text{font:600 clamp(1.5rem,4.2vw,3.2rem)/1.3 var(--display);max-width:22ch}
+  .ud-text em{font-style:normal}
+
+  .blobs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:20px;align-items:center}
+  .blob-box{position:relative;aspect-ratio:1;max-width:320px;width:100%;margin-inline:auto;display:grid;place-items:center}
+  .blob-box .fx-blob-svg{position:absolute;inset:0}
+  .blob-box span{position:relative;font:700 1.3rem/1.2 var(--display);color:#101014;text-align:center}
+  .b1{color:var(--accent)} .b2{color:var(--accent2)} .b3{color:var(--accent3)}
+
+  .rings{display:flex;flex-wrap:wrap;gap:32px 48px;justify-content:center}
+  .rings .fx-ring{color:var(--muted);font-size:15px;max-width:180px}
+  .rings .fx-ring-num{color:var(--fg);font-family:var(--display);font-weight:700}
+
+  .spot{border-radius:20px;min-height:340px;border:1px solid var(--line);padding:22px;
+    background:#15151b radial-gradient(rgba(239,234,224,.10) 1.2px,transparent 1.6px) 0 0/22px 22px}
+  .spot .base{color:var(--muted);font-size:14px}
+  .spot .fx-spot{display:grid;place-items:center;padding:24px;text-align:center;
+    background:radial-gradient(circle at 50% 50%,#8b7bff,#ff6b3d 80%);color:#fff;
+    font:700 clamp(1.4rem,3.5vw,2.6rem)/1.15 var(--display)}
+  .spot .fx-spot span{max-width:14ch}
+
+  .kin{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:20px}
+  .kin .panel{min-height:200px;display:grid;align-content:end}
+  .kin h3{font-size:1.4rem}
+  .kin .k-name{color:var(--accent);font:600 13px/1 var(--display);letter-spacing:.08em;text-transform:uppercase}
+
+  footer{padding:60px 0 90px;color:var(--muted);border-top:1px solid var(--line);font-size:15px}
+</style>
+</head>
+<body>
+
+<div data-scroll-progress></div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b3a8f"/><stop offset=".6" stop-color="#ff8a5c"/><stop offset="1" stop-color="#ffd58a"/></linearGradient>
+    <linearGradient id="lake" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff9c6e"/><stop offset="1" stop-color="#23306b"/></linearGradient>
+  </defs>
+  <symbol id="land" viewBox="0 0 400 260">
+    <rect width="400" height="260" fill="url(#sky)"/>
+    <circle cx="282" cy="118" r="34" fill="#fff1c9"/>
+    <path d="M0 170 L70 96 L118 140 L176 70 L248 150 L300 112 L400 176 V260 H0Z" fill="#5a3a7a"/>
+    <path d="M0 190 L60 150 L120 182 L190 126 L262 184 L330 150 L400 192 V260 H0Z" fill="#35285a"/>
+    <rect y="200" width="400" height="60" fill="url(#lake)"/>
+    <path d="M0 200 H400" stroke="#fff1c9" stroke-opacity=".5"/>
+    <path d="M250 214 H312 M262 224 H300 M270 234 H292" stroke="#fff1c9" stroke-opacity=".6" stroke-width="2"/>
+    <path d="M0 260 V214 Q40 204 70 222 T150 230 V260Z" fill="#171330"/>
+  </symbol>
+</svg>
+
+<header class="hero" data-flowfield>
+  <div class="wrap">
+    <p class="num" style="margin-bottom:18px">effects-extra · 20 приёмов</p>
+    <h1 data-split>Двадцать приёмов движения</h1>
+    <p class="lead">Каждый включается атрибутом или классом. Подключи <code>effects-extra.css</code> и <code>effects-extra.js</code> — остальное найдётся само. Правило прежнее: один дорогой эффект на страницу.</p>
+    <div class="tags"><code>data-flowfield</code><code>data-split</code></div>
+  </div>
+</header>
+
+<section>
+  <div class="wrap">
+    <div class="head"><span class="num">01</span><h2>Буквы и слова волной</h2>
+      <div class="meta"><code>data-split</code><code>data-split="words"</code><span class="cost c-lo">дёшево</span></div>
+      <p class="when"><b>Когда:</b> один главный заголовок, который должен «прозвучать»: запуск, анонс, манифест, новая глава. По буквам — коротко и громко, по словам — фраза-титр. На абзаце — никогда.</p>
+    </div>
+    <div class="grid2">
+      <div class="panel"><div class="label">по буквам</div><h3 data-split style="font-size:clamp(1.8rem,4vw,3rem)">Запуск</h3></div>
+      <div class="panel"><div class="label">по словам</div><h3 data-split="words" style="font-size:clamp(1.4rem,3vw,2.2rem)">Новая глава начинается сегодня</h3></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="head"><span class="num">02</span><h2>Бегущая строка без шва</h2>
+      <div class="meta"><code>data-marquee="60"</code><span class="cost c-lo">дёшево</span></div>
+      <p class="when"><b>Когда:</b> лента логотипов клиентов, партнёров, списка возможностей; «сейчас идёт», объявление, распродажа. Число — скорость в px/с, минус — вправо. Наведение ставит на паузу.</p>
+    </div>
+  </div>
+  <div class="mq" data-marquee="70"><span>Партнёры</span><i>✦</i><span>Клиенты</span><i>✦</i><span>Возможности</span><i>✦</i><span>Анонс</span><i>✦</i></div>
+  <div class="mq small" data-marquee="-40" style="margin-top:16px;border:0"><b>Полюс</b><b>Сфера</b><b>Ладога</b><b>Вектор</b><b>Кедр</b><b>Орбита</b><b>Маяк</b></div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="head"><span class="num">03</span><h2>Шторка при появлении</h2>
+      <div class="meta"><code>data-clip-reveal="right | left | up | down | center | circle"</code><span class="cost c-lo">дёшево</span></div>
+      <p class="when"><b>Когда:</b> фотография, обложка, кейс, «открываем», «показываем», «представляем»: картинка раскрывается, как занавес. Круг — для героя-продукта, центр — для разворота.</p>
+    </div>
+    <div class="grid3">
+      <figure class="clipbox"><svg class="art" data-clip-reveal="right" role="img" aria-label="Пейзаж"><use href="#land"/></svg><figcaption>right — слева направо</figcaption></figure>
+      <figure class="clipbox"><svg class="art" data-clip-reveal="up" role="img" aria-label="Пейзаж"><use href="#land"/></svg><figcaption>up — снизу вверх</figcaption></figure>
+      <figure class="clipbox"><svg class="art" data-clip-reveal="circle" role="img" aria-label="Пейзаж"><use href="#land"/></svg><figcaption>circle — из центра кругом</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="head"><span class="num">04</span><h2>Текст-окно</h2>
+      <div class="meta"><code>data-text-mask</code><code>data-text-mask="photo.jpg"</code><span class="cost c-lo">дёшево</span></div>
+      <p class="when"><b>Когда:</b> одно короткое слово-символ крупно: «свет», «энергия», «цвет», «лето», название бренда. Буквы — окна в градиент или фото. Цвета — <code>--mask-a…d</code>.</p>
+    </div>
+    <p class="mask" data-text-mask>СВЕТ</p>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="head"><span class="num">05</span><h2>Зерно</h2>
+      <div class="meta"><code>class="grain"</code><code>--grain: .14</code><span class="cost c-lo">дёшево</span></div>
+      <p class="when"><b>Когда:</b> плоская заливка или градиент выглядят «пластиково»: плёнка, бумага, винтаж, ремесло, тёплый рассказ. Только CSS. На <code>body</code> — поверх всей страницы.</p>
+    </div>
+    <div class="grid2">
+      <div class="grain-demo">без зерна — пластик</div>
+      <div class="grain-demo grain">с зерном — плёнка</div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="head"><span class="num">06</span><h2>Дуотон</h2>
+      <div class="meta"><code>class="duotone"</code><code>--duo-dark</code><code>--duo-light</code><span class="cost c-lo">дёшево</span></div>
+      <p class="when"><b>Когда:</b> разнородные фото надо привести к фирменному цвету: команда, портреты, кейсы, афиша, обложка. Две переменные — тени и света.</p>
+    </div>
+    <div class="grid3">
+      <svg class="art" role="img" aria-label="Оригинал"><use href="#land"/></svg>
+      <svg class="art duotone" style="--duo-dark:#1b1340;--duo-light:#ffcf5c" role="img" aria-label="Дуотон"><use href="#land"/></svg>
+      <svg class="art duotone" style="--duo-dark:#0b2a2a;--duo-light:#7ff0c9" role="img" aria-label="Дуотон"><use href="#land"/></svg>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="head"><span class="num">07</span><h2>Поле потоков</h2>
+      <div class="meta"><code>data-flowfield</code><code>data-flowfield="600"</code><span class="cost c-hi">дорого</span></div>
+      <p class="when"><b>Когда:</b> фон первого экрана о движении и данных: поток, течение, ветер, ИИ, энергия, «живые данные». Цвет — <code>color</code> блока. Пример — шапка этой страницы.</p>
+    </div>
+  </div>
+</section>
+
+<section class="canvas-sec topo" data-topo="12">
+  <div class="wrap">
+    <div class="panel">
+      <div class="head" style="margin:0"><span class="num">08</span><h2>Изолинии</h2>
+        <div class="meta"><code>data-topo="12"</code><span class="cost c-mid">средне</span></div>
+        <p class="when"><b>Когда:</b> география, рельеф, путь, экспедиция, исследование, «карта рынка», аналитика ландшафта. Линии медленно плывут; число — уровни.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="canvas-sec truchet" data-truchet="44">
+  <div class="wrap">
+    <div class="panel">
+      <div class="head" style="margin:0"><span class="num">09</span><h2>Плитка Труше</h2>
+        <div class="meta"><code>data-truchet="44"</code><span class="cost c-lo">дёшево</span></div>
+        <p class="when"><b>Когда:</b> связи, сети, лабиринт, маршруты, логистика, системы, орнамент. Плитки изредка поворачиваются — узор живёт. Число — размер плитки.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="head"><span class="num">10</span><h2>До и после</h2>
+      <div class="meta"><code>data-compare="50"</code><span class="cost c-lo">дёшево</span></div>
+      <p class="when"><b>Когда:</b> результат работы виден на сравнении: ремонт, редизайн, ретушь, обработка, «было — стало». Два ребёнка: до и после. Ползунок работает стрелками и Tab.</p>
+    </div>
+    <div class="cmp" data-compare="45" data-label="Сравнение: черновик и итог">
+      <div><svg class="art draft" aria-hidden="true"><use href="#land"/></svg><span class="tag">до</span></div>
+      <div><svg class="art" aria-hidden="true"><use href="#land"/></svg><span class="tag">после</span></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="head"><span class="num">11</span><h2>Наклон за курсором</h2>
+      <div class="meta"><code>data-tilt="8"</code><span class="cost c-lo">дёшево</span></div>
+      <p class="when"><b>Когда:</b> карточка должна казаться предметом: тариф, товар, билет, карта, премиум. На телефоне выключен. Число — предельный угол.</p>
+    </div>
+    <div class="grid3">
+      <article class="tilt-card" data-tilt="8"><h3>Старт</h3><span class="big">990 ₽</span></article>
+      <article class="tilt-card" data-tilt="10"><h3>Команда</h3><span class="big">2 490 ₽</span></article>
+      <article class="tilt-card" data-tilt="8"><h3>Премиум</h3><span class="big">5 900 ₽</span></article>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="head"><span class="num">12</span><h2>Стопка карточек</h2>
+      <div class="meta"><code>data-stack</code><code>--stack-top</code><span class="cost c-lo">дёшево</span></div>
+      <p class="when"><b>Когда:</b> последовательность, где каждое следующее ложится поверх: шаги, этапы, принципы, преимущества, история по годам. Накрытая карточка уменьшается и темнеет.</p>
+    </div>
+    <div data-stack>
+      <div class="stack-card s1"><h3>Шаг первый: слушаем</h3><p>Собираем задачу, ограничения и то, чем измерим успех.</p></div>
+      <div class="stack-card s2"><h3>Шаг второй: пробуем</h3><p>Три быстрых наброска вместо одного долгого — дешевле ошибаться рано.</p></div>
+      <div class="stack-card s3"><h3>Шаг третий: строим</h3><p>Выбранное направление доводим до рабочего вида.</p></div>
+      <div class="stack-card s4"><h3>Шаг четвёртый: проверяем</h3><p>Смотрим глазами людей, а не глазами автора.</p></div>
+    </div>
+  </div>
+</section>
+
+<section style="padding-bottom:0">
+  <div class="wrap">
+    <div class="head"><span class="num">13</span><h2>Лента вбок от прокрутки вниз</h2>
+      <div class="meta"><code>data-hscroll</code><span class="cost c-mid">средне</span></div>
+      <p class="when"><b>Когда:</b> хронология, дорожная карта, путь клиента, галерея работ, «этапы» — то, что читается слева направо. Без движения — обычная лента с прокруткой пальцем.</p>
+    </div>
+  </div>
+  <div data-hscroll>
+    <div>
+      <div class="hs-card"><b>2019</b><div><h3>Идея</h3><p>Три человека и один вопрос.</p></div></div>
+      <div class="hs-card"><b>2020</b><div><h3>Прототип</h3><p>Первая версия для десяти друзей.</p></div></div>
+      <div class="hs-card"><b>2021</b><div><h3>Запуск</h3><p>Открыли доступ всем желающим.</p></div></div>
+      <div class="hs-card"><b>2023</b><div><h3>Рост</h3><p>Сто тысяч человек каждый месяц.</p></div></div>
+      <div class="hs-card"><b>2025</b><div><h3>Сейчас</h3><p>Команда из сорока человек.</p></div></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="head"><span class="num">14</span><h2>Печатная машинка</h2>
+      <div class="meta"><code>data-typewriter="40"</code><span class="cost c-lo">дёшево</span></div>
+      <p class="when"><b>Когда:</b> ответ, диалог, чат, ассистент, терминал, «письмо», признание — текст как будто пишется сейчас. Одна-две строки. Без движения — текст целиком.</p>
+    </div>
+    <p class="tw" data-typewriter="38">Привет. Я прочитал ваш отчёт и нашёл три места, где можно сэкономить время.</p>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="head"><span class="num">15</span><h2>Рукописное подчёркивание</h2>
+      <div class="meta"><code>data-underline-draw</code><code>="circle"</code><span class="cost c-lo">дёшево</span></div>
+      <p class="when"><b>Когда:</b> выделить главное слово фразы, как маркером: «важно», «бесплатно», «главное», «в два раза». Круг — обвести цифру или вывод. Одно на экран.</p>
+    </div>
+    <p class="ud-text">Мы делаем <em data-underline-draw>быстрее</em>, чем вы ждёте, и в <em data-underline-draw="circle" style="--ud-color:#27c2a0">два раза</em> дешевле.</p>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="head"><span class="num">16</span><h2>Живая капля</h2>
+      <div class="meta"><code>data-blob</code><code>data-blob="9"</code><span class="cost c-lo">дёшево</span></div>
+      <p class="when"><b>Когда:</b> мягкое, живое, органичное: забота, здоровье, дети, природа, творчество — подложка под фото или цифру. Число — сколько «лепестков» у формы.</p>
+    </div>
+    <div class="blobs">
+      <div class="blob-box b1" data-blob><span>Забота</span></div>
+      <div class="blob-box b2" data-blob="9"><span>Творчество</span></div>
+      <div class="blob-box b3" data-blob="5"><span>Природа</span></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="head"><span class="num">17</span><h2>Кольцо процента</h2>
+      <div class="meta"><code>data-ring="72"</code><code>--ring-size</code><span class="cost c-lo">дёшево</span></div>
+      <p class="when"><b>Когда:</b> доля, прогресс, выполнение плана, KPI, «из ста», удовлетворённость, заполненность. Одна цифра — одно кольцо; для сравнения многих — столбцы.</p>
+    </div>
+    <div class="rings">
+      <div data-ring="72">довольных клиентов</div>
+      <div data-ring="94" style="--ring-color:#27c2a0">плана выполнено</div>
+      <div data-ring="38" style="--ring-color:#8b7bff">рынка занято</div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="head"><span class="num">18</span><h2>Прожектор</h2>
+      <div class="meta"><code>data-spotlight="140"</code><code>.fx-spot</code><span class="cost c-lo">дёшево</span></div>
+      <p class="when"><b>Когда:</b> скрытое, тайна, изнанка, «загляни внутрь», рентген, исследование, поиск. Слой <code>.fx-spot</code> виден только под лучом курсора.</p>
+    </div>
+    <div class="spot" data-spotlight="170">
+      <p class="base">Поводи курсором по полю — здесь что-то спрятано</p>
+      <div class="fx-spot" aria-hidden="true"><span>Скидка 30% для тех, кто искал</span></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="head"><span class="num">19</span><h2>Полоса прочитанного</h2>
+      <div class="meta"><code>data-scroll-progress</code><code>="#article"</code><span class="cost c-lo">дёшево</span></div>
+      <p class="when"><b>Когда:</b> длинное чтение: статья, лонгрид, инструкция, отчёт, документация. Полоса вверху этой страницы. Со значением-селектором считает одну статью.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="head"><span class="num">20</span><h2>Кинетика по прокрутке</h2>
+      <div class="meta"><code>data-kinetic-scroll="rise | zoom | tilt | blur | slide | fade"</code><span class="cost c-lo">дёшево</span></div>
+      <p class="when"><b>Когда:</b> блоки, которые должны «приезжать» вместе с прокруткой: факты, цифры, карточки рассказа. Браузер сам ведёт анимацию по <code>view()</code>; где нет поддержки — простое появление.</p>
+    </div>
+    <div class="kin">
+      <div class="panel" data-kinetic-scroll="rise"><span class="k-name">rise</span><h3>Поднимается</h3></div>
+      <div class="panel" data-kinetic-scroll="zoom"><span class="k-name">zoom</span><h3>Приближается</h3></div>
+      <div class="panel" data-kinetic-scroll="tilt"><span class="k-name">tilt</span><h3>Встаёт</h3></div>
+      <div class="panel" data-kinetic-scroll="blur"><span class="k-name">blur</span><h3>Проявляется</h3></div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">Всё уважает «меньше движения» в системе: текст показывается целиком, фоны замирают на красивом кадре. Холсты спят вне экрана и в скрытой вкладке.</div>
+</footer>
+
+<script src="effects-extra.js"></script>
+</body>
+</html>

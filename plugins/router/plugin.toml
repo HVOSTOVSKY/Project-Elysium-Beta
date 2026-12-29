@@ -1,0 +1,6 @@
+name = "router"
+version = "0.1.0"
+description = "Route requests and delegate coding tasks"
+provides = ["hook:turn.start", "tool:model_route", "tool:route_explain", "tool:delegate_to_coder"]
+permissions = []
+enabled = true

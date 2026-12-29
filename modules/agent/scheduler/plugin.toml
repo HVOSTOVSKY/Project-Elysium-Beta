@@ -1,0 +1,6 @@
+name = "scheduler"
+version = "0.1.0"
+description = "Manage recurring tasks and execution policies"
+provides = ["service:scheduler", "tool:schedule_add", "tool:now"]
+permissions = ["shell"]
+enabled = true

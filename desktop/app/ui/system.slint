@@ -1,0 +1,263 @@
+import { UiLang } from "language.slint";
+import { Theme } from "theme.slint";
+import { Tile, Label, Button, Icon, ScrollEdge, ScrollFade } from "widgets.slint";
+import { Gauge } from "home.slint";
+
+export struct Profile {
+    name: string,
+    active: bool,
+}
+
+export struct Check {
+    ok: bool,
+    name: string,
+    detail: string,
+}
+
+export struct PluginInfo {
+    name: string,
+    ok: bool,
+    tools: int,
+    error: string,
+}
+
+export struct PluginRow {
+    items: [PluginInfo],
+}
+
+export struct SysInfo {
+    model-ok: bool,
+    profile: string,
+    detail: string,
+    ctx: string,
+    speed: string,
+    busy: string,
+    vram-pct: float,
+    vram-text: string,
+    ram-pct: float,
+    ram-text: string,
+    disk-pct: float,
+    disk-text: string,
+    problems: int,
+    version: string,
+    plugins-ok: int,
+    plugins-all: int,
+}
+
+component Meter inherits VerticalLayout {
+    in property <string> title;
+    in property <float> pct;
+    in property <string> text;
+    spacing: 8px;
+    alignment: start;
+    HorizontalLayout {
+        alignment: center;
+        Gauge { pct: root.pct; available: root.pct >= 0 && root.text != ""; }
+    }
+    Text { text: root.title; font-size: 12px; color: Theme.faint; horizontal-alignment: center; }
+    Text { text: root.text; font-size: 13px; color: Theme.ink; horizontal-alignment: center; }
+}
+
+export component SystemPage inherits Rectangle {
+    in property <SysInfo> info;
+    in property <[Profile]> profiles;
+    in property <[Check]> checks;
+    in property <[PluginRow]> plugin-rows;
+    callback model(string, string);     // Action and profile
+    callback refresh();
+
+    fl13 := Flickable {
+        mouse-drag-pan-enabled: false;
+        content-height: max(self.height, flick-body.preferred-height);
+        flick-body := VerticalLayout {
+            padding: 36px;
+            padding-bottom: 30px;
+            padding-top: 22px;
+            spacing: 18px;
+            HorizontalLayout {
+                spacing: 18px;
+                height: 250px;
+                Tile {
+                    order: 0;
+                    horizontal-stretch: 3;
+                    VerticalLayout {
+                        padding: 24px;
+                        spacing: 12px;
+                        HorizontalLayout {
+                            spacing: 10px;
+                            Label { text: UiLang.t("model"); vertical-alignment: center; }
+                            Rectangle { horizontal-stretch: 1; }
+                            Button { text: UiLang.t("refresh"); kind: "quiet"; small: true; clicked => { root.refresh(); } }
+                            Text { text: root.info.version; font-size: 12px; color: Theme.faint; vertical-alignment: center; }
+                        }
+                        HorizontalLayout {
+                            spacing: 14px;
+                            alignment: start;
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    property <float> t: Theme.calm || root.info.busy == "" ? 0 : Theme.clock;
+                                    width: 12px;
+                                    height: 12px;
+                                    border-radius: 6px;
+                                    background: root.info.busy != "" ? Theme.gold : (root.info.model-ok ? Theme.teal : Theme.faint);
+                                    drop-shadow-blur: 12px;
+                                    drop-shadow-color: self.background;
+                                    opacity: root.info.busy != "" ? 0.4 + 0.6 * (0.5 + 0.5 * sin(self.t * 300deg)) : 1;
+                                }
+                            }
+                            Text {
+                                text: root.info.busy != "" ? root.info.busy : (root.info.model-ok ? root.info.profile : UiLang.t("unloaded"));
+                                font-family: Theme.display-font;
+                                font-size: 30px;
+                                color: Theme.ink;
+                            }
+                        }
+                        Text { text: root.info.detail; font-size: 13px; color: Theme.dim; wrap: word-wrap; }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+                            for p in root.profiles: Rectangle {
+                                height: 34px;
+                                width: pl.preferred-width + 30px;
+                                border-radius: 17px;
+                                background: p.active ? Theme.accent.with-alpha(0.22) : (pta.has-hover ? Theme.hover : Theme.panel);
+                                border-width: 1px;
+                                border-color: p.active ? Theme.accent.with-alpha(0.6) : Theme.line;
+                                animate background, border-color { duration: Theme.fast; }
+                                pl := Text {
+                                    text: (p.active ? "● " : "") + p.name;
+                                    font-size: 13px;
+                                    font-weight: p.active ? 600 : 400;
+                                    color: p.active ? Theme.ink : Theme.dim;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                                pta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { if !p.active { root.model("model_start", p.name); } }
+                                }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 10px;
+                            alignment: start;
+                            Button { text: UiLang.t("restart"); kind: "ghost"; small: true; clicked => { root.model("model_restart", ""); } }
+                            Button { text: UiLang.t("unload"); kind: "ghost"; small: true; clicked => { root.model("model_stop", ""); } }
+                            Rectangle { width: 6px; }
+                            Text { text: UiLang.t("context") + root.info.ctx + " · " + root.info.speed; font-size: 12px; color: Theme.faint; vertical-alignment: center; }
+                        }
+                    }
+                }
+                Tile {
+                    order: 1;
+                    horizontal-stretch: 2;
+                    VerticalLayout {
+                        padding: 24px;
+                        spacing: 14px;
+                        Label { text: UiLang.t("machine"); }
+                        HorizontalLayout {
+                            spacing: 10px;
+                            Meter { title: UiLang.t("vram"); pct: root.info.vram-pct; text: root.info.vram-text; }
+                            Meter { title: UiLang.t("ram"); pct: root.info.ram-pct; text: root.info.ram-text; }
+                            Meter { title: UiLang.t("disk"); pct: root.info.disk-pct; text: root.info.disk-text; }
+                        }
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: 18px;
+                Tile {
+                    order: 2;
+                    horizontal-stretch: 2;
+                    min-height: max(260px, 76px + root.checks.length * 52px);
+                    VerticalLayout {
+                        padding: 24px;
+                        spacing: 10px;
+                        alignment: start;
+                        HorizontalLayout {
+                            Label { text: UiLang.t("diagnostics"); vertical-alignment: center; }
+                            Rectangle { horizontal-stretch: 1; }
+                            Text {
+                                text: root.checks.length == 0 || root.info.problems < 0 ? UiLang.t("no_data") : root.info.problems == 0 ? UiLang.t("healthy") : UiLang.t("problems") + root.info.problems;
+                                font-size: 12px;
+                                color: root.checks.length == 0 || root.info.problems < 0 ? Theme.faint : root.info.problems == 0 ? Theme.teal : Theme.red;
+                            }
+                        }
+                        for c in root.checks: HorizontalLayout {
+                            spacing: 12px;
+                            VerticalLayout {
+                                alignment: start;
+                                padding-top: 6px;
+                                Rectangle {
+                                    width: 8px;
+                                    height: 8px;
+                                    border-radius: 4px;
+                                    background: c.ok ? Theme.teal : Theme.red;
+                                }
+                            }
+                            VerticalLayout {
+                                spacing: 2px;
+                                Text { text: c.name; font-size: 13.5px; color: Theme.ink; }
+                                Text { text: c.detail; font-size: 12px; color: Theme.faint; wrap: word-wrap; }
+                            }
+                        }
+                    }
+                }
+                Tile {
+                    order: 3;
+                    horizontal-stretch: 3;
+                    min-height: max(260px, 80px + root.plugin-rows.length * 44px);
+                    VerticalLayout {
+                        padding: 24px;
+                        spacing: 10px;
+                        alignment: start;
+                        HorizontalLayout {
+                            Label { text: UiLang.t("plugins"); vertical-alignment: center; }
+                            Rectangle { horizontal-stretch: 1; }
+                            Text { text: root.info.plugins-all == 0 ? UiLang.t("no_data") : root.info.plugins-ok + UiLang.t("of") + root.info.plugins-all + UiLang.t("active"); font-size: 12px; color: Theme.faint; }
+                        }
+                        for r in root.plugin-rows: HorizontalLayout {
+                            spacing: 8px;
+                            for p in r.items: Rectangle {
+                                opacity: ScrollFade.k(self.absolute-position.y - fl13.absolute-position.y, self.height, fl13.height);
+                                horizontal-stretch: 1;
+                                height: 34px;
+                                border-radius: 10px;
+                                background: p.ok ? Theme.panel : Theme.danger-bg;
+                                border-width: 1px;
+                                border-color: Theme.line;
+                                HorizontalLayout {
+                                    padding-left: 10px;
+                                    padding-right: 10px;
+                                    spacing: 6px;
+                                    Text { text: p.name; font-size: 12.5px; color: p.ok ? Theme.ink : Theme.danger-ink; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                                    if p.tools > 0: Text { text: p.tools; font-size: 11px; color: Theme.faint; vertical-alignment: center; }
+                                }
+                                ptt := TouchArea { }
+                                if ptt.has-hover && p.error != "": Rectangle {
+                                    y: parent.height + 4px;
+                                    width: 320px;
+                                    height: et.preferred-height + 16px;
+                                    border-radius: 10px;
+                                    background: Theme.panel-solid;
+                                    border-width: 1px;
+                                    border-color: Theme.line-2;
+                                    et := Text {
+                                        x: 10px;
+                                        width: parent.width - 20px;
+                                        text: p.error;
+                                        wrap: word-wrap;
+                                        font-size: 12px;
+                                        color: Theme.danger-ink;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    ScrollEdge { y: 0; }
+}

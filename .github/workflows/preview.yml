@@ -1,0 +1,151 @@
+name: Preview installation
+on: [workflow_dispatch]
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.11", "3.13"]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      PYTHONUTF8: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg bubblewrap
+      - if: runner.os == 'macOS'
+        run: |
+          test -x "$(brew --prefix)/opt/ffmpeg-full/bin/ffmpeg" || brew install ffmpeg-full
+          echo "$(brew --prefix ffmpeg-full)/bin" >> "$GITHUB_PATH"
+          "$(brew --prefix ffmpeg-full)/bin/ffmpeg" -hide_banner -filters | grep ' drawtext '
+      - if: runner.os == 'Windows'
+        run: choco install ffmpeg -y --no-progress
+      - run: python -m pip install ".[music,mesh3d,imagine]" pytest ruff
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y libegl1 libxkbcommon0 libopengl0 libgl1
+          python -m pip install ".[gamesmith]"
+      - run: python -m pytest -q
+      - run: python tools/check_install.py
+      - run: python tools/check_campaign.py
+
+  studio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      ELY_HOME: ${{ github.workspace }}/target/test-profile
+      ELY_STUDIO: ${{ github.workspace }}/native/studio/target/debug/ely-studio
+    defaults:
+      run:
+        working-directory: native/studio
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev ffmpeg fonts-dejavu-core
+      - run: cargo check --locked --no-default-features --features audio
+      - run: cargo check --locked --no-default-features --features design
+      - run: cargo test --locked
+      - run: cargo build --locked
+      - run: python3 ../../tools/check_studio.py
+
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: native/desktop
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libfontconfig1-dev libxkbcommon-dev
+      - run: cargo test --locked
+      - run: cargo build --locked
+
+  workstation:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    timeout-minutes: 120
+    env:
+      CARGO_BUILD_JOBS: "2"
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      PYTHONUTF8: "1"
+      ELY_HOME: ${{ github.workspace }}/target/editor-test-profile
+      ELYSIUM_TEST_DAW_BINARY: ${{ github.workspace }}/desktop/target/debug/elysium-desktop${{ matrix.os == 'windows-latest' && '.exe' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y bubblewrap libasound2-dev libmpv-dev libegl-dev libfontconfig1-dev libxkbcommon-dev ffmpeg fonts-dejavu-core
+      - if: runner.os == 'macOS'
+        run: |
+          test -x "$(brew --prefix)/opt/ffmpeg-full/bin/ffmpeg" || brew install ffmpeg-full
+          echo "$(brew --prefix ffmpeg-full)/bin" >> "$GITHUB_PATH"
+          "$(brew --prefix ffmpeg-full)/bin/ffmpeg" -hide_banner -filters | grep ' drawtext '
+      - if: runner.os == 'Windows'
+        run: choco install ffmpeg -y --no-progress
+      - run: python -m pip install ".[music,mesh3d]" pytest ruff
+      - name: Test the Linux editor and log build resources
+        if: runner.os == 'Linux'
+        run: |
+          free -h
+          df -h "$RUNNER_TEMP"
+          available=$(df -Pm "$RUNNER_TEMP" | awk 'NR==2 {print $4}')
+          swap=$(awk '/^SwapTotal:/ {print int($2/1024)}' /proc/meminfo)
+          extra=$(( available - 6144 ))
+          if (( extra > 7168 )); then extra=7168; fi
+          if (( swap < 8192 && extra >= 1024 )); then
+            file="$RUNNER_TEMP/editor.swap"
+            sudo install -m 600 /dev/null "$file"
+            sudo fallocate -l "${extra}M" "$file"
+            sudo mkswap "$file"
+            sudo swapon "$file"
+          fi
+          free -h
+          (
+            while sleep 30; do
+              free -h
+              df -h "$RUNNER_TEMP"
+              ps -C rustc -o comm,rss,etime || true
+            done
+          ) &
+          monitor=$!
+          trap 'kill "$monitor" 2>/dev/null || true' EXIT
+          cargo test -j 1 --locked --manifest-path desktop/Cargo.toml -- --test-threads=2
+      - if: runner.os != 'Linux'
+        run: |
+          cargo test --locked --manifest-path desktop/Cargo.toml --bin elysium-desktop single::
+          cargo test --locked --manifest-path desktop/Cargo.toml --bin elysium-desktop daw::vst3::tests::
+          cargo test --locked --manifest-path desktop/Cargo.toml --bin elysium-desktop daw::stretch::tests:: -- --test-threads=1
+      - run: cargo build --locked --manifest-path desktop/Cargo.toml --config 'profile.dev.package.elysium-desktop.opt-level=2'
+      - run: python tools/check_workstation.py "$ELYSIUM_TEST_DAW_BINARY"
+      - run: python -m pytest -q tests/test_workstation_port.py tests/studio/test_music_forge.py

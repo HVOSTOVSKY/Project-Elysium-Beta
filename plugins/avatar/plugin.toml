@@ -1,0 +1,6 @@
+name = "avatar"
+version = "1.0.0"
+description = "Blender inspection and turntable previews of a user-supplied GLB"
+provides = ["tool:avatar_preview"]
+permissions = ["fs_write"]
+enabled = true

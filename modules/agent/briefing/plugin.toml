@@ -1,0 +1,6 @@
+name = "briefing"
+version = "0.1.0"
+description = "Schedule personalized weather and news briefings"
+provides = ["service:briefing", "tool:briefing_setup"]
+permissions = ["net"]
+enabled = true

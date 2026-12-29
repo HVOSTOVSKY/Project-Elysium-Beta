@@ -1,0 +1,6 @@
+name = "git"
+version = "0.1.0"
+description = "Review version history, changes and commits"
+provides = ["tool:git_status", "tool:git_diff", "tool:git_review", "tool:git_commit"]
+permissions = ["shell", "fs_read"]
+enabled = true

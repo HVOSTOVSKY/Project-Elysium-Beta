@@ -1,0 +1,6 @@
+name = "traits"
+version = "0.1.0"
+description = "Manage grounded preferences and personality traits"
+provides = ["tool:traits", "tool:trait_note", "tool:trait_retire"]
+permissions = []
+enabled = true

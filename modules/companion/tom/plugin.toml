@@ -1,0 +1,6 @@
+name = "tom"
+version = "0.1.0"
+description = "Track tentative interpretations of conversational context"
+provides = ["service:tom", "hook:turn.start", "hook:prompt.build", "tool:mind"]
+permissions = []
+enabled = true

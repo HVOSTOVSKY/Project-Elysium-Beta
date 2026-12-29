@@ -1,0 +1,106 @@
+import { Theme } from "theme.slint";
+import { Tile, ScrollEdge, ScrollFade } from "widgets.slint";
+import { SheetLine, SheetRow } from "game.slint";
+
+export struct Card {
+    title: string,
+    note: string,
+    rows: [SheetRow],
+    stretch: float,
+}
+
+export struct CardRow {
+    cards: [Card],
+}
+
+export component PanelTabs inherits HorizontalLayout {
+    in property <[string]> tabs;
+    in-out property <int> current;
+    callback picked(int);
+    alignment: center;
+    Rectangle {
+        height: 44px;
+        width: tl.preferred-width + 10px;
+        border-radius: 22px;
+        background: Theme.panel;
+        border-width: 1px;
+        border-color: Theme.line;
+        tl := HorizontalLayout {
+            x: 5px;
+            padding-top: 5px;
+            padding-bottom: 5px;
+            spacing: 2px;
+            for t[i] in root.tabs: Rectangle {
+                width: tt.preferred-width + 28px;
+                border-radius: 17px;
+                background: i == root.current ? @linear-gradient(135deg, Theme.accent.with-alpha(0.9) 0%, Theme.rose.with-alpha(0.75) 100%)
+                    : (ta.has-hover ? Theme.hover : transparent);
+                animate background { duration: Theme.fast; }
+                tt := Text {
+                    text: t;
+                    font-size: 13.5px;
+                    font-weight: i == root.current ? 600 : 400;
+                    color: i == root.current ? Theme.on-accent : Theme.dim;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.current = i;
+                        root.picked(i);
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component PanelBody inherits Rectangle {
+    in property <[CardRow]> rows;
+    in property <bool> loading;
+    callback act(string, string);
+    callback act-value(string, string, string);
+    fl14 := Flickable {
+        mouse-drag-pan-enabled: false;
+        content-height: max(self.height, body.preferred-height);
+        body := VerticalLayout {
+            padding: 30px;
+            padding-top: 14px;
+            spacing: 16px;
+            alignment: start;
+            if root.loading && root.rows.length == 0: Text {
+                text: "Загружаю…";
+                color: Theme.faint;
+                font-size: 13px;
+                horizontal-alignment: center;
+            }
+            for r[ri] in root.rows: HorizontalLayout {
+                spacing: 16px;
+                for c in r.cards: Tile {
+                    opacity: ScrollFade.k(self.absolute-position.y - fl14.absolute-position.y, self.height, fl14.height);
+                    order: min(ri, 6);
+                    horizontal-stretch: c.stretch;
+                    min-height: cb.preferred-height;
+                    cb := VerticalLayout {
+                        padding: 20px;
+                        padding-top: 18px;
+                        spacing: 9px;
+                        alignment: start;
+                        if c.title != "": HorizontalLayout {
+                            spacing: 10px;
+                            Text { text: c.title; font-family: Theme.display-font; font-size: 20px; color: Theme.ink; horizontal-stretch: 1; vertical-alignment: center; }
+                            if c.note != "": Text { text: c.note; font-size: 12px; color: Theme.faint; vertical-alignment: center; }
+                        }
+                        for e in c.rows: SheetLine {
+                            entry: e;
+                            act(a, x) => { root.act(a, x); }
+                            act-value(a, x, v) => { root.act-value(a, x, v); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    ScrollEdge { y: 0; }
+}

@@ -1,0 +1,1936 @@
+ansambl/Air Flute · Coal	1.02
+ansambl/Air Flute · Copper	4.96
+ansambl/Air Flute · Frost	0.75
+ansambl/Air Flute · Halo	1.59
+ansambl/Air Flute · Moth	-1.44
+ansambl/Air Flute · Nickel	-2.11
+ansambl/Air Flute · Porcelain	3.64
+ansambl/Air Flute · Ribbon	0.44
+ansambl/Air Flute · Ripple	5.26
+ansambl/Air Flute · Rush	0.01
+ansambl/Air Flute · Shard	-2.65
+ansambl/Air Flute · Tide	3.18
+ansambl/Air Flute · Underpass	6.99
+ansambl/Air Flute · Velvet	8.46
+ansambl/Bowed Glass · Coal	-5.98
+ansambl/Bowed Glass · Copper	-5.87
+ansambl/Bowed Glass · Frost	-0.88
+ansambl/Bowed Glass · Halo	3.65
+ansambl/Bowed Glass · Moth	0.93
+ansambl/Bowed Glass · Nickel	-2.57
+ansambl/Bowed Glass · Porcelain	-5.50
+ansambl/Bowed Glass · Ribbon	-7.08
+ansambl/Bowed Glass · Ripple	-7.54
+ansambl/Bowed Glass · Rush	-6.36
+ansambl/Bowed Glass · Shard	-7.77
+ansambl/Bowed Glass · Tide	-4.52
+ansambl/Bowed Glass · Underpass	-5.04
+ansambl/Bowed Glass · Velvet	5.54
+ansambl/Breath Stack · Coal	2.95
+ansambl/Breath Stack · Copper	3.13
+ansambl/Breath Stack · Frost	-5.70
+ansambl/Breath Stack · Halo	-1.44
+ansambl/Breath Stack · Moth	-1.97
+ansambl/Breath Stack · Nickel	0.36
+ansambl/Breath Stack · Porcelain	-3.89
+ansambl/Breath Stack · Ribbon	5.05
+ansambl/Breath Stack · Ripple	-4.50
+ansambl/Breath Stack · Rush	1.71
+ansambl/Breath Stack · Shard	-4.68
+ansambl/Breath Stack · Tide	-3.63
+ansambl/Breath Stack · Underpass	-5.52
+ansambl/Breath Stack · Velvet	-2.92
+ansambl/Choir Cut · Coal	-10.37
+ansambl/Choir Cut · Copper	-1.71
+ansambl/Choir Cut · Frost	0.85
+ansambl/Choir Cut · Halo	0.13
+ansambl/Choir Cut · Moth	-9.88
+ansambl/Choir Cut · Nickel	-4.66
+ansambl/Choir Cut · Porcelain	-3.44
+ansambl/Choir Cut · Ribbon	-0.29
+ansambl/Choir Cut · Ripple	0.72
+ansambl/Choir Cut · Rush	-4.78
+ansambl/Choir Cut · Shard	-2.05
+ansambl/Choir Cut · Tide	-0.54
+ansambl/Choir Cut · Underpass	-8.33
+ansambl/Choir Cut · Velvet	-2.28
+ansambl/Hang · Coal	-10.42
+ansambl/Hang · Copper	-8.18
+ansambl/Hang · Frost	-5.67
+ansambl/Hang · Halo	-7.91
+ansambl/Hang · Moth	-10.96
+ansambl/Hang · Nickel	-7.49
+ansambl/Hang · Porcelain	-4.28
+ansambl/Hang · Ribbon	-7.79
+ansambl/Hang · Ripple	-5.21
+ansambl/Hang · Rush	-5.66
+ansambl/Hang · Shard	-3.93
+ansambl/Hang · Tide	-9.42
+ansambl/Hang · Underpass	-6.73
+ansambl/Hang · Velvet	-9.65
+ansambl/Kalimba · Coal	-3.52
+ansambl/Kalimba · Copper	-2.68
+ansambl/Kalimba · Frost	-4.18
+ansambl/Kalimba · Halo	-1.13
+ansambl/Kalimba · Moth	-7.97
+ansambl/Kalimba · Nickel	-2.58
+ansambl/Kalimba · Porcelain	4.69
+ansambl/Kalimba · Ribbon	-3.29
+ansambl/Kalimba · Ripple	2.96
+ansambl/Kalimba · Rush	7.67
+ansambl/Kalimba · Shard	3.43
+ansambl/Kalimba · Tide	-3.87
+ansambl/Kalimba · Underpass	-3.63
+ansambl/Kalimba · Velvet	-5.30
+ansambl/Koto · Coal	-1.98
+ansambl/Koto · Copper	-5.12
+ansambl/Koto · Frost	-5.28
+ansambl/Koto · Halo	-2.93
+ansambl/Koto · Moth	-9.62
+ansambl/Koto · Nickel	-0.84
+ansambl/Koto · Porcelain	-0.83
+ansambl/Koto · Ribbon	-4.58
+ansambl/Koto · Ripple	-1.72
+ansambl/Koto · Rush	1.20
+ansambl/Koto · Shard	0.32
+ansambl/Koto · Tide	-10.66
+ansambl/Koto · Underpass	-6.26
+ansambl/Koto · Velvet	-8.43
+ansambl/Low Bow · Coal	-5.18
+ansambl/Low Bow · Copper	0.45
+ansambl/Low Bow · Frost	-5.08
+ansambl/Low Bow · Halo	-6.41
+ansambl/Low Bow · Moth	3.77
+ansambl/Low Bow · Nickel	0.63
+ansambl/Low Bow · Porcelain	-5.98
+ansambl/Low Bow · Ribbon	-2.10
+ansambl/Low Bow · Ripple	-7.54
+ansambl/Low Bow · Rush	-6.02
+ansambl/Low Bow · Shard	-5.20
+ansambl/Low Bow · Tide	-1.86
+ansambl/Low Bow · Underpass	-7.09
+ansambl/Low Bow · Velvet	-2.72
+ansambl/Nylon · Coal	-8.46
+ansambl/Nylon · Copper	-8.84
+ansambl/Nylon · Frost	-6.55
+ansambl/Nylon · Halo	-4.93
+ansambl/Nylon · Moth	-8.35
+ansambl/Nylon · Nickel	-5.50
+ansambl/Nylon · Porcelain	-3.06
+ansambl/Nylon · Ribbon	-8.34
+ansambl/Nylon · Ripple	-0.97
+ansambl/Nylon · Rush	-1.43
+ansambl/Nylon · Shard	-2.57
+ansambl/Nylon · Tide	-10.22
+ansambl/Nylon · Underpass	-6.82
+ansambl/Nylon · Velvet	-7.76
+ansambl/Palm Mute · Coal	-3.01
+ansambl/Palm Mute · Copper	-4.60
+ansambl/Palm Mute · Frost	-7.01
+ansambl/Palm Mute · Halo	-4.70
+ansambl/Palm Mute · Moth	-4.05
+ansambl/Palm Mute · Nickel	-2.83
+ansambl/Palm Mute · Porcelain	-2.80
+ansambl/Palm Mute · Ribbon	-4.90
+ansambl/Palm Mute · Ripple	-3.12
+ansambl/Palm Mute · Rush	-2.96
+ansambl/Palm Mute · Shard	0.46
+ansambl/Palm Mute · Tide	-3.89
+ansambl/Palm Mute · Underpass	-1.35
+ansambl/Palm Mute · Velvet	-3.51
+ansambl/Reed Pipe · Coal	-5.65
+ansambl/Reed Pipe · Copper	1.48
+ansambl/Reed Pipe · Frost	4.53
+ansambl/Reed Pipe · Halo	2.69
+ansambl/Reed Pipe · Moth	-0.92
+ansambl/Reed Pipe · Nickel	-4.70
+ansambl/Reed Pipe · Porcelain	4.49
+ansambl/Reed Pipe · Ribbon	-4.18
+ansambl/Reed Pipe · Ripple	-4.48
+ansambl/Reed Pipe · Rush	0.13
+ansambl/Reed Pipe · Shard	-4.47
+ansambl/Reed Pipe · Tide	-2.43
+ansambl/Reed Pipe · Underpass	-3.82
+ansambl/Reed Pipe · Velvet	0.37
+ansambl/Score Section · Coal	-2.17
+ansambl/Score Section · Copper	-5.15
+ansambl/Score Section · Frost	-5.63
+ansambl/Score Section · Halo	-7.06
+ansambl/Score Section · Moth	-3.55
+ansambl/Score Section · Nickel	-10.37
+ansambl/Score Section · Porcelain	-8.26
+ansambl/Score Section · Ribbon	-5.20
+ansambl/Score Section · Ripple	-6.27
+ansambl/Score Section · Rush	-5.87
+ansambl/Score Section · Shard	-3.70
+ansambl/Score Section · Tide	-2.78
+ansambl/Score Section · Underpass	-4.94
+ansambl/Score Section · Velvet	-4.80
+ansambl/Silk Harp · Coal	-9.76
+ansambl/Silk Harp · Copper	-9.49
+ansambl/Silk Harp · Frost	-8.73
+ansambl/Silk Harp · Halo	-3.65
+ansambl/Silk Harp · Moth	-8.32
+ansambl/Silk Harp · Nickel	-7.53
+ansambl/Silk Harp · Porcelain	-3.86
+ansambl/Silk Harp · Ribbon	-8.12
+ansambl/Silk Harp · Ripple	-4.13
+ansambl/Silk Harp · Rush	-4.35
+ansambl/Silk Harp · Shard	-1.32
+ansambl/Silk Harp · Tide	-10.32
+ansambl/Silk Harp · Underpass	-9.82
+ansambl/Silk Harp · Velvet	-10.18
+ansambl/Vox Bed · Coal	-12.20
+ansambl/Vox Bed · Copper	-2.65
+ansambl/Vox Bed · Frost	2.03
+ansambl/Vox Bed · Halo	0.20
+ansambl/Vox Bed · Moth	-8.85
+ansambl/Vox Bed · Nickel	-5.89
+ansambl/Vox Bed · Porcelain	-4.85
+ansambl/Vox Bed · Ribbon	-1.32
+ansambl/Vox Bed · Ripple	2.11
+ansambl/Vox Bed · Rush	-6.34
+ansambl/Vox Bed · Shard	-2.02
+ansambl/Vox Bed · Tide	1.97
+ansambl/Vox Bed · Underpass	-10.42
+ansambl/Vox Bed · Velvet	-2.08
+ansambl/Vox Solo · Coal	-7.91
+ansambl/Vox Solo · Copper	-1.31
+ansambl/Vox Solo · Frost	2.56
+ansambl/Vox Solo · Halo	-0.13
+ansambl/Vox Solo · Moth	-9.30
+ansambl/Vox Solo · Nickel	-3.70
+ansambl/Vox Solo · Porcelain	-2.41
+ansambl/Vox Solo · Ribbon	-0.25
+ansambl/Vox Solo · Ripple	1.50
+ansambl/Vox Solo · Rush	-4.62
+ansambl/Vox Solo · Shard	-1.56
+ansambl/Vox Solo · Tide	0.83
+ansambl/Vox Solo · Underpass	-7.86
+ansambl/Vox Solo · Velvet	0.06
+ansambl/Woodblock · Coal	-1.76
+ansambl/Woodblock · Copper	-2.16
+ansambl/Woodblock · Frost	-3.02
+ansambl/Woodblock · Halo	-2.25
+ansambl/Woodblock · Moth	-6.18
+ansambl/Woodblock · Nickel	-0.33
+ansambl/Woodblock · Porcelain	0.57
+ansambl/Woodblock · Ribbon	-3.30
+ansambl/Woodblock · Ripple	1.27
+ansambl/Woodblock · Rush	3.89
+ansambl/Woodblock · Shard	2.30
+ansambl/Woodblock · Tide	-4.86
+ansambl/Woodblock · Underpass	-1.86
+ansambl/Woodblock · Velvet	-6.43
+kislota/Acid Roll · Coal	-1.50
+kislota/Acid Roll · Copper	-2.50
+kislota/Acid Roll · Frost	-5.61
+kislota/Acid Roll · Halo	-7.32
+kislota/Acid Roll · Moth	-4.66
+kislota/Acid Roll · Nickel	-4.25
+kislota/Acid Roll · Porcelain	-1.68
+kislota/Acid Roll · Ribbon	-5.63
+kislota/Acid Roll · Ripple	-3.86
+kislota/Acid Roll · Rush	1.20
+kislota/Acid Roll · Shard	-0.60
+kislota/Acid Roll · Tide	-5.65
+kislota/Acid Roll · Underpass	-4.33
+kislota/Acid Roll · Velvet	-4.59
+kislota/Dark Disco · Coal	1.57
+kislota/Dark Disco · Copper	0.25
+kislota/Dark Disco · Frost	-5.79
+kislota/Dark Disco · Halo	-6.11
+kislota/Dark Disco · Moth	-4.43
+kislota/Dark Disco · Nickel	-2.47
+kislota/Dark Disco · Porcelain	-1.69
+kislota/Dark Disco · Ribbon	-3.27
+kislota/Dark Disco · Ripple	-2.28
+kislota/Dark Disco · Rush	2.34
+kislota/Dark Disco · Shard	-0.70
+kislota/Dark Disco · Tide	-4.33
+kislota/Dark Disco · Underpass	-3.50
+kislota/Dark Disco · Velvet	-4.82
+kislota/Deep Pulse · Coal	-1.64
+kislota/Deep Pulse · Copper	-4.04
+kislota/Deep Pulse · Frost	-5.55
+kislota/Deep Pulse · Halo	-7.14
+kislota/Deep Pulse · Moth	-3.21
+kislota/Deep Pulse · Nickel	-3.87
+kislota/Deep Pulse · Porcelain	-3.29
+kislota/Deep Pulse · Ribbon	-5.15
+kislota/Deep Pulse · Ripple	-4.31
+kislota/Deep Pulse · Rush	-2.36
+kislota/Deep Pulse · Shard	-3.08
+kislota/Deep Pulse · Tide	-5.90
+kislota/Deep Pulse · Underpass	-2.79
+kislota/Deep Pulse · Velvet	-4.60
+kislota/Dystopia · Coal	-1.46
+kislota/Dystopia · Copper	-6.01
+kislota/Dystopia · Frost	-7.25
+kislota/Dystopia · Halo	-8.85
+kislota/Dystopia · Moth	-6.54
+kislota/Dystopia · Nickel	-5.33
+kislota/Dystopia · Porcelain	-6.07
+kislota/Dystopia · Ribbon	-8.01
+kislota/Dystopia · Ripple	-6.37
+kislota/Dystopia · Rush	-3.09
+kislota/Dystopia · Shard	-1.90
+kislota/Dystopia · Tide	-8.69
+kislota/Dystopia · Underpass	-6.17
+kislota/Dystopia · Velvet	-6.16
+kislota/Electro · Coal	1.24
+kislota/Electro · Copper	0.84
+kislota/Electro · Frost	-1.85
+kislota/Electro · Halo	-5.91
+kislota/Electro · Moth	-2.88
+kislota/Electro · Nickel	-2.46
+kislota/Electro · Porcelain	-0.06
+kislota/Electro · Ribbon	-0.87
+kislota/Electro · Ripple	-0.40
+kislota/Electro · Rush	3.74
+kislota/Electro · Shard	-0.23
+kislota/Electro · Tide	-2.81
+kislota/Electro · Underpass	-0.42
+kislota/Electro · Velvet	-3.19
+kislota/Hard Groove · Coal	1.50
+kislota/Hard Groove · Copper	1.66
+kislota/Hard Groove · Frost	-2.22
+kislota/Hard Groove · Halo	-5.57
+kislota/Hard Groove · Moth	-1.54
+kislota/Hard Groove · Nickel	-1.37
+kislota/Hard Groove · Porcelain	-0.11
+kislota/Hard Groove · Ribbon	-1.70
+kislota/Hard Groove · Ripple	-1.26
+kislota/Hard Groove · Rush	3.10
+kislota/Hard Groove · Shard	1.39
+kislota/Hard Groove · Tide	-3.64
+kislota/Hard Groove · Underpass	-0.76
+kislota/Hard Groove · Velvet	-3.56
+kislota/Jungle Zap · Coal	2.44
+kislota/Jungle Zap · Copper	0.64
+kislota/Jungle Zap · Frost	-5.09
+kislota/Jungle Zap · Halo	-4.59
+kislota/Jungle Zap · Moth	-4.09
+kislota/Jungle Zap · Nickel	0.90
+kislota/Jungle Zap · Porcelain	-0.16
+kislota/Jungle Zap · Ribbon	-3.30
+kislota/Jungle Zap · Ripple	-2.32
+kislota/Jungle Zap · Rush	0.64
+kislota/Jungle Zap · Shard	1.42
+kislota/Jungle Zap · Tide	-5.52
+kislota/Jungle Zap · Underpass	-2.21
+kislota/Jungle Zap · Velvet	-0.90
+kislota/Live Squelch · Coal	0.50
+kislota/Live Squelch · Copper	-3.14
+kislota/Live Squelch · Frost	-5.42
+kislota/Live Squelch · Halo	-7.83
+kislota/Live Squelch · Moth	-4.53
+kislota/Live Squelch · Nickel	-4.79
+kislota/Live Squelch · Porcelain	-3.32
+kislota/Live Squelch · Ribbon	-5.80
+kislota/Live Squelch · Ripple	-4.62
+kislota/Live Squelch · Rush	-0.09
+kislota/Live Squelch · Shard	-2.34
+kislota/Live Squelch · Tide	-6.45
+kislota/Live Squelch · Underpass	-3.98
+kislota/Live Squelch · Velvet	-4.57
+kislota/Offbeat · Coal	1.69
+kislota/Offbeat · Copper	1.87
+kislota/Offbeat · Frost	-2.44
+kislota/Offbeat · Halo	-4.95
+kislota/Offbeat · Moth	-0.31
+kislota/Offbeat · Nickel	-1.60
+kislota/Offbeat · Porcelain	2.58
+kislota/Offbeat · Ribbon	0.60
+kislota/Offbeat · Ripple	1.02
+kislota/Offbeat · Rush	5.78
+kislota/Offbeat · Shard	1.39
+kislota/Offbeat · Tide	-2.34
+kislota/Offbeat · Underpass	0.87
+kislota/Offbeat · Velvet	-1.78
+kislota/Peak Lead · Coal	-4.00
+kislota/Peak Lead · Copper	-7.15
+kislota/Peak Lead · Frost	-8.23
+kislota/Peak Lead · Halo	-8.95
+kislota/Peak Lead · Moth	-8.00
+kislota/Peak Lead · Nickel	-5.44
+kislota/Peak Lead · Porcelain	-6.91
+kislota/Peak Lead · Ribbon	-8.29
+kislota/Peak Lead · Ripple	-6.86
+kislota/Peak Lead · Rush	-3.53
+kislota/Peak Lead · Shard	-5.49
+kislota/Peak Lead · Tide	-8.31
+kislota/Peak Lead · Underpass	-6.24
+kislota/Peak Lead · Velvet	-7.07
+kislota/Phonk Glide · Coal	-2.80
+kislota/Phonk Glide · Copper	-7.91
+kislota/Phonk Glide · Frost	-9.58
+kislota/Phonk Glide · Halo	-8.69
+kislota/Phonk Glide · Moth	-8.90
+kislota/Phonk Glide · Nickel	-7.20
+kislota/Phonk Glide · Porcelain	-6.78
+kislota/Phonk Glide · Ribbon	-9.75
+kislota/Phonk Glide · Ripple	-8.47
+kislota/Phonk Glide · Rush	-5.02
+kislota/Phonk Glide · Shard	-5.72
+kislota/Phonk Glide · Tide	-10.32
+kislota/Phonk Glide · Underpass	-7.56
+kislota/Phonk Glide · Velvet	-7.13
+kislota/Psy Sixteen · Coal	5.11
+kislota/Psy Sixteen · Copper	1.66
+kislota/Psy Sixteen · Frost	-0.49
+kislota/Psy Sixteen · Halo	-2.79
+kislota/Psy Sixteen · Moth	1.30
+kislota/Psy Sixteen · Nickel	0.45
+kislota/Psy Sixteen · Porcelain	3.62
+kislota/Psy Sixteen · Ribbon	-1.57
+kislota/Psy Sixteen · Ripple	0.78
+kislota/Psy Sixteen · Rush	3.84
+kislota/Psy Sixteen · Shard	1.66
+kislota/Psy Sixteen · Tide	-2.32
+kislota/Psy Sixteen · Underpass	1.26
+kislota/Psy Sixteen · Velvet	1.22
+kislota/Schranz · Coal	3.08
+kislota/Schranz · Copper	-1.52
+kislota/Schranz · Frost	-4.80
+kislota/Schranz · Halo	-4.28
+kislota/Schranz · Moth	-3.42
+kislota/Schranz · Nickel	-0.72
+kislota/Schranz · Porcelain	-1.84
+kislota/Schranz · Ribbon	-5.30
+kislota/Schranz · Ripple	-3.06
+kislota/Schranz · Rush	2.52
+kislota/Schranz · Shard	2.73
+kislota/Schranz · Tide	-5.06
+kislota/Schranz · Underpass	-1.03
+kislota/Schranz · Velvet	-0.77
+kislota/Tribal · Coal	4.04
+kislota/Tribal · Copper	-0.30
+kislota/Tribal · Frost	-4.73
+kislota/Tribal · Halo	-3.24
+kislota/Tribal · Moth	-4.08
+kislota/Tribal · Nickel	1.41
+kislota/Tribal · Porcelain	-0.04
+kislota/Tribal · Ribbon	-2.71
+kislota/Tribal · Ripple	-1.91
+kislota/Tribal · Rush	1.58
+kislota/Tribal · Shard	2.10
+kislota/Tribal · Tide	-4.41
+kislota/Tribal · Underpass	-1.90
+kislota/Tribal · Velvet	-0.45
+kislota/UK Slide · Coal	-2.37
+kislota/UK Slide · Copper	-7.12
+kislota/UK Slide · Frost	-7.46
+kislota/UK Slide · Halo	-8.27
+kislota/UK Slide · Moth	-7.13
+kislota/UK Slide · Nickel	-6.18
+kislota/UK Slide · Porcelain	-6.23
+kislota/UK Slide · Ribbon	-7.71
+kislota/UK Slide · Ripple	-7.83
+kislota/UK Slide · Rush	-3.27
+kislota/UK Slide · Shard	-4.21
+kislota/UK Slide · Tide	-8.08
+kislota/UK Slide · Underpass	-6.62
+kislota/UK Slide · Velvet	-6.12
+kislota/Warehouse · Coal	1.91
+kislota/Warehouse · Copper	-1.41
+kislota/Warehouse · Frost	-4.67
+kislota/Warehouse · Halo	-5.27
+kislota/Warehouse · Moth	-3.46
+kislota/Warehouse · Nickel	-2.27
+kislota/Warehouse · Porcelain	-1.38
+kislota/Warehouse · Ribbon	-3.80
+kislota/Warehouse · Ripple	-4.07
+kislota/Warehouse · Rush	0.96
+kislota/Warehouse · Shard	0.04
+kislota/Warehouse · Tide	-6.05
+kislota/Warehouse · Underpass	-2.33
+kislota/Warehouse · Velvet	-2.54
+nyx/Alt Piano · Coal	-3.13
+nyx/Alt Piano · Copper	-2.60
+nyx/Alt Piano · Frost	-2.04
+nyx/Alt Piano · Halo	-2.69
+nyx/Alt Piano · Moth	-4.74
+nyx/Alt Piano · Nickel	-2.35
+nyx/Alt Piano · Porcelain	-0.03
+nyx/Alt Piano · Ribbon	-1.54
+nyx/Alt Piano · Ripple	-1.37
+nyx/Alt Piano · Rush	0.27
+nyx/Alt Piano · Shard	-1.73
+nyx/Alt Piano · Tide	-4.00
+nyx/Alt Piano · Underpass	-2.14
+nyx/Alt Piano · Velvet	-3.39
+nyx/Bass Stab · Coal	0.46
+nyx/Bass Stab · Copper	0.88
+nyx/Bass Stab · Frost	2.70
+nyx/Bass Stab · Halo	3.13
+nyx/Bass Stab · Moth	0.19
+nyx/Bass Stab · Nickel	1.75
+nyx/Bass Stab · Porcelain	4.42
+nyx/Bass Stab · Ribbon	2.97
+nyx/Bass Stab · Ripple	4.04
+nyx/Bass Stab · Rush	2.03
+nyx/Bass Stab · Shard	0.34
+nyx/Bass Stab · Tide	1.85
+nyx/Bass Stab · Underpass	1.40
+nyx/Bass Stab · Velvet	-0.08
+nyx/Cyber Horn · Coal	-9.04
+nyx/Cyber Horn · Copper	-9.06
+nyx/Cyber Horn · Frost	-6.46
+nyx/Cyber Horn · Halo	-8.61
+nyx/Cyber Horn · Moth	-8.11
+nyx/Cyber Horn · Nickel	-7.89
+nyx/Cyber Horn · Porcelain	-7.86
+nyx/Cyber Horn · Ribbon	-5.90
+nyx/Cyber Horn · Ripple	-7.87
+nyx/Cyber Horn · Rush	-8.29
+nyx/Cyber Horn · Shard	-9.48
+nyx/Cyber Horn · Tide	-7.10
+nyx/Cyber Horn · Underpass	-6.64
+nyx/Cyber Horn · Velvet	-9.35
+nyx/Donk · Coal	3.32
+nyx/Donk · Copper	1.96
+nyx/Donk · Frost	3.73
+nyx/Donk · Halo	4.85
+nyx/Donk · Moth	1.43
+nyx/Donk · Nickel	3.84
+nyx/Donk · Porcelain	6.82
+nyx/Donk · Ribbon	4.93
+nyx/Donk · Ripple	5.65
+nyx/Donk · Rush	4.19
+nyx/Donk · Shard	2.49
+nyx/Donk · Tide	3.74
+nyx/Donk · Underpass	3.19
+nyx/Donk · Velvet	1.13
+nyx/FM Sub · Coal	-4.14
+nyx/FM Sub · Copper	-3.40
+nyx/FM Sub · Frost	0.31
+nyx/FM Sub · Halo	1.55
+nyx/FM Sub · Moth	-2.54
+nyx/FM Sub · Nickel	-2.52
+nyx/FM Sub · Porcelain	2.42
+nyx/FM Sub · Ribbon	0.49
+nyx/FM Sub · Ripple	0.66
+nyx/FM Sub · Rush	-3.31
+nyx/FM Sub · Shard	-4.54
+nyx/FM Sub · Tide	1.17
+nyx/FM Sub · Underpass	-1.12
+nyx/FM Sub · Velvet	-3.57
+nyx/Gamelan · Coal	-0.37
+nyx/Gamelan · Copper	1.03
+nyx/Gamelan · Frost	0.17
+nyx/Gamelan · Halo	-1.20
+nyx/Gamelan · Moth	0.30
+nyx/Gamelan · Nickel	0.57
+nyx/Gamelan · Porcelain	2.04
+nyx/Gamelan · Ribbon	0.63
+nyx/Gamelan · Ripple	0.73
+nyx/Gamelan · Rush	1.31
+nyx/Gamelan · Shard	-0.25
+nyx/Gamelan · Tide	0.89
+nyx/Gamelan · Underpass	1.45
+nyx/Gamelan · Velvet	-1.05
+nyx/Glass Bell · Coal	-4.09
+nyx/Glass Bell · Copper	-4.78
+nyx/Glass Bell · Frost	-6.42
+nyx/Glass Bell · Halo	-6.34
+nyx/Glass Bell · Moth	-5.20
+nyx/Glass Bell · Nickel	-4.50
+nyx/Glass Bell · Porcelain	-3.54
+nyx/Glass Bell · Ribbon	-5.41
+nyx/Glass Bell · Ripple	-4.95
+nyx/Glass Bell · Rush	-2.41
+nyx/Glass Bell · Shard	-4.75
+nyx/Glass Bell · Tide	-5.56
+nyx/Glass Bell · Underpass	-4.45
+nyx/Glass Bell · Velvet	-6.78
+nyx/Glitch Reese · Coal	-6.45
+nyx/Glitch Reese · Copper	-5.77
+nyx/Glitch Reese · Frost	-1.66
+nyx/Glitch Reese · Halo	-2.74
+nyx/Glitch Reese · Moth	-4.09
+nyx/Glitch Reese · Nickel	-5.28
+nyx/Glitch Reese · Porcelain	-2.05
+nyx/Glitch Reese · Ribbon	-2.26
+nyx/Glitch Reese · Ripple	-1.49
+nyx/Glitch Reese · Rush	-6.84
+nyx/Glitch Reese · Shard	-7.70
+nyx/Glitch Reese · Tide	-1.19
+nyx/Glitch Reese · Underpass	-4.69
+nyx/Glitch Reese · Velvet	-4.67
+nyx/Log Drum · Coal	2.17
+nyx/Log Drum · Copper	1.26
+nyx/Log Drum · Frost	2.97
+nyx/Log Drum · Halo	3.37
+nyx/Log Drum · Moth	0.27
+nyx/Log Drum · Nickel	2.93
+nyx/Log Drum · Porcelain	5.75
+nyx/Log Drum · Ribbon	3.51
+nyx/Log Drum · Ripple	5.45
+nyx/Log Drum · Rush	4.63
+nyx/Log Drum · Shard	2.53
+nyx/Log Drum · Tide	1.60
+nyx/Log Drum · Underpass	3.16
+nyx/Log Drum · Velvet	-0.04
+nyx/Plug Keys · Coal	-2.91
+nyx/Plug Keys · Copper	-2.75
+nyx/Plug Keys · Frost	-3.21
+nyx/Plug Keys · Halo	-3.50
+nyx/Plug Keys · Moth	-5.11
+nyx/Plug Keys · Nickel	-1.82
+nyx/Plug Keys · Porcelain	-1.09
+nyx/Plug Keys · Ribbon	-3.05
+nyx/Plug Keys · Ripple	-2.14
+nyx/Plug Keys · Rush	-2.29
+nyx/Plug Keys · Shard	-4.33
+nyx/Plug Keys · Tide	-1.97
+nyx/Plug Keys · Underpass	-2.35
+nyx/Plug Keys · Velvet	-5.27
+nyx/Reed Lead · Coal	-9.12
+nyx/Reed Lead · Copper	-7.99
+nyx/Reed Lead · Frost	-7.85
+nyx/Reed Lead · Halo	-8.08
+nyx/Reed Lead · Moth	-8.45
+nyx/Reed Lead · Nickel	-8.42
+nyx/Reed Lead · Porcelain	-8.33
+nyx/Reed Lead · Ribbon	-7.39
+nyx/Reed Lead · Ripple	-7.00
+nyx/Reed Lead · Rush	-7.58
+nyx/Reed Lead · Shard	-10.66
+nyx/Reed Lead · Tide	-7.91
+nyx/Reed Lead · Underpass	-7.39
+nyx/Reed Lead · Velvet	-9.27
+nyx/Riser · Coal	-10.34
+nyx/Riser · Copper	-9.79
+nyx/Riser · Frost	-8.78
+nyx/Riser · Halo	-9.18
+nyx/Riser · Moth	-9.52
+nyx/Riser · Nickel	-9.79
+nyx/Riser · Porcelain	-8.83
+nyx/Riser · Ribbon	-8.62
+nyx/Riser · Ripple	-8.20
+nyx/Riser · Rush	-7.93
+nyx/Riser · Shard	-9.22
+nyx/Riser · Tide	-8.67
+nyx/Riser · Underpass	-7.82
+nyx/Riser · Velvet	-10.29
+nyx/Spectral Pad · Coal	-8.16
+nyx/Spectral Pad · Copper	-7.71
+nyx/Spectral Pad · Frost	-5.32
+nyx/Spectral Pad · Halo	-7.80
+nyx/Spectral Pad · Moth	-6.33
+nyx/Spectral Pad · Nickel	-8.34
+nyx/Spectral Pad · Porcelain	-6.58
+nyx/Spectral Pad · Ribbon	-4.77
+nyx/Spectral Pad · Ripple	-6.57
+nyx/Spectral Pad · Rush	-6.75
+nyx/Spectral Pad · Shard	-7.90
+nyx/Spectral Pad · Tide	-3.82
+nyx/Spectral Pad · Underpass	-7.26
+nyx/Spectral Pad · Velvet	-9.00
+nyx/Steel Pluck · Coal	-1.01
+nyx/Steel Pluck · Copper	-0.60
+nyx/Steel Pluck · Frost	-1.22
+nyx/Steel Pluck · Halo	-1.91
+nyx/Steel Pluck · Moth	-0.80
+nyx/Steel Pluck · Nickel	-0.43
+nyx/Steel Pluck · Porcelain	0.88
+nyx/Steel Pluck · Ribbon	-1.60
+nyx/Steel Pluck · Ripple	-0.50
+nyx/Steel Pluck · Rush	1.52
+nyx/Steel Pluck · Shard	-0.81
+nyx/Steel Pluck · Tide	-1.48
+nyx/Steel Pluck · Underpass	-0.47
+nyx/Steel Pluck · Velvet	-2.94
+nyx/Toy Chime · Coal	1.97
+nyx/Toy Chime · Copper	0.94
+nyx/Toy Chime · Frost	2.29
+nyx/Toy Chime · Halo	1.26
+nyx/Toy Chime · Moth	0.14
+nyx/Toy Chime · Nickel	3.25
+nyx/Toy Chime · Porcelain	4.27
+nyx/Toy Chime · Ribbon	1.19
+nyx/Toy Chime · Ripple	2.17
+nyx/Toy Chime · Rush	5.15
+nyx/Toy Chime · Shard	3.56
+nyx/Toy Chime · Tide	1.62
+nyx/Toy Chime · Underpass	1.03
+nyx/Toy Chime · Velvet	0.57
+nyx/Wire Hit · Coal	1.08
+nyx/Wire Hit · Copper	1.34
+nyx/Wire Hit · Frost	0.58
+nyx/Wire Hit · Halo	0.11
+nyx/Wire Hit · Moth	-0.63
+nyx/Wire Hit · Nickel	1.62
+nyx/Wire Hit · Porcelain	2.99
+nyx/Wire Hit · Ribbon	0.80
+nyx/Wire Hit · Ripple	1.51
+nyx/Wire Hit · Rush	4.06
+nyx/Wire Hit · Shard	1.57
+nyx/Wire Hit · Tide	-0.67
+nyx/Wire Hit · Underpass	1.60
+nyx/Wire Hit · Velvet	-0.90
+orfey/Close · VCSL · Барабаны · Bass Drum 1	7.08
+orfey/Close · VCSL · Барабаны · Bass Drum 2	24.00
+orfey/Close · VCSL · Барабаны · Bass Drum 3 Legacy	3.55
+orfey/Close · VCSL · Барабаны · Bongos	13.48
+orfey/Close · VCSL · Барабаны · Conga	20.64
+orfey/Close · VCSL · Барабаны · Darbuka	0.71
+orfey/Close · VCSL · Барабаны · Frame Drum	15.05
+orfey/Close · VCSL · Барабаны · Legacy Snares OldSnare	7.41
+orfey/Close · VCSL · Барабаны · Legacy Snares drum1	6.35
+orfey/Close · VCSL · Барабаны · Legacy Snares drum2	6.47
+orfey/Close · VCSL · Барабаны · Legacy Snares drum3 marching	7.31
+orfey/Close · VCSL · Барабаны · Legacy Toms tenor higher	5.90
+orfey/Close · VCSL · Барабаны · Legacy Toms tenor lower	5.69
+orfey/Close · VCSL · Барабаны · Ocean Drum	24.00
+orfey/Close · VCSL · Барабаны · Snare Drum Modern 1	4.92
+orfey/Close · VCSL · Барабаны · Snare Drum Modern 2	12.30
+orfey/Close · VCSL · Барабаны · Snare Drum Modern 3	14.05
+orfey/Close · VCSL · Барабаны · Snare Drum Rope Tension	23.62
+orfey/Close · VCSL · Барабаны · Snare Drum Rope Tension Hi	14.98
+orfey/Close · VCSL · Барабаны · Snare Drum Rope Tension Low	11.18
+orfey/Close · VCSL · Барабаны · Timpani 1 Hit	15.99
+orfey/Close · VCSL · Барабаны · Timpani 1 Roll	14.20
+orfey/Close · VCSL · Барабаны · Timpani 2	18.91
+orfey/Close · VCSL · Барабаны · Tom 1	22.74
+orfey/Close · VCSL · Барабаны · Tom 1 Mallet	10.51
+orfey/Close · VCSL · Барабаны · Tom 1 Stick	12.73
+orfey/Close · VCSL · Барабаны · Tom 2 Mallet	9.82
+orfey/Close · VCSL · Барабаны · Tom 2 Stick	11.95
+orfey/Close · VCSL · Духовые · Ball Whistle	17.06
+orfey/Close · VCSL · Духовые · Baroque Alto Recorder Staccato	16.33
+orfey/Close · VCSL · Духовые · Baroque Alto Recorder SusVib	8.28
+orfey/Close · VCSL · Духовые · Baroque Alto Recorder Sustain	10.43
+orfey/Close · VCSL · Духовые · Baroque Bass Recorder Staccato	24.00
+orfey/Close · VCSL · Духовые · Baroque Bass Recorder SusVib	22.15
+orfey/Close · VCSL · Духовые · Baroque Bass Recorder Sustain	19.63
+orfey/Close · VCSL · Духовые · Baroque Soprano Recorder Staccato	11.22
+orfey/Close · VCSL · Духовые · Baroque Soprano Recorder Sustain	4.27
+orfey/Close · VCSL · Духовые · Baroque Tenor Recorder Staccato	23.61
+orfey/Close · VCSL · Духовые · Baroque Tenor Recorder SusVib	13.92
+orfey/Close · VCSL · Духовые · Baroque Tenor Recorder Sustain	24.00
+orfey/Close · VCSL · Духовые · Didgeridoo	8.37
+orfey/Close · VCSL · Духовые · Harmonica Hohner Special20 C Normal	6.98
+orfey/Close · VCSL · Духовые · Harmonica Hohner Special20 C Soft	13.13
+orfey/Close · VCSL · Духовые · Harmonica Hohner Special20 C Vib	6.75
+orfey/Close · VCSL · Духовые · Harmonica Hohner Special20 F Accented	9.54
+orfey/Close · VCSL · Духовые · Harmonica Hohner Special20 F HandVib	14.62
+orfey/Close · VCSL · Духовые · Harmonica Hohner Special20 F Normal	15.80
+orfey/Close · VCSL · Духовые · Harmonica Hohner Special20 F Stac	12.61
+orfey/Close · VCSL · Духовые · Harmonica Hohner Special20 F Vib	5.81
+orfey/Close · VCSL · Духовые · Harmonica Hohner Super64 Accented	4.54
+orfey/Close · VCSL · Духовые · Harmonica Hohner Super64 Normal	-0.40
+orfey/Close · VCSL · Духовые · Harmonica Hohner Super64 Vib	6.53
+orfey/Close · VCSL · Духовые · Ocarina Small Staccato	9.32
+orfey/Close · VCSL · Духовые · Ocarina Small Sustain	5.98
+orfey/Close · VCSL · Духовые · Ocarina Typical Sus	0.24
+orfey/Close · VCSL · Духовые · Ocarina Typical SusVib	1.71
+orfey/Close · VCSL · Духовые · Pipe Organ Loud	20.18
+orfey/Close · VCSL · Духовые · Pipe Organ Loud Pedal	8.60
+orfey/Close · VCSL · Духовые · Pipe Organ Quiet	18.43
+orfey/Close · VCSL · Духовые · Pipe Organ Quiet Pedal	20.93
+orfey/Close · VCSL · Духовые · Renaissance Organ 4'	10.53
+orfey/Close · VCSL · Духовые · Renaissance Organ 8'	16.70
+orfey/Close · VCSL · Духовые · Renaissance Organ Full	6.56
+orfey/Close · VCSL · Духовые · Saxello Non Vibrato	1.18
+orfey/Close · VCSL · Духовые · Saxello Staccato	13.81
+orfey/Close · VCSL · Духовые · Saxello Vibrato	1.00
+orfey/Close · VCSL · Духовые · Siren	17.83
+orfey/Close · VCSL · Духовые · Tenor Saxophone Non Vibrato	10.32
+orfey/Close · VCSL · Духовые · Tenor Saxophone Staccato	17.89
+orfey/Close · VCSL · Духовые · Tenor Saxophone Vibrato	14.51
+orfey/Close · VCSL · Духовые · Train Whistle Toy	23.93
+orfey/Close · VCSL · Идиофоны · Agogo Bells	22.67
+orfey/Close · VCSL · Идиофоны · Agogo Bells Legacy	21.36
+orfey/Close · VCSL · Идиофоны · Anvil	5.10
+orfey/Close · VCSL · Идиофоны · Balafon Hard Mallet	16.77
+orfey/Close · VCSL · Идиофоны · Balafon Soft Mallet	24.00
+orfey/Close · VCSL · Идиофоны · Balafon Traditional Mallet	20.03
+orfey/Close · VCSL · Идиофоны · Bell Tree Legacy	24.00
+orfey/Close · VCSL · Идиофоны · Bell Tree Stroke	24.00
+orfey/Close · VCSL · Идиофоны · Brake Drum	9.25
+orfey/Close · VCSL · Идиофоны · Cabasa	24.00
+orfey/Close · VCSL · Идиофоны · Cajon	2.79
+orfey/Close · VCSL · Идиофоны · Claps	2.02
+orfey/Close · VCSL · Идиофоны · Clash Cymbals 1	6.40
+orfey/Close · VCSL · Идиофоны · Clash Cymbals 2	0.34
+orfey/Close · VCSL · Идиофоны · Claves	16.59
+orfey/Close · VCSL · Идиофоны · Claves Legacy	9.16
+orfey/Close · VCSL · Идиофоны · Cowbells	13.17
+orfey/Close · VCSL · Идиофоны · Flexatone	24.00
+orfey/Close · VCSL · Идиофоны · Glockenspiel	24.00
+orfey/Close · VCSL · Идиофоны · Gong 1	2.05
+orfey/Close · VCSL · Идиофоны · Guiro Legacy	24.00
+orfey/Close · VCSL · Идиофоны · Hand Bells Nepalese	22.41
+orfey/Close · VCSL · Идиофоны · Hand Chimes	7.23
+orfey/Close · VCSL · Идиофоны · Hi Hat Cymbal	14.37
+orfey/Close · VCSL · Идиофоны · Kalimba Kenya	16.45
+orfey/Close · VCSL · Идиофоны · Kalimba Tanzania	6.58
+orfey/Close · VCSL · Идиофоны · Marimba	22.75
+orfey/Close · VCSL · Идиофоны · Mark Trees	20.06
+orfey/Close · VCSL · Идиофоны · Mbira Mavembe (Gandanga) Zimbabwe Low G	9.18
+orfey/Close · VCSL · Идиофоны · Mbira dzaVadzimu Nyamaropa Zimbabwe Low B	24.00
+orfey/Close · VCSL · Идиофоны · Nyunga Nyunga Mozambique Low F	7.87
+orfey/Close · VCSL · Идиофоны · Ratchet	17.35
+orfey/Close · VCSL · Идиофоны · Shaker Large	17.58
+orfey/Close · VCSL · Идиофоны · Shaker Legacy	23.19
+orfey/Close · VCSL · Идиофоны · Shaker Small	24.00
+orfey/Close · VCSL · Идиофоны · Slapstick	6.35
+orfey/Close · VCSL · Идиофоны · Sleigh Bells	24.00
+orfey/Close · VCSL · Идиофоны · Slit Drum	17.38
+orfey/Close · VCSL · Идиофоны · Suspended Cymbal 1	8.52
+orfey/Close · VCSL · Идиофоны · Suspended Cymbal 2	5.21
+orfey/Close · VCSL · Идиофоны · Tambourine 1	23.55
+orfey/Close · VCSL · Идиофоны · Tambourine 2	18.24
+orfey/Close · VCSL · Идиофоны · Tambourine 3 Legacy	20.33
+orfey/Close · VCSL · Идиофоны · Tambourine 4 Legacy	5.45
+orfey/Close · VCSL · Идиофоны · Tambourine 5 Legacy	5.26
+orfey/Close · VCSL · Идиофоны · Triangles	19.49
+orfey/Close · VCSL · Идиофоны · Triangles Legacy 1	24.00
+orfey/Close · VCSL · Идиофоны · Triangles Legacy 2	24.00
+orfey/Close · VCSL · Идиофоны · Triangles Legacy 3	24.00
+orfey/Close · VCSL · Идиофоны · Triangles Legacy 4	24.00
+orfey/Close · VCSL · Идиофоны · Tubular Bells 1	1.76
+orfey/Close · VCSL · Идиофоны · Tubular Bells 2	5.04
+orfey/Close · VCSL · Идиофоны · Tubular Glockenspiel	24.00
+orfey/Close · VCSL · Идиофоны · Vibraphone Bowed	24.00
+orfey/Close · VCSL · Идиофоны · Vibraphone Hard Mallets	9.84
+orfey/Close · VCSL · Идиофоны · Vibraphone Soft Mallets	8.78
+orfey/Close · VCSL · Идиофоны · Vibraslap	24.00
+orfey/Close · VCSL · Идиофоны · Wine Glasses Fast	24.00
+orfey/Close · VCSL · Идиофоны · Wine Glasses Slow	24.00
+orfey/Close · VCSL · Идиофоны · Woodblock	9.75
+orfey/Close · VCSL · Идиофоны · Xylophone Hard Mallets	10.52
+orfey/Close · VCSL · Идиофоны · Xylophone Medium Mallets	8.71
+orfey/Close · VCSL · Идиофоны · Xylophone Soft Mallets	14.97
+orfey/Close · VCSL · Струнные · Concert Harp	14.95
+orfey/Close · VCSL · Струнные · Dan Tranh FX	2.33
+orfey/Close · VCSL · Струнные · Dan Tranh Gliss	6.38
+orfey/Close · VCSL · Струнные · Dan Tranh Normal	14.07
+orfey/Close · VCSL · Струнные · Dan Tranh Tremolo	17.68
+orfey/Close · VCSL · Струнные · Dan Tranh Vibrato	10.99
+orfey/Close · VCSL · Струнные · Folk Harp	4.37
+orfey/Close · VCSL · Струнные · Grand Piano Kawai	15.52
+orfey/Close · VCSL · Струнные · Grand Piano Kawai Legacy	2.75
+orfey/Close · VCSL · Струнные · Grand Piano Steinway B NoSus	12.10
+orfey/Close · VCSL · Струнные · Grand Piano Steinway B Sus	6.83
+orfey/Close · VCSL · Струнные · Harpsichord English Lute	11.87
+orfey/Close · VCSL · Струнные · Harpsichord English Normal	11.51
+orfey/Close · VCSL · Струнные · Harpsichord Flemish High	21.80
+orfey/Close · VCSL · Струнные · Harpsichord Flemish Low	13.89
+orfey/Close · VCSL · Струнные · Harpsichord French	15.46
+orfey/Close · VCSL · Струнные · Harpsichord Italian	13.28
+orfey/Close · VCSL · Струнные · Harpsichord Unk	11.85
+orfey/Close · VCSL · Струнные · Psaltery Bowed and Plucked LongBow	24.00
+orfey/Close · VCSL · Струнные · Psaltery Bowed and Plucked Pluck	23.27
+orfey/Close · VCSL · Струнные · Psaltery Bowed and Plucked Spiccato	24.00
+orfey/Close · VCSL · Струнные · Strumstick	17.90
+orfey/Close · VCSL · Струнные · Upright Piano Knight	7.65
+orfey/Close · VCSL · Струнные · Upright Piano Yamaha	1.53
+orfey/Close · VCSL · Электро · Clavisynth	11.12
+orfey/Close · VCSL · Электро · FM Piano	11.03
+orfey/Close · VCSL · Электро · Piano 1	8.67
+orfey/Close · Арфа и мелодическая перкуссия · Арфа	7.09
+orfey/Close · Арфа и мелодическая перкуссия · Глокеншпиль	19.12
+orfey/Close · Арфа и мелодическая перкуссия · Ксилофон	0.55
+orfey/Close · Арфа и мелодическая перкуссия · Маримба	16.96
+orfey/Close · Арфа и мелодическая перкуссия · Трубчатые колокола	-3.63
+orfey/Close · Деревянные духовые · Гобой · Staccato	8.29
+orfey/Close · Деревянные духовые · Гобой · Sustain	14.29
+orfey/Close · Деревянные духовые · Гобой · Sustain Vib	12.61
+orfey/Close · Деревянные духовые · Кларнет · Keyswitch	1.16
+orfey/Close · Деревянные духовые · Кларнет · Staccato	7.42
+orfey/Close · Деревянные духовые · Кларнет · Sustain	1.65
+orfey/Close · Деревянные духовые · Пикколо · Staccato	0.15
+orfey/Close · Деревянные духовые · Пикколо · Sustain	5.84
+orfey/Close · Деревянные духовые · Фагот · Staccato	9.73
+orfey/Close · Деревянные духовые · Фагот · Sustain	4.73
+orfey/Close · Деревянные духовые · Фагот · Vibrato	-2.63
+orfey/Close · Деревянные духовые · Флейта · Expressive Vib	13.35
+orfey/Close · Деревянные духовые · Флейта · Keyswitch	9.05
+orfey/Close · Деревянные духовые · Флейта · Staccato	18.66
+orfey/Close · Деревянные духовые · Флейта · Sustain	4.94
+orfey/Close · Деревянные духовые · Флейта · Sustain Vib	9.62
+orfey/Close · Клавишные и орган · Орган · Loud	8.45
+orfey/Close · Клавишные и орган · Орган · Loud + Pedal	-0.04
+orfey/Close · Клавишные и орган · Орган · Quiet	6.20
+orfey/Close · Клавишные и орган · Орган · Quiet + Pedal	12.40
+orfey/Close · Клавишные и орган · Пианино	6.11
+orfey/Close · Клавишные и орган · Пианино VS	3.44
+orfey/Close · Медные · Валторна · Mute	3.24
+orfey/Close · Медные · Валторна · Staccato	5.97
+orfey/Close · Медные · Валторна · Sustain	4.81
+orfey/Close · Медные · Тромбон · Staccato	8.90
+orfey/Close · Медные · Тромбон · Sustain	12.85
+orfey/Close · Медные · Тромбон · Vibrato	19.80
+orfey/Close · Медные · Труба · Harmon Mute	6.13
+orfey/Close · Медные · Труба · Staccato	13.31
+orfey/Close · Медные · Труба · Straight Mute	3.47
+orfey/Close · Медные · Труба · Sustain	-3.09
+orfey/Close · Медные · Труба · Sustain Vib	8.56
+orfey/Close · Медные · Туба · Keyswitch	7.69
+orfey/Close · Медные · Туба · Staccato	18.97
+orfey/Close · Медные · Туба · Sustain	7.41
+orfey/Close · Струнные · Альты (группа) · Keyswitch	0.18
+orfey/Close · Струнные · Альты (группа) · Pizzicato	6.34
+orfey/Close · Струнные · Альты (группа) · Spiccato	7.39
+orfey/Close · Струнные · Альты (группа) · Sustain Vib	0.15
+orfey/Close · Струнные · Альты (группа) · Sustain Vib (тихо)	2.97
+orfey/Close · Струнные · Альты (группа) · Tremolo	-0.21
+orfey/Close · Струнные · Виолончели (группа) · Keyswitch	0.45
+orfey/Close · Струнные · Виолончели (группа) · Pizzicato	8.09
+orfey/Close · Струнные · Виолончели (группа) · Spiccato	7.30
+orfey/Close · Струнные · Виолончели (группа) · Sustain Vib	0.46
+orfey/Close · Струнные · Виолончели (группа) · Sustain Vib (тихо)	6.20
+orfey/Close · Струнные · Виолончели (группа) · Tremolo	-5.47
+orfey/Close · Струнные · Контрабас · Keyswitch	16.60
+orfey/Close · Струнные · Контрабас · Pizzicato	7.30
+orfey/Close · Струнные · Контрабас · Spiccato	14.02
+orfey/Close · Струнные · Контрабас · Sustain	16.26
+orfey/Close · Струнные · Контрабас · Sustain Vib	11.89
+orfey/Close · Струнные · Контрабас · Sustain Vib (тихо)	14.16
+orfey/Close · Струнные · Контрабас · Tremolo	-4.25
+orfey/Close · Струнные · Скрипка соло · Keyswitch	1.72
+orfey/Close · Струнные · Скрипка соло · Pizzicato	13.37
+orfey/Close · Струнные · Скрипка соло · Spiccato	14.70
+orfey/Close · Струнные · Скрипка соло · Tremolo	-0.71
+orfey/Close · Струнные · Скрипка соло · Vibrato	6.93
+orfey/Close · Струнные · Скрипка соло · Vibrato (тихо)	14.24
+orfey/Close · Струнные · Скрипки (группа) · Keyswitch	10.54
+orfey/Close · Струнные · Скрипки (группа) · Pizzicato	12.48
+orfey/Close · Струнные · Скрипки (группа) · Spiccato	9.94
+orfey/Close · Струнные · Скрипки (группа) · Sustain Vib	10.86
+orfey/Close · Струнные · Скрипки (группа) · Sustain Vib (тихо)	12.77
+orfey/Close · Струнные · Скрипки (группа) · Tremolo	5.98
+orfey/Close · Ударные · Литавры	13.23
+orfey/Close · Ударные · Литавры · Rolls	6.91
+orfey/Close · Ударные · Перкуссия GM	7.93
+orfey/Close · Ударные установки · Swirly · Basic kit (большой, грузится ~30 с)	-0.49
+orfey/Close · Ударные установки · Swirly · Cymbal bus	11.47
+orfey/Close · Ударные установки · Swirly · Full kit (большой, грузится ~30 с)	-0.31
+orfey/Close · Ударные установки · Swirly · Hi hat bus	-3.92
+orfey/Close · Ударные установки · Swirly · Kick bus	2.00
+orfey/Close · Ударные установки · Swirly · Kick bus no rr	-0.35
+orfey/Close · Ударные установки · Swirly · Percussion bus	6.66
+orfey/Close · Ударные установки · Swirly · Snare bus	2.42
+orfey/Close · Ударные установки · Swirly · Tom bus	13.03
+orfey/Close · Фортепиано и клавишные · Рояль Salamander (Yamaha C5)	2.71
+orfey/Close · Фортепиано и клавишные · Электропиано CP80	0.60
+orfey/Close · Фортепиано и клавишные · Электропиано Pianet T	-4.29
+orfey/Close · Фортепиано и клавишные · Электропиано Wurlitzer EP200	0.21
+orfey/Veil · VCSL · Струнные · Concert Harp	15.14
+orfey/Veil · VCSL · Струнные · Dan Tranh FX	8.83
+orfey/Veil · VCSL · Струнные · Dan Tranh Gliss	6.20
+orfey/Veil · VCSL · Струнные · Dan Tranh Normal	16.41
+orfey/Veil · VCSL · Струнные · Dan Tranh Tremolo	16.44
+orfey/Veil · VCSL · Струнные · Dan Tranh Vibrato	14.83
+orfey/Veil · VCSL · Струнные · Folk Harp	4.65
+orfey/Veil · VCSL · Струнные · Grand Piano Kawai	19.08
+orfey/Veil · VCSL · Струнные · Grand Piano Kawai Legacy	4.28
+orfey/Veil · VCSL · Струнные · Grand Piano Steinway B NoSus	13.02
+orfey/Veil · VCSL · Струнные · Grand Piano Steinway B Sus	7.73
+orfey/Veil · VCSL · Струнные · Harpsichord English Lute	14.64
+orfey/Veil · VCSL · Струнные · Harpsichord English Normal	14.62
+orfey/Veil · VCSL · Струнные · Harpsichord Flemish High	24.00
+orfey/Veil · VCSL · Струнные · Harpsichord Flemish Low	14.19
+orfey/Veil · VCSL · Струнные · Harpsichord French	15.72
+orfey/Veil · VCSL · Струнные · Harpsichord Italian	16.68
+orfey/Veil · VCSL · Струнные · Harpsichord Unk	12.26
+orfey/Veil · VCSL · Струнные · Psaltery Bowed and Plucked LongBow	24.00
+orfey/Veil · VCSL · Струнные · Psaltery Bowed and Plucked Pluck	24.00
+orfey/Veil · VCSL · Струнные · Strumstick	21.41
+orfey/Veil · VCSL · Струнные · Upright Piano Knight	9.79
+orfey/Veil · VCSL · Струнные · Upright Piano Yamaha	2.84
+orfey/Veil · Деревянные духовые · Гобой · Sustain	14.25
+orfey/Veil · Деревянные духовые · Гобой · Sustain Vib	12.14
+orfey/Veil · Деревянные духовые · Кларнет · Keyswitch	0.91
+orfey/Veil · Деревянные духовые · Кларнет · Sustain	1.21
+orfey/Veil · Деревянные духовые · Пикколо · Sustain	5.62
+orfey/Veil · Деревянные духовые · Фагот · Sustain	4.64
+orfey/Veil · Деревянные духовые · Фагот · Vibrato	-2.92
+orfey/Veil · Деревянные духовые · Флейта · Expressive Vib	13.30
+orfey/Veil · Деревянные духовые · Флейта · Keyswitch	8.20
+orfey/Veil · Деревянные духовые · Флейта · Sustain	6.20
+orfey/Veil · Деревянные духовые · Флейта · Sustain Vib	9.68
+orfey/Veil · Клавишные и орган · Орган · Loud	7.38
+orfey/Veil · Клавишные и орган · Орган · Loud + Pedal	-0.38
+orfey/Veil · Клавишные и орган · Орган · Quiet	5.01
+orfey/Veil · Клавишные и орган · Орган · Quiet + Pedal	11.07
+orfey/Veil · Клавишные и орган · Пианино	8.81
+orfey/Veil · Клавишные и орган · Пианино VS	7.57
+orfey/Veil · Медные · Валторна · Mute	3.91
+orfey/Veil · Медные · Валторна · Sustain	5.24
+orfey/Veil · Медные · Тромбон · Sustain	13.35
+orfey/Veil · Медные · Тромбон · Vibrato	17.95
+orfey/Veil · Медные · Труба · Harmon Mute	9.10
+orfey/Veil · Медные · Труба · Straight Mute	4.83
+orfey/Veil · Медные · Труба · Sustain	-2.05
+orfey/Veil · Медные · Труба · Sustain Vib	9.46
+orfey/Veil · Медные · Туба · Keyswitch	6.80
+orfey/Veil · Медные · Туба · Sustain	6.45
+orfey/Veil · Струнные · Альты (группа) · Keyswitch	-0.24
+orfey/Veil · Струнные · Альты (группа) · Sustain Vib	0.43
+orfey/Veil · Струнные · Альты (группа) · Sustain Vib (тихо)	1.75
+orfey/Veil · Струнные · Альты (группа) · Tremolo	0.54
+orfey/Veil · Струнные · Виолончели (группа) · Keyswitch	0.42
+orfey/Veil · Струнные · Виолончели (группа) · Sustain Vib	0.23
+orfey/Veil · Струнные · Виолончели (группа) · Sustain Vib (тихо)	5.92
+orfey/Veil · Струнные · Виолончели (группа) · Tremolo	-6.21
+orfey/Veil · Струнные · Контрабас · Keyswitch	15.32
+orfey/Veil · Струнные · Контрабас · Sustain	13.70
+orfey/Veil · Струнные · Контрабас · Sustain Vib	10.17
+orfey/Veil · Струнные · Контрабас · Sustain Vib (тихо)	12.14
+orfey/Veil · Струнные · Контрабас · Tremolo	-4.28
+orfey/Veil · Струнные · Скрипка соло · Keyswitch	1.99
+orfey/Veil · Струнные · Скрипка соло · Tremolo	0.36
+orfey/Veil · Струнные · Скрипка соло · Vibrato	9.07
+orfey/Veil · Струнные · Скрипка соло · Vibrato (тихо)	12.85
+orfey/Veil · Струнные · Скрипки (группа) · Keyswitch	10.69
+orfey/Veil · Струнные · Скрипки (группа) · Sustain Vib	10.61
+orfey/Veil · Струнные · Скрипки (группа) · Sustain Vib (тихо)	12.04
+orfey/Veil · Струнные · Скрипки (группа) · Tremolo	6.96
+razlom/Bass House · Aftershock	4.79
+razlom/Bass House · Breach + Sub	15.72
+razlom/Bass House · Drone + Sub	9.07
+razlom/Bass House · Knuckle	4.93
+razlom/Bass House · Latch	8.44
+razlom/Bass House · Rubato	19.07
+razlom/Bass House · Sink	6.51
+razlom/Bass House · Spiral	13.84
+razlom/Bass House · Spray	7.64
+razlom/Bass House · Squeeze	9.02
+razlom/Bass House · Switchback	17.59
+razlom/Bass House · Thump + Sub	2.44
+razlom/Bass House · Undertow	9.3
+razlom/Bass House · Vacuum	11.83
+razlom/Brostep Answer · Aftershock	3.97
+razlom/Brostep Answer · Breach	2.02
+razlom/Brostep Answer · Drone + Sub	8.67
+razlom/Brostep Answer · Knuckle	3.73
+razlom/Brostep Answer · Latch	8.46
+razlom/Brostep Answer · Rubato	2.24
+razlom/Brostep Answer · Sink	-1.16
+razlom/Brostep Answer · Spiral	2.72
+razlom/Brostep Answer · Spray	1.06
+razlom/Brostep Answer · Squeeze	6.64
+razlom/Brostep Answer · Switchback	8.84
+razlom/Brostep Answer · Thump + Sub	4.75
+razlom/Brostep Answer · Undertow	0.29
+razlom/Brostep Answer · Vacuum	5.88
+razlom/Brostep Call · Aftershock	6.36
+razlom/Brostep Call · Breach + Sub	3.12
+razlom/Brostep Call · Drone + Sub	1.48
+razlom/Brostep Call · Knuckle	1.96
+razlom/Brostep Call · Latch	12.78
+razlom/Brostep Call · Rubato	4.23
+razlom/Brostep Call · Sink	-0.55
+razlom/Brostep Call · Spiral	8.67
+razlom/Brostep Call · Spray	6.31
+razlom/Brostep Call · Squeeze	1.30
+razlom/Brostep Call · Switchback	8.23
+razlom/Brostep Call · Thump + Sub	1.60
+razlom/Brostep Call · Undertow	3.51
+razlom/Brostep Call · Vacuum	2.27
+razlom/Deathstep Choir · Aftershock	16.9
+razlom/Deathstep Choir · Breach	2.19
+razlom/Deathstep Choir · Drone + Sub	-1.61
+razlom/Deathstep Choir · Knuckle	0.83
+razlom/Deathstep Choir · Latch	5.76
+razlom/Deathstep Choir · Rubato	6.29
+razlom/Deathstep Choir · Sink	0.46
+razlom/Deathstep Choir · Spiral	5.42
+razlom/Deathstep Choir · Spray	5.05
+razlom/Deathstep Choir · Squeeze	2.21
+razlom/Deathstep Choir · Switchback	9.96
+razlom/Deathstep Choir · Thump + Sub	6.27
+razlom/Deathstep Choir · Undertow	8.27
+razlom/Deathstep Choir · Vacuum	11.56
+razlom/Deathstep Slam · Aftershock	5.54
+razlom/Deathstep Slam · Breach + Sub	-6.35
+razlom/Deathstep Slam · Drone + Sub	3.31
+razlom/Deathstep Slam · Knuckle	6.53
+razlom/Deathstep Slam · Latch	7.10
+razlom/Deathstep Slam · Rubato	2.22
+razlom/Deathstep Slam · Sink	1.77
+razlom/Deathstep Slam · Spiral	5.02
+razlom/Deathstep Slam · Spray	1.25
+razlom/Deathstep Slam · Squeeze	4.66
+razlom/Deathstep Slam · Switchback	4.98
+razlom/Deathstep Slam · Thump + Sub	1.50
+razlom/Deathstep Slam · Undertow	0.68
+razlom/Deathstep Slam · Vacuum	2.43
+razlom/Dubstep Cut · Aftershock	6.19
+razlom/Dubstep Cut · Breach	1.75
+razlom/Dubstep Cut · Drone + Sub	7.71
+razlom/Dubstep Cut · Knuckle	6.06
+razlom/Dubstep Cut · Latch	6.58
+razlom/Dubstep Cut · Rubato	1.32
+razlom/Dubstep Cut · Sink	4.70
+razlom/Dubstep Cut · Spiral	0.24
+razlom/Dubstep Cut · Spray	0.74
+razlom/Dubstep Cut · Squeeze	1.56
+razlom/Dubstep Cut · Switchback	5.59
+razlom/Dubstep Cut · Thump + Sub	0.52
+razlom/Dubstep Cut · Undertow	-0.16
+razlom/Dubstep Cut · Vacuum	0.02
+razlom/Glitch Hop · Aftershock	5.61
+razlom/Glitch Hop · Breach	2.85
+razlom/Glitch Hop · Drone + Sub	9.16
+razlom/Glitch Hop · Knuckle	4.07
+razlom/Glitch Hop · Latch	7.83
+razlom/Glitch Hop · Rubato	5.14
+razlom/Glitch Hop · Sink	3.19
+razlom/Glitch Hop · Spiral	3.51
+razlom/Glitch Hop · Spray	3.88
+razlom/Glitch Hop · Squeeze	6.53
+razlom/Glitch Hop · Switchback	12.39
+razlom/Glitch Hop · Thump + Sub	1.29
+razlom/Glitch Hop · Undertow	5.55
+razlom/Glitch Hop · Vacuum	1.35
+razlom/Glitch Reply · Aftershock	8.76
+razlom/Glitch Reply · Breach	2.13
+razlom/Glitch Reply · Drone + Sub	9.33
+razlom/Glitch Reply · Knuckle	6.38
+razlom/Glitch Reply · Latch	7.50
+razlom/Glitch Reply · Rubato	6.21
+razlom/Glitch Reply · Sink	4.24
+razlom/Glitch Reply · Spiral	2.13
+razlom/Glitch Reply · Spray	5.97
+razlom/Glitch Reply · Squeeze	4.14
+razlom/Glitch Reply · Switchback	11.57
+razlom/Glitch Reply · Thump + Sub	1.99
+razlom/Glitch Reply · Undertow	2.87
+razlom/Glitch Reply · Vacuum	1.02
+razlom/Growl · Aftershock	4.60
+razlom/Growl · Breach	-2.30
+razlom/Growl · Drone + Sub	-3.71
+razlom/Growl · Knuckle	2.12
+razlom/Growl · Latch	3.96
+razlom/Growl · Rubato	0.74
+razlom/Growl · Sink	-0.88
+razlom/Growl · Spiral	0.10
+razlom/Growl · Spray	-0.80
+razlom/Growl · Squeeze	1.85
+razlom/Growl · Switchback	4.89
+razlom/Growl · Thump + Sub	-1.37
+razlom/Growl · Undertow	-0.73
+razlom/Growl · Vacuum	0.94
+razlom/Halftime · Aftershock	7.51
+razlom/Halftime · Breach	13.36
+razlom/Halftime · Drone + Sub	11.01
+razlom/Halftime · Knuckle	8.27
+razlom/Halftime · Latch	10.74
+razlom/Halftime · Rubato	13.08
+razlom/Halftime · Sink	6.84
+razlom/Halftime · Spiral	3.49
+razlom/Halftime · Spray	10.70
+razlom/Halftime · Squeeze	9.0
+razlom/Halftime · Switchback	9.31
+razlom/Halftime · Thump + Sub	4.36
+razlom/Halftime · Undertow	8.04
+razlom/Halftime · Vacuum	8.04
+razlom/Laser Cut · Aftershock	8.48
+razlom/Laser Cut · Breach	2.21
+razlom/Laser Cut · Drone + Sub	2.80
+razlom/Laser Cut · Knuckle	5.54
+razlom/Laser Cut · Latch	0.40
+razlom/Laser Cut · Rubato	2.24
+razlom/Laser Cut · Sink	5.13
+razlom/Laser Cut · Spiral	0.46
+razlom/Laser Cut · Spray	2.55
+razlom/Laser Cut · Squeeze	5.10
+razlom/Laser Cut · Switchback	2.17
+razlom/Laser Cut · Thump + Sub	1.66
+razlom/Laser Cut · Undertow	11.24
+razlom/Laser Cut · Vacuum	1.28
+razlom/Low Layer · Aftershock	9.76
+razlom/Low Layer · Breach	8.48
+razlom/Low Layer · Drone	4.20
+razlom/Low Layer · Knuckle	10.21
+razlom/Low Layer · Latch	12.54
+razlom/Low Layer · Rubato	6.69
+razlom/Low Layer · Sink	5.72
+razlom/Low Layer · Spiral	5.16
+razlom/Low Layer · Spray	5.85
+razlom/Low Layer · Squeeze	5.96
+razlom/Low Layer · Switchback	8.04
+razlom/Low Layer · Thump	11.79
+razlom/Low Layer · Undertow	4.60
+razlom/Low Layer · Vacuum	6.32
+razlom/Machine Gun · Aftershock	5.60
+razlom/Machine Gun · Breach	1.48
+razlom/Machine Gun · Drone + Sub	-2.75
+razlom/Machine Gun · Knuckle	1.05
+razlom/Machine Gun · Latch	9.06
+razlom/Machine Gun · Rubato	1.44
+razlom/Machine Gun · Sink	0.51
+razlom/Machine Gun · Spiral	2.32
+razlom/Machine Gun · Spray	1.29
+razlom/Machine Gun · Squeeze	5.37
+razlom/Machine Gun · Switchback	6.60
+razlom/Machine Gun · Thump + Sub	-0.83
+razlom/Machine Gun · Undertow	-2.92
+razlom/Machine Gun · Vacuum	13.18
+razlom/Metalstep · Aftershock	7.01
+razlom/Metalstep · Breach	1.02
+razlom/Metalstep · Drone + Sub	0.71
+razlom/Metalstep · Knuckle	3.61
+razlom/Metalstep · Latch	6.47
+razlom/Metalstep · Rubato	8.37
+razlom/Metalstep · Sink	-0.90
+razlom/Metalstep · Spiral	1.75
+razlom/Metalstep · Spray	0.51
+razlom/Metalstep · Squeeze	2.44
+razlom/Metalstep · Switchback	5.04
+razlom/Metalstep · Thump + Sub	6.09
+razlom/Metalstep · Undertow	11.24
+razlom/Metalstep · Vacuum	8.85
+razlom/Neuro Reese · Aftershock	16.0
+razlom/Neuro Reese · Breach	6.51
+razlom/Neuro Reese · Drone + Sub	9.41
+razlom/Neuro Reese · Knuckle	7.67
+razlom/Neuro Reese · Latch	13.38
+razlom/Neuro Reese · Rubato	9.74
+razlom/Neuro Reese · Sink	3.84
+razlom/Neuro Reese · Spiral	7.86
+razlom/Neuro Reese · Spray	6.59
+razlom/Neuro Reese · Squeeze	9.18
+razlom/Neuro Reese · Switchback	11.74
+razlom/Neuro Reese · Thump + Sub	9.8
+razlom/Neuro Reese · Undertow	8.20
+razlom/Neuro Reese · Vacuum	17.39
+razlom/Neuro Roller · Aftershock	10.57
+razlom/Neuro Roller · Breach + Sub	8.19
+razlom/Neuro Roller · Drone + Sub	0.23
+razlom/Neuro Roller · Knuckle	2.13
+razlom/Neuro Roller · Latch	5.95
+razlom/Neuro Roller · Rubato	1.47
+razlom/Neuro Roller · Sink	-2.12
+razlom/Neuro Roller · Spiral	0.66
+razlom/Neuro Roller · Spray	4.32
+razlom/Neuro Roller · Squeeze	3.27
+razlom/Neuro Roller · Switchback	4.87
+razlom/Neuro Roller · Thump + Sub	6.36
+razlom/Neuro Roller · Undertow	4.50
+razlom/Neuro Roller · Vacuum	7.16
+razlom/Neuro Snarl · Aftershock	5.89
+razlom/Neuro Snarl · Breach	0.73
+razlom/Neuro Snarl · Drone + Sub	-4.25
+razlom/Neuro Snarl · Knuckle	6.86
+razlom/Neuro Snarl · Latch	9.65
+razlom/Neuro Snarl · Rubato	1.91
+razlom/Neuro Snarl · Sink	-0.07
+razlom/Neuro Snarl · Spiral	3.29
+razlom/Neuro Snarl · Spray	-0.77
+razlom/Neuro Snarl · Squeeze	5.01
+razlom/Neuro Snarl · Switchback	7.75
+razlom/Neuro Snarl · Thump + Sub	2.12
+razlom/Neuro Snarl · Undertow	0.08
+razlom/Neuro Snarl · Vacuum	2.21
+razlom/Riddim Block · Aftershock	8.79
+razlom/Riddim Block · Breach + Sub	3.78
+razlom/Riddim Block · Drone + Sub	1.28
+razlom/Riddim Block · Knuckle	2.63
+razlom/Riddim Block · Latch	14.67
+razlom/Riddim Block · Rubato	5.06
+razlom/Riddim Block · Sink	-0.01
+razlom/Riddim Block · Spiral	3.81
+razlom/Riddim Block · Spray	4.92
+razlom/Riddim Block · Squeeze	0.82
+razlom/Riddim Block · Switchback	1.46
+razlom/Riddim Block · Thump + Sub	6.14
+razlom/Riddim Block · Undertow	4.26
+razlom/Riddim Block · Vacuum	6.93
+razlom/Riddim Pipe · Aftershock	6.15
+razlom/Riddim Pipe · Breach + Sub	1.42
+razlom/Riddim Pipe · Drone + Sub	1.05
+razlom/Riddim Pipe · Knuckle	5.09
+razlom/Riddim Pipe · Latch	5.02
+razlom/Riddim Pipe · Rubato	2.70
+razlom/Riddim Pipe · Sink	4.01
+razlom/Riddim Pipe · Spiral	5.92
+razlom/Riddim Pipe · Spray	7.05
+razlom/Riddim Pipe · Squeeze	5.70
+razlom/Riddim Pipe · Switchback	6.36
+razlom/Riddim Pipe · Thump + Sub	1.46
+razlom/Riddim Pipe · Undertow	1.55
+razlom/Riddim Pipe · Vacuum	6.21
+razlom/Riddim Switch · Aftershock	8.9
+razlom/Riddim Switch · Breach	4.10
+razlom/Riddim Switch · Drone + Sub	2.46
+razlom/Riddim Switch · Knuckle	4.73
+razlom/Riddim Switch · Latch	-0.51
+razlom/Riddim Switch · Rubato	2.98
+razlom/Riddim Switch · Sink	5.35
+razlom/Riddim Switch · Spiral	1.52
+razlom/Riddim Switch · Spray	4.24
+razlom/Riddim Switch · Squeeze	4.17
+razlom/Riddim Switch · Switchback	6.21
+razlom/Riddim Switch · Thump + Sub	5.93
+razlom/Riddim Switch · Undertow	2.35
+razlom/Riddim Switch · Vacuum	2.84
+razlom/Sustain · Aftershock	8.42
+razlom/Sustain · Breach	8.14
+razlom/Sustain · Drone + Sub	11.30
+razlom/Sustain · Knuckle	14.18
+razlom/Sustain · Latch	9.50
+razlom/Sustain · Rubato	9.47
+razlom/Sustain · Sink	7.61
+razlom/Sustain · Spiral	8.3
+razlom/Sustain · Spray	11.03
+razlom/Sustain · Squeeze	9.23
+razlom/Sustain · Switchback	9.6
+razlom/Sustain · Thump + Sub	14.40
+razlom/Sustain · Undertow	15.52
+razlom/Sustain · Vacuum	15.04
+razlom/Tearout Answer · Aftershock	6.29
+razlom/Tearout Answer · Breach	4.74
+razlom/Tearout Answer · Drone + Sub	4.81
+razlom/Tearout Answer · Knuckle	7.18
+razlom/Tearout Answer · Latch	5.23
+razlom/Tearout Answer · Rubato	3.36
+razlom/Tearout Answer · Sink	1.73
+razlom/Tearout Answer · Spiral	-0.50
+razlom/Tearout Answer · Spray	4.42
+razlom/Tearout Answer · Squeeze	1.14
+razlom/Tearout Answer · Switchback	4.28
+razlom/Tearout Answer · Thump + Sub	1.88
+razlom/Tearout Answer · Undertow	0.83
+razlom/Tearout Answer · Vacuum	3.06
+razlom/Tearout Cannon · Aftershock	4.21
+razlom/Tearout Cannon · Breach + Sub	-5.15
+razlom/Tearout Cannon · Drone + Sub	-2.24
+razlom/Tearout Cannon · Knuckle	5.11
+razlom/Tearout Cannon · Latch	4.55
+razlom/Tearout Cannon · Rubato	3.05
+razlom/Tearout Cannon · Sink	4.36
+razlom/Tearout Cannon · Spiral	0.95
+razlom/Tearout Cannon · Spray	2.27
+razlom/Tearout Cannon · Squeeze	1.34
+razlom/Tearout Cannon · Switchback	3.72
+razlom/Tearout Cannon · Thump + Sub	-2.15
+razlom/Tearout Cannon · Undertow	0.71
+razlom/Tearout Cannon · Vacuum	0.25
+razlom/Tearout Saw · Aftershock	7.17
+razlom/Tearout Saw · Breach	6.68
+razlom/Tearout Saw · Drone + Sub	-3.07
+razlom/Tearout Saw · Knuckle	2.97
+razlom/Tearout Saw · Latch	4.30
+razlom/Tearout Saw · Rubato	1.62
+razlom/Tearout Saw · Sink	0.44
+razlom/Tearout Saw · Spiral	3.41
+razlom/Tearout Saw · Spray	3.54
+razlom/Tearout Saw · Squeeze	1.29
+razlom/Tearout Saw · Switchback	-1.06
+razlom/Tearout Saw · Thump + Sub	5.49
+razlom/Tearout Saw · Undertow	8.36
+razlom/Tearout Saw · Vacuum	6.46
+sirin/Afro Pluck · Coal	4.35
+sirin/Afro Pluck · Copper	4.86
+sirin/Afro Pluck · Frost	5.40
+sirin/Afro Pluck · Halo	6.32
+sirin/Afro Pluck · Moth	0.91
+sirin/Afro Pluck · Nickel	6.68
+sirin/Afro Pluck · Porcelain	9.40
+sirin/Afro Pluck · Ribbon	1.07
+sirin/Afro Pluck · Ripple	5.49
+sirin/Afro Pluck · Rush	6.67
+sirin/Afro Pluck · Shard	8.46
+sirin/Afro Pluck · Tide	1.77
+sirin/Afro Pluck · Underpass	8.53
+sirin/Afro Pluck · Velvet	5.51
+sirin/Ambient Veil · Coal	-3.03
+sirin/Ambient Veil · Copper	-2.31
+sirin/Ambient Veil · Frost	3.78
+sirin/Ambient Veil · Halo	4.92
+sirin/Ambient Veil · Moth	-3.05
+sirin/Ambient Veil · Nickel	-2.82
+sirin/Ambient Veil · Porcelain	-2.02
+sirin/Ambient Veil · Ribbon	-4.21
+sirin/Ambient Veil · Ripple	0.67
+sirin/Ambient Veil · Rush	-1.85
+sirin/Ambient Veil · Shard	-0.58
+sirin/Ambient Veil · Tide	3.03
+sirin/Ambient Veil · Underpass	2.85
+sirin/Ambient Veil · Velvet	1.48
+sirin/Broken Arp · Coal	7.59
+sirin/Broken Arp · Copper	9.66
+sirin/Broken Arp · Frost	11.81
+sirin/Broken Arp · Halo	11.33
+sirin/Broken Arp · Moth	3.92
+sirin/Broken Arp · Nickel	11.07
+sirin/Broken Arp · Porcelain	11.94
+sirin/Broken Arp · Ribbon	11.37
+sirin/Broken Arp · Ripple	14.98
+sirin/Broken Arp · Rush	9.92
+sirin/Broken Arp · Shard	10.06
+sirin/Broken Arp · Tide	6.42
+sirin/Broken Arp · Underpass	11.23
+sirin/Broken Arp · Velvet	1.36
+sirin/Cinematic Air · Coal	-8.47
+sirin/Cinematic Air · Copper	-4.36
+sirin/Cinematic Air · Frost	1.40
+sirin/Cinematic Air · Halo	-1.59
+sirin/Cinematic Air · Moth	-4.16
+sirin/Cinematic Air · Nickel	-6.97
+sirin/Cinematic Air · Porcelain	-4.81
+sirin/Cinematic Air · Ribbon	-5.54
+sirin/Cinematic Air · Ripple	-1.43
+sirin/Cinematic Air · Rush	-3.47
+sirin/Cinematic Air · Shard	-7.00
+sirin/Cinematic Air · Tide	-1.29
+sirin/Cinematic Air · Underpass	-3.81
+sirin/Cinematic Air · Velvet	-7.84
+sirin/Colour Stab · Coal	-3.47
+sirin/Colour Stab · Copper	-1.92
+sirin/Colour Stab · Frost	-0.71
+sirin/Colour Stab · Halo	-1.09
+sirin/Colour Stab · Moth	-6.37
+sirin/Colour Stab · Nickel	0.81
+sirin/Colour Stab · Porcelain	0.02
+sirin/Colour Stab · Ribbon	-4.66
+sirin/Colour Stab · Ripple	0.70
+sirin/Colour Stab · Rush	1.13
+sirin/Colour Stab · Shard	-0.63
+sirin/Colour Stab · Tide	-2.98
+sirin/Colour Stab · Underpass	0.66
+sirin/Colour Stab · Velvet	-1.99
+sirin/DNB Fog · Coal	-5.60
+sirin/DNB Fog · Copper	-0.62
+sirin/DNB Fog · Frost	3.61
+sirin/DNB Fog · Halo	4.97
+sirin/DNB Fog · Moth	-2.76
+sirin/DNB Fog · Nickel	-0.30
+sirin/DNB Fog · Porcelain	1.47
+sirin/DNB Fog · Ribbon	0.95
+sirin/DNB Fog · Ripple	3.26
+sirin/DNB Fog · Rush	-2.13
+sirin/DNB Fog · Shard	-3.02
+sirin/DNB Fog · Tide	3.17
+sirin/DNB Fog · Underpass	2.07
+sirin/DNB Fog · Velvet	-1.34
+sirin/Elastic Keys · Coal	-3.20
+sirin/Elastic Keys · Copper	-2.43
+sirin/Elastic Keys · Frost	2.70
+sirin/Elastic Keys · Halo	-0.03
+sirin/Elastic Keys · Moth	-2.08
+sirin/Elastic Keys · Nickel	3.07
+sirin/Elastic Keys · Porcelain	-0.57
+sirin/Elastic Keys · Ribbon	-2.42
+sirin/Elastic Keys · Ripple	4.02
+sirin/Elastic Keys · Rush	0.28
+sirin/Elastic Keys · Shard	-0.44
+sirin/Elastic Keys · Tide	-0.74
+sirin/Elastic Keys · Underpass	2.17
+sirin/Elastic Keys · Velvet	0.06
+sirin/Funk Horn · Coal	1.15
+sirin/Funk Horn · Copper	3.67
+sirin/Funk Horn · Frost	6.88
+sirin/Funk Horn · Halo	6.53
+sirin/Funk Horn · Moth	2.03
+sirin/Funk Horn · Nickel	3.93
+sirin/Funk Horn · Porcelain	2.97
+sirin/Funk Horn · Ribbon	2.69
+sirin/Funk Horn · Ripple	5.26
+sirin/Funk Horn · Rush	2.31
+sirin/Funk Horn · Shard	1.81
+sirin/Funk Horn · Tide	4.53
+sirin/Funk Horn · Underpass	5.30
+sirin/Funk Horn · Velvet	3.56
+sirin/Future Chord · Coal	-8.11
+sirin/Future Chord · Copper	-9.36
+sirin/Future Chord · Frost	-4.78
+sirin/Future Chord · Halo	-7.18
+sirin/Future Chord · Moth	-8.99
+sirin/Future Chord · Nickel	-6.11
+sirin/Future Chord · Porcelain	-5.35
+sirin/Future Chord · Ribbon	-11.93
+sirin/Future Chord · Ripple	-7.78
+sirin/Future Chord · Rush	-8.53
+sirin/Future Chord · Shard	-10.61
+sirin/Future Chord · Tide	-4.67
+sirin/Future Chord · Underpass	-8.14
+sirin/Future Chord · Velvet	-6.82
+sirin/Garage Organ · Coal	5.60
+sirin/Garage Organ · Copper	7.95
+sirin/Garage Organ · Frost	8.23
+sirin/Garage Organ · Halo	3.23
+sirin/Garage Organ · Moth	1.53
+sirin/Garage Organ · Nickel	2.66
+sirin/Garage Organ · Porcelain	7.69
+sirin/Garage Organ · Ribbon	3.74
+sirin/Garage Organ · Ripple	5.85
+sirin/Garage Organ · Rush	6.10
+sirin/Garage Organ · Shard	9.12
+sirin/Garage Organ · Tide	6.48
+sirin/Garage Organ · Underpass	10.24
+sirin/Garage Organ · Velvet	6.47
+sirin/Glass Pluck · Coal	4.48
+sirin/Glass Pluck · Copper	5.44
+sirin/Glass Pluck · Frost	5.15
+sirin/Glass Pluck · Halo	2.87
+sirin/Glass Pluck · Moth	3.42
+sirin/Glass Pluck · Nickel	3.28
+sirin/Glass Pluck · Porcelain	4.75
+sirin/Glass Pluck · Ribbon	1.39
+sirin/Glass Pluck · Ripple	8.57
+sirin/Glass Pluck · Rush	6.28
+sirin/Glass Pluck · Shard	8.20
+sirin/Glass Pluck · Tide	2.25
+sirin/Glass Pluck · Underpass	9.14
+sirin/Glass Pluck · Velvet	7.51
+sirin/Glide 808 · Coal	-6.28
+sirin/Glide 808 · Copper	-7.37
+sirin/Glide 808 · Frost	0.82
+sirin/Glide 808 · Halo	-3.23
+sirin/Glide 808 · Moth	-6.39
+sirin/Glide 808 · Nickel	-7.15
+sirin/Glide 808 · Porcelain	-2.78
+sirin/Glide 808 · Ribbon	-3.30
+sirin/Glide 808 · Ripple	-2.57
+sirin/Glide 808 · Rush	-4.52
+sirin/Glide 808 · Shard	-7.61
+sirin/Glide 808 · Tide	-2.95
+sirin/Glide 808 · Underpass	-5.45
+sirin/Glide 808 · Velvet	-6.48
+sirin/Granular Rain · Coal	3.86
+sirin/Granular Rain · Copper	4.81
+sirin/Granular Rain · Frost	9.89
+sirin/Granular Rain · Halo	8.83
+sirin/Granular Rain · Moth	2.92
+sirin/Granular Rain · Nickel	6.33
+sirin/Granular Rain · Porcelain	12.51
+sirin/Granular Rain · Ribbon	6.98
+sirin/Granular Rain · Ripple	11.20
+sirin/Granular Rain · Rush	4.88
+sirin/Granular Rain · Shard	6.41
+sirin/Granular Rain · Tide	7.13
+sirin/Granular Rain · Underpass	6.11
+sirin/Granular Rain · Velvet	5.82
+sirin/Hard Lead · Coal	-2.81
+sirin/Hard Lead · Copper	-2.11
+sirin/Hard Lead · Frost	0.29
+sirin/Hard Lead · Halo	-0.23
+sirin/Hard Lead · Moth	-1.53
+sirin/Hard Lead · Nickel	-1.50
+sirin/Hard Lead · Porcelain	-1.52
+sirin/Hard Lead · Ribbon	-0.74
+sirin/Hard Lead · Ripple	1.29
+sirin/Hard Lead · Rush	-2.05
+sirin/Hard Lead · Shard	-4.64
+sirin/Hard Lead · Tide	0.41
+sirin/Hard Lead · Underpass	-0.48
+sirin/Hard Lead · Velvet	-0.81
+sirin/Hardwave · Coal	-3.83
+sirin/Hardwave · Copper	-4.84
+sirin/Hardwave · Frost	1.95
+sirin/Hardwave · Halo	2.87
+sirin/Hardwave · Moth	-3.98
+sirin/Hardwave · Nickel	-0.83
+sirin/Hardwave · Porcelain	0.66
+sirin/Hardwave · Ribbon	-4.66
+sirin/Hardwave · Ripple	-2.04
+sirin/Hardwave · Rush	-1.53
+sirin/Hardwave · Shard	-0.43
+sirin/Hardwave · Tide	-2.47
+sirin/Hardwave · Underpass	-0.17
+sirin/Hardwave · Velvet	-0.37
+sirin/Hyper Lead · Coal	-4.17
+sirin/Hyper Lead · Copper	-5.12
+sirin/Hyper Lead · Frost	1.54
+sirin/Hyper Lead · Halo	-0.13
+sirin/Hyper Lead · Moth	-4.08
+sirin/Hyper Lead · Nickel	-1.55
+sirin/Hyper Lead · Porcelain	-1.86
+sirin/Hyper Lead · Ribbon	-4.61
+sirin/Hyper Lead · Ripple	1.20
+sirin/Hyper Lead · Rush	-2.75
+sirin/Hyper Lead · Shard	-3.14
+sirin/Hyper Lead · Tide	-1.61
+sirin/Hyper Lead · Underpass	-1.97
+sirin/Hyper Lead · Velvet	-2.62
+sirin/Jersey Hit · Coal	3.87
+sirin/Jersey Hit · Copper	6.48
+sirin/Jersey Hit · Frost	5.14
+sirin/Jersey Hit · Halo	5.52
+sirin/Jersey Hit · Moth	1.89
+sirin/Jersey Hit · Nickel	7.37
+sirin/Jersey Hit · Porcelain	7.20
+sirin/Jersey Hit · Ribbon	5.67
+sirin/Jersey Hit · Ripple	8.08
+sirin/Jersey Hit · Rush	8.98
+sirin/Jersey Hit · Shard	7.17
+sirin/Jersey Hit · Tide	3.20
+sirin/Jersey Hit · Underpass	8.38
+sirin/Jersey Hit · Velvet	1.99
+sirin/Plug Bell · Coal	-3.56
+sirin/Plug Bell · Copper	-2.53
+sirin/Plug Bell · Frost	-2.93
+sirin/Plug Bell · Halo	-2.38
+sirin/Plug Bell · Moth	-5.32
+sirin/Plug Bell · Nickel	-2.40
+sirin/Plug Bell · Porcelain	-1.02
+sirin/Plug Bell · Ribbon	-4.96
+sirin/Plug Bell · Ripple	-2.34
+sirin/Plug Bell · Rush	1.71
+sirin/Plug Bell · Shard	-2.10
+sirin/Plug Bell · Tide	-4.36
+sirin/Plug Bell · Underpass	-2.21
+sirin/Plug Bell · Velvet	-5.07
+sirin/Reese · Coal	-5.06
+sirin/Reese · Copper	-2.82
+sirin/Reese · Frost	2.53
+sirin/Reese · Halo	0.22
+sirin/Reese · Moth	-2.73
+sirin/Reese · Nickel	-3.32
+sirin/Reese · Porcelain	2.74
+sirin/Reese · Ribbon	-1.07
+sirin/Reese · Ripple	1.57
+sirin/Reese · Rush	-4.63
+sirin/Reese · Shard	-3.46
+sirin/Reese · Tide	-1.74
+sirin/Reese · Underpass	-1.74
+sirin/Reese · Velvet	-2.60
+sirin/Resampled Pad · Coal	-1.32
+sirin/Resampled Pad · Copper	1.67
+sirin/Resampled Pad · Frost	7.19
+sirin/Resampled Pad · Halo	3.37
+sirin/Resampled Pad · Moth	1.29
+sirin/Resampled Pad · Nickel	0.69
+sirin/Resampled Pad · Porcelain	3.69
+sirin/Resampled Pad · Ribbon	0.54
+sirin/Resampled Pad · Ripple	4.95
+sirin/Resampled Pad · Rush	1.22
+sirin/Resampled Pad · Shard	5.82
+sirin/Resampled Pad · Tide	5.44
+sirin/Resampled Pad · Underpass	6.66
+sirin/Resampled Pad · Velvet	7.18
+sirin/Spectral FX · Coal	-3.10
+sirin/Spectral FX · Copper	-0.43
+sirin/Spectral FX · Frost	1.36
+sirin/Spectral FX · Halo	-2.05
+sirin/Spectral FX · Moth	-0.85
+sirin/Spectral FX · Nickel	-3.70
+sirin/Spectral FX · Porcelain	-3.39
+sirin/Spectral FX · Ribbon	-2.98
+sirin/Spectral FX · Ripple	1.12
+sirin/Spectral FX · Rush	1.40
+sirin/Spectral FX · Shard	-4.18
+sirin/Spectral FX · Tide	2.45
+sirin/Spectral FX · Underpass	2.60
+sirin/Spectral FX · Velvet	-4.36
+sirin/Trance Gate · Coal	-14.19
+sirin/Trance Gate · Copper	-13.62
+sirin/Trance Gate · Frost	-9.27
+sirin/Trance Gate · Halo	-9.71
+sirin/Trance Gate · Moth	-14.60
+sirin/Trance Gate · Nickel	-13.23
+sirin/Trance Gate · Porcelain	-13.87
+sirin/Trance Gate · Ribbon	-15.31
+sirin/Trance Gate · Ripple	-9.78
+sirin/Trance Gate · Rush	-12.65
+sirin/Trance Gate · Shard	-11.50
+sirin/Trance Gate · Tide	-12.98
+sirin/Trance Gate · Underpass	-11.19
+sirin/Trance Gate · Velvet	-12.12
+sirin/UK Bass · Coal	-2.98
+sirin/UK Bass · Copper	-0.53
+sirin/UK Bass · Frost	4.65
+sirin/UK Bass · Halo	2.93
+sirin/UK Bass · Moth	-0.26
+sirin/UK Bass · Nickel	1.77
+sirin/UK Bass · Porcelain	4.99
+sirin/UK Bass · Ribbon	3.15
+sirin/UK Bass · Ripple	5.98
+sirin/UK Bass · Rush	-0.48
+sirin/UK Bass · Shard	-1.73
+sirin/UK Bass · Tide	2.52
+sirin/UK Bass · Underpass	0.08
+sirin/UK Bass · Velvet	-0.61
+sirin/Vocal Chop · Coal	-5.31
+sirin/Vocal Chop · Copper	-1.96
+sirin/Vocal Chop · Frost	-1.84
+sirin/Vocal Chop · Halo	-6.67
+sirin/Vocal Chop · Moth	-5.89
+sirin/Vocal Chop · Nickel	-4.64
+sirin/Vocal Chop · Porcelain	0.30
+sirin/Vocal Chop · Ribbon	-5.61
+sirin/Vocal Chop · Ripple	-4.05
+sirin/Vocal Chop · Rush	-1.42
+sirin/Vocal Chop · Shard	0.62
+sirin/Vocal Chop · Tide	-3.17
+sirin/Vocal Chop · Underpass	4.43
+sirin/Vocal Chop · Velvet	-0.95
+sylph/Afro Stab · Coal	12.89
+sylph/Afro Stab · Copper	16.59
+sylph/Afro Stab · Frost	16.82
+sylph/Afro Stab · Halo	16.64
+sylph/Afro Stab · Moth	13.41
+sylph/Afro Stab · Nickel	16.45
+sylph/Afro Stab · Porcelain	18.45
+sylph/Afro Stab · Ribbon	16.12
+sylph/Afro Stab · Ripple	17.89
+sylph/Afro Stab · Rush	11.62
+sylph/Afro Stab · Shard	15.66
+sylph/Afro Stab · Tide	15.46
+sylph/Afro Stab · Underpass	16.72
+sylph/Afro Stab · Velvet	13.82
+sylph/Bass Pluck · Coal	12.95
+sylph/Bass Pluck · Copper	14.14
+sylph/Bass Pluck · Frost	12.58
+sylph/Bass Pluck · Halo	13.64
+sylph/Bass Pluck · Moth	9.77
+sylph/Bass Pluck · Nickel	14.87
+sylph/Bass Pluck · Porcelain	15.21
+sylph/Bass Pluck · Ribbon	15.55
+sylph/Bass Pluck · Ripple	13.93
+sylph/Bass Pluck · Rush	11.86
+sylph/Bass Pluck · Shard	9.04
+sylph/Bass Pluck · Tide	14.64
+sylph/Bass Pluck · Underpass	14.12
+sylph/Bass Pluck · Velvet	10.44
+sylph/Break Lead · Coal	9.15
+sylph/Break Lead · Copper	10.65
+sylph/Break Lead · Frost	13.44
+sylph/Break Lead · Halo	12.90
+sylph/Break Lead · Moth	9.87
+sylph/Break Lead · Nickel	12.37
+sylph/Break Lead · Porcelain	11.93
+sylph/Break Lead · Ribbon	12.09
+sylph/Break Lead · Ripple	12.56
+sylph/Break Lead · Rush	7.96
+sylph/Break Lead · Shard	7.38
+sylph/Break Lead · Tide	13.75
+sylph/Break Lead · Underpass	11.02
+sylph/Break Lead · Velvet	10.65
+sylph/Cloud Pad · Coal	4.12
+sylph/Cloud Pad · Copper	4.79
+sylph/Cloud Pad · Frost	9.06
+sylph/Cloud Pad · Halo	9.53
+sylph/Cloud Pad · Moth	5.74
+sylph/Cloud Pad · Nickel	7.50
+sylph/Cloud Pad · Porcelain	8.45
+sylph/Cloud Pad · Ribbon	6.33
+sylph/Cloud Pad · Ripple	8.71
+sylph/Cloud Pad · Rush	5.61
+sylph/Cloud Pad · Shard	5.76
+sylph/Cloud Pad · Tide	12.42
+sylph/Cloud Pad · Underpass	9.95
+sylph/Cloud Pad · Velvet	4.92
+sylph/Dream Pluck · Coal	8.78
+sylph/Dream Pluck · Copper	10.79
+sylph/Dream Pluck · Frost	9.23
+sylph/Dream Pluck · Halo	11.04
+sylph/Dream Pluck · Moth	6.56
+sylph/Dream Pluck · Nickel	14.50
+sylph/Dream Pluck · Porcelain	14.71
+sylph/Dream Pluck · Ribbon	10.89
+sylph/Dream Pluck · Ripple	10.69
+sylph/Dream Pluck · Rush	10.08
+sylph/Dream Pluck · Shard	12.38
+sylph/Dream Pluck · Tide	9.63
+sylph/Dream Pluck · Underpass	11.39
+sylph/Dream Pluck · Velvet	8.28
+sylph/Drone · Coal	6.04
+sylph/Drone · Copper	6.54
+sylph/Drone · Frost	12.24
+sylph/Drone · Halo	10.38
+sylph/Drone · Moth	7.70
+sylph/Drone · Nickel	9.34
+sylph/Drone · Porcelain	9.92
+sylph/Drone · Ribbon	9.19
+sylph/Drone · Ripple	8.47
+sylph/Drone · Rush	4.57
+sylph/Drone · Shard	3.90
+sylph/Drone · Tide	12.14
+sylph/Drone · Underpass	9.61
+sylph/Drone · Velvet	7.82
+sylph/Dust Strings · Coal	3.86
+sylph/Dust Strings · Copper	4.36
+sylph/Dust Strings · Frost	6.98
+sylph/Dust Strings · Halo	7.56
+sylph/Dust Strings · Moth	6.14
+sylph/Dust Strings · Nickel	4.85
+sylph/Dust Strings · Porcelain	6.00
+sylph/Dust Strings · Ribbon	2.80
+sylph/Dust Strings · Ripple	6.89
+sylph/Dust Strings · Rush	3.46
+sylph/Dust Strings · Shard	2.02
+sylph/Dust Strings · Tide	7.45
+sylph/Dust Strings · Underpass	7.91
+sylph/Dust Strings · Velvet	3.72
+sylph/Electro Mono · Coal	12.21
+sylph/Electro Mono · Copper	13.47
+sylph/Electro Mono · Frost	14.89
+sylph/Electro Mono · Halo	14.26
+sylph/Electro Mono · Moth	11.89
+sylph/Electro Mono · Nickel	14.82
+sylph/Electro Mono · Porcelain	15.06
+sylph/Electro Mono · Ribbon	15.54
+sylph/Electro Mono · Ripple	16.07
+sylph/Electro Mono · Rush	12.56
+sylph/Electro Mono · Shard	11.36
+sylph/Electro Mono · Tide	17.44
+sylph/Electro Mono · Underpass	16.57
+sylph/Electro Mono · Velvet	12.35
+sylph/Garage Chord · Coal	8.95
+sylph/Garage Chord · Copper	10.31
+sylph/Garage Chord · Frost	9.91
+sylph/Garage Chord · Halo	11.30
+sylph/Garage Chord · Moth	6.59
+sylph/Garage Chord · Nickel	14.12
+sylph/Garage Chord · Porcelain	13.27
+sylph/Garage Chord · Ribbon	9.55
+sylph/Garage Chord · Ripple	12.52
+sylph/Garage Chord · Rush	8.52
+sylph/Garage Chord · Shard	9.39
+sylph/Garage Chord · Tide	9.13
+sylph/Garage Chord · Underpass	10.09
+sylph/Garage Chord · Velvet	8.57
+sylph/Gated Pad · Coal	9.32
+sylph/Gated Pad · Copper	9.60
+sylph/Gated Pad · Frost	10.51
+sylph/Gated Pad · Halo	11.28
+sylph/Gated Pad · Moth	9.84
+sylph/Gated Pad · Nickel	13.47
+sylph/Gated Pad · Porcelain	12.50
+sylph/Gated Pad · Ribbon	11.51
+sylph/Gated Pad · Ripple	12.38
+sylph/Gated Pad · Rush	10.33
+sylph/Gated Pad · Shard	8.53
+sylph/Gated Pad · Tide	11.27
+sylph/Gated Pad · Underpass	11.49
+sylph/Gated Pad · Velvet	7.02
+sylph/Haze Keys · Coal	3.35
+sylph/Haze Keys · Copper	4.72
+sylph/Haze Keys · Frost	4.05
+sylph/Haze Keys · Halo	3.79
+sylph/Haze Keys · Moth	2.12
+sylph/Haze Keys · Nickel	7.35
+sylph/Haze Keys · Porcelain	7.21
+sylph/Haze Keys · Ribbon	5.27
+sylph/Haze Keys · Ripple	5.21
+sylph/Haze Keys · Rush	2.46
+sylph/Haze Keys · Shard	4.13
+sylph/Haze Keys · Tide	6.37
+sylph/Haze Keys · Underpass	6.81
+sylph/Haze Keys · Velvet	3.78
+sylph/Hoover · Coal	1.32
+sylph/Hoover · Copper	2.76
+sylph/Hoover · Frost	3.09
+sylph/Hoover · Halo	6.46
+sylph/Hoover · Moth	1.04
+sylph/Hoover · Nickel	2.00
+sylph/Hoover · Porcelain	6.31
+sylph/Hoover · Ribbon	5.56
+sylph/Hoover · Ripple	6.35
+sylph/Hoover · Rush	0.30
+sylph/Hoover · Shard	-0.83
+sylph/Hoover · Tide	8.00
+sylph/Hoover · Underpass	3.39
+sylph/Hoover · Velvet	1.71
+sylph/House Brass · Coal	6.25
+sylph/House Brass · Copper	6.25
+sylph/House Brass · Frost	8.36
+sylph/House Brass · Halo	8.79
+sylph/House Brass · Moth	5.74
+sylph/House Brass · Nickel	9.25
+sylph/House Brass · Porcelain	10.53
+sylph/House Brass · Ribbon	7.55
+sylph/House Brass · Ripple	9.63
+sylph/House Brass · Rush	7.16
+sylph/House Brass · Shard	6.33
+sylph/House Brass · Tide	7.67
+sylph/House Brass · Underpass	7.57
+sylph/House Brass · Velvet	6.83
+sylph/Reverse Swell · Coal	3.64
+sylph/Reverse Swell · Copper	4.12
+sylph/Reverse Swell · Frost	4.70
+sylph/Reverse Swell · Halo	5.50
+sylph/Reverse Swell · Moth	4.54
+sylph/Reverse Swell · Nickel	5.00
+sylph/Reverse Swell · Porcelain	6.11
+sylph/Reverse Swell · Ribbon	6.05
+sylph/Reverse Swell · Ripple	6.61
+sylph/Reverse Swell · Rush	5.15
+sylph/Reverse Swell · Shard	4.48
+sylph/Reverse Swell · Tide	4.12
+sylph/Reverse Swell · Underpass	6.19
+sylph/Reverse Swell · Velvet	3.82
+sylph/Sub Pulse · Coal	1.78
+sylph/Sub Pulse · Copper	3.54
+sylph/Sub Pulse · Frost	5.37
+sylph/Sub Pulse · Halo	5.71
+sylph/Sub Pulse · Moth	4.63
+sylph/Sub Pulse · Nickel	4.02
+sylph/Sub Pulse · Porcelain	6.15
+sylph/Sub Pulse · Ribbon	7.01
+sylph/Sub Pulse · Ripple	5.30
+sylph/Sub Pulse · Rush	0.06
+sylph/Sub Pulse · Shard	-0.39
+sylph/Sub Pulse · Tide	8.41
+sylph/Sub Pulse · Underpass	6.53
+sylph/Sub Pulse · Velvet	4.76
+sylph/Trance Chord · Coal	4.02
+sylph/Trance Chord · Copper	5.76
+sylph/Trance Chord · Frost	7.57
+sylph/Trance Chord · Halo	8.64
+sylph/Trance Chord · Moth	4.85
+sylph/Trance Chord · Nickel	9.32
+sylph/Trance Chord · Porcelain	10.26
+sylph/Trance Chord · Ribbon	6.27
+sylph/Trance Chord · Ripple	9.69
+sylph/Trance Chord · Rush	6.84
+sylph/Trance Chord · Shard	6.14
+sylph/Trance Chord · Tide	7.47
+sylph/Trance Chord · Underpass	8.22
+sylph/Trance Chord · Velvet	5.06
+udar/Afro · Arena	-6.89
+udar/Afro · Split	-5.93
+udar/Afro · Tight	-5.67
+udar/Amapiano · Arena	-5.95
+udar/Amapiano · Split	-6.44
+udar/Amapiano · Tight	-6.39
+udar/Breaks · Arena	-6.79
+udar/Breaks · Split	-6.20
+udar/Breaks · Tight	-6.23
+udar/Deathstep · Arena	-6.43
+udar/Deathstep · Split	-6.43
+udar/Deathstep · Tight	-6.04
+udar/Disco · Arena	-6.15
+udar/Disco · Split	-5.99
+udar/Disco · Tight	-5.15
+udar/Drift · Arena	-6.42
+udar/Drift · Split	-6.49
+udar/Drift · Tight	-6.35
+udar/Dust · Arena	-5.58
+udar/Dust · Split	-6.73
+udar/Dust · Tight	-5.99
+udar/Garage · Arena	-7.03
+udar/Garage · Split	-6.65
+udar/Garage · Tight	-5.64
+udar/Industrial · Arena	-6.39
+udar/Industrial · Split	-5.59
+udar/Industrial · Tight	-5.51
+udar/Live · Arena	-6.22
+udar/Live · Split	-6.49
+udar/Live · Tight	-5.90
+udar/Neuro · Arena	-6.46
+udar/Neuro · Split	-6.25
+udar/Neuro · Tight	-6.55
+udar/Pop · Arena	-7.19
+udar/Pop · Split	-7.37
+udar/Pop · Tight	-6.29
+udar/Riddim · Arena	-6.97
+udar/Riddim · Split	-6.13
+udar/Riddim · Tight	-5.94
+udar/Tearout · Arena	-6.27
+udar/Tearout · Split	-6.64
+udar/Tearout · Tight	-6.63
+udar/Techno · Arena	-6.69
+udar/Techno · Split	-6.19
+udar/Techno · Tight	-6.44
+udar/Trap · Arena	-7.17
+udar/Trap · Split	-6.25
+udar/Trap · Tight	-6.40

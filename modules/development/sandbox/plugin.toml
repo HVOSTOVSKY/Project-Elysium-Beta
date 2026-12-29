@@ -1,0 +1,8 @@
+name = "sandbox"
+version = "0.2.0"
+description = "Run isolated code, tests and experiments"
+provides = ["tool:sandbox_run", "tool:sandbox_test", "tool:sandbox_pip",
+            "tool:sandbox_write", "tool:sandbox_import", "tool:sandbox_export",
+            "tool:sandbox_reset"]
+permissions = ["shell", "fs_write"]
+enabled = true

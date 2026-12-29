@@ -1,0 +1,6 @@
+name = "comfyui"
+version = "0.1.0"
+description = "Manage the local ComfyUI service"
+provides = ["tool:imagine", "tool:comfy_status"]
+permissions = ["net"]
+enabled = true

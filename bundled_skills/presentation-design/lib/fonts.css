@@ -1,0 +1,44 @@
+/* Font choices and fallback families */
+
+/* Font pairings */
+
+/* Manifesto with oversized type */
+.f-manifest{ --display:Oswald, Impact, sans-serif; --body:Inter, system-ui, sans-serif; }
+
+/* Technical geometric pairing */
+.f-tech{ --display:"Manrope", system-ui, sans-serif;
+         --body:"Manrope", system-ui, sans-serif;
+         --mono:"IBM Plex Mono", ui-monospace, monospace; }
+
+/* Editorial serif pairing */
+.f-editorial{ --display:"Playfair Display", Georgia, serif;
+              --body:Inter, system-ui, sans-serif; }
+
+/* High-contrast display type */
+.f-lux{ --display:"Playfair Display", Georgia, serif; --body:Inter, system-ui, sans-serif; }
+
+/* Contemporary condensed type */
+.f-modern{ --display:Commissioner, Impact, sans-serif; --body:Inter, system-ui, sans-serif; }
+
+/* Warm rounded type */
+.f-warm{ --display:"Geologica", system-ui, sans-serif;
+         --body:Inter, system-ui, sans-serif; }
+
+/* Offline system fonts */
+.f-system{ --display:system-ui, -apple-system, "Segoe UI", sans-serif;
+           --body:system-ui, -apple-system, "Segoe UI", sans-serif; }
+
+/* Usage */
+body{font-family:var(--body, var(--sans))}
+h1,h2,h3,.display{font-family:var(--display, var(--sans))}
+code,pre,.mono{font-family:var(--mono, ui-monospace, monospace)}
+
+/* Poster headline */
+.display-xl{font-size:clamp(56px,14vw,200px);line-height:.86;
+  letter-spacing:-.02em;text-transform:uppercase}
+.display-l{font-size:clamp(40px,8vw,110px);line-height:.94;letter-spacing:-.03em}
+
+/* Small readability adjustments */
+.tnum{font-variant-numeric:tabular-nums}   /* Tabular numerals keep counters stable */
+.balance{text-wrap:balance}                 /* Balance heading lines */
+.pretty{text-wrap:pretty}                   /* Avoid an isolated final word */

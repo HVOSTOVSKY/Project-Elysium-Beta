@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Библиотека отменила штрафы — и книги вернулись</title>
+<!-- Limit line length, align notes with the relevant paragraphs and check that notes remain accessible on small screens. -->
+
+<style>
+:root{
+  --bg:#f7f4ec; --ink:#1f1d18; --dim:#6b6558; --line:#ddd6c6; --accent:#2c5d4f; --mark:#efe0b0;
+  --serif:Alegreya,Georgia,serif; --sans:"Fira Sans","Segoe UI",system-ui,sans-serif;
+  --measure:36rem; --margin:15rem;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font:400 21px/1.6 var(--serif);-webkit-font-smoothing:antialiased;
+  counter-reset:note}
+
+.progress{position:fixed;inset:0 0 auto;height:3px;background:var(--accent);transform-origin:0 50%;
+  transform:scaleX(0);z-index:9;animation:read linear;animation-timeline:scroll(root block)}
+@keyframes read{to{transform:scaleX(1)}}
+
+.page{max-width:calc(var(--measure) + 2 * var(--margin) + 6rem);margin:0 auto;padding:clamp(28px,6vw,90px) clamp(18px,4vw,40px)}
+header{margin:0 0 clamp(36px,6vw,72px) calc(var(--margin) + 3rem);max-width:44rem}
+.kick{font:500 14px/1.4 var(--sans);color:var(--accent)}
+h1{font:700 clamp(38px,5.6vw,74px)/1.02 var(--serif);letter-spacing:-.02em;margin:.35em 0 .4em;text-wrap:balance}
+.stand{font:italic 400 clamp(21px,2vw,27px)/1.4 var(--serif);color:var(--dim);max-width:34ch}
+.by{display:flex;gap:6px 20px;flex-wrap:wrap;margin-top:24px;padding-top:12px;border-top:1px solid var(--ink);font:400 14px/1.4 var(--sans);color:var(--dim)}
+.by b{color:var(--ink);font-weight:600}
+
+.row{display:grid;grid-template-columns:var(--margin) minmax(0,var(--measure)) var(--margin);gap:0 3rem;align-items:start}
+.row>.txt{grid-column:2}
+.row>.note,.row>.fig{grid-column:3;font:400 14px/1.5 var(--sans);color:var(--dim);padding-top:.35em}
+.row>.meta{grid-column:1;text-align:right;font:500 13px/1.4 var(--sans);color:var(--dim);padding-top:.5em}
+.txt p{margin-bottom:1em;text-wrap:pretty;hyphens:auto}
+.first::first-letter{float:left;font:700 4.3em/.8 var(--serif);margin:.07em .09em 0 0;color:var(--accent)}
+h2{font:700 clamp(27px,2.8vw,36px)/1.15 var(--serif);letter-spacing:-.01em;margin:1.6em 0 .6em}
+h2 span{display:block;font:500 14px/1 var(--sans);color:var(--accent);margin-bottom:.6em}
+mark{background:linear-gradient(transparent 55%,var(--mark) 55%);color:inherit;padding:0 .05em}
+
+.ref{counter-increment:note;font:600 .62em/1 var(--sans);color:var(--accent);vertical-align:super;cursor:pointer;
+  border:0;background:none;padding:0 .1em}
+.ref::after{content:counter(note)}
+.note{counter-increment:none}
+.note b{color:var(--ink);font-weight:600;margin-right:4px}
+.note .n{font-weight:600;color:var(--accent);margin-right:6px}
+
+.fig svg{width:100%;height:110px;display:block}
+.fig figcaption{margin-top:6px}
+.card{border-top:2px solid var(--ink);padding-top:8px}
+.card strong{display:block;font:700 44px/1 var(--serif);color:var(--ink);letter-spacing:-.02em}
+
+blockquote{grid-column:2/4;font:italic 500 clamp(26px,3vw,38px)/1.25 var(--serif);color:var(--accent);
+  margin:1em 0 1.4em;padding-left:1.2rem;border-left:3px solid var(--accent);max-width:28ch;text-wrap:balance}
+blockquote cite{display:block;font:400 15px/1.4 var(--sans);font-style:normal;color:var(--dim);margin-top:.6em}
+
+.end{grid-column:2;border-top:1px solid var(--ink);padding-top:14px;margin-top:2em;font:400 15px/1.55 var(--sans);color:var(--dim)}
+.end::before{content:"❧";display:block;font-size:24px;color:var(--accent);margin-bottom:8px}
+
+@media(max-width:1080px){
+  :root{--margin:0}
+  header{margin-left:0}
+  .row{grid-template-columns:minmax(0,1fr);gap:0}
+  .row>.txt,.row>.note,.row>.fig,.row>.meta,blockquote,.end{grid-column:1}
+  .row>.meta{text-align:left;padding:0 0 .4em}
+  .row>.note{display:none;background:#efeadd;padding:10px 12px;margin:-.4em 0 1em;border-left:2px solid var(--accent)}
+  .row>.note.open{display:block}
+  .row>.fig{margin:0 0 1.2em;max-width:340px}
+  body{font-size:19px}
+}
+@media(prefers-reduced-motion:reduce){.progress{animation:none}}
+</style>
+</head>
+<body>
+<div class="progress" aria-hidden="true"></div>
+<article class="page">
+
+<header>
+  <p class="kick">Город · 9 минут чтения</p>
+  <h1>Библиотека отменила штрафы — и книги вернулись</h1>
+  <p class="stand">Год назад библиотека на Заречной перестала брать деньги за просрочку.
+    Ждали убытков, а получили 1 140 книг, пропавших ещё до пандемии.</p>
+  <div class="by"><span><b>Марина Ельцова</b></span><span>22 сентября 2026</span><span>данные — отчёт библиотеки за 2025/26</span></div>
+</header>
+
+<div class="row">
+  <div class="meta">Сентябрь 2025</div>
+  <div class="txt"><p class="first">Решение приняли на планёрке за пятнадцать минут. Штрафы
+    приносили библиотеке меньше, чем стоила бумага для квитанций: за 2024 год набежало
+    <mark>38 тысяч рублей</mark>, а напоминаний разослали почти на двести<button class="ref" data-n="1" aria-label="Примечание 1"></button>.
+    Директор Ольга Сергеевна предложила попробовать год — и если не сработает, вернуть всё обратно.</p></div>
+  <aside class="note" id="n1"><span class="n">1</span>Почта, бумага и два часа
+    в неделю сотрудника на обзвон. Подсчёт — бухгалтерия библиотеки.</aside>
+</div>
+
+<div class="row">
+  <div class="txt"><p>Объявление повесили на двери и в чате района. Первая неделя прошла тихо.
+    На второй пришла женщина с пакетом: восемь детских книг, взятых в 2019-м, когда её сын
+    был во втором классе. Она извинялась так долго, что библиотекарь
+    в конце концов налила ей чаю.</p></div>
+</div>
+
+<div class="row">
+  <div class="txt"><h2><span>Что вернулось</span>Пакеты, коробки и один чемодан</h2>
+    <p>За двенадцать месяцев вернули 1 140 книг, которые в учёте числились потерянными.
+      Больше всего — в октябре и в мае: осенью люди разбирают полки, весной собираются
+      на дачу<button class="ref" data-n="2" aria-label="Примечание 2"></button>. Самая старая — «Справочник садовода» 1987 года,
+      выданный в 2003-м.</p></div>
+  <figure class="fig"><svg viewBox="0 0 240 110" aria-label="Возвраты по месяцам">
+      <g fill="var(--accent)" id="bars"></g><line x1="0" y1="100" x2="240" y2="100" stroke="var(--ink)"/></svg>
+    <figcaption>Возвращено потерянных книг по месяцам, сен 2025 — авг 2026</figcaption></figure>
+</div>
+
+<div class="row">
+  <aside class="note" id="n2"><span class="n">2</span>Библиотекари заметили это по пакетам:
+    в мае приносили вперемешку с рассадой.</aside>
+  <div class="txt"><p>Ещё важнее оказалось другое. Вернулись не только книги, но и люди: 312
+    читателей, которые не приходили больше трёх лет, снова взяли что-то домой. Многие
+    признавались, что не заходили именно из-за долга — было неловко.</p></div>
+</div>
+
+<div class="row"><blockquote>«Штраф не возвращал книги. Он возвращал только деньги — и то не все»
+  <cite>Ольга Сергеевна, директор библиотеки</cite></blockquote></div>
+
+<div class="row">
+  <div class="txt"><h2><span>Что не получилось</span>Сроки всё-таки нужны</h2>
+    <p>Без штрафа новые книги стали задерживать дольше: средний срок вырос с 19 до 24 дней.
+      Очередь на новинки удлинилась, и летом пришлось ввести правило: на книги
+      из списка «ждут» — две недели без продления<button class="ref" data-n="3" aria-label="Примечание 3"></button>.</p>
+    <p>Сейчас библиотека рассылает не угрозы, а напоминания в мессенджер — за три дня до срока
+      и в день возврата. По первым месяцам этого хватает: задержки вернулись к 20 дням.</p></div>
+  <aside class="note" id="n3"><span class="n">3</span>Список ведётся вручную: книга попадает в него,
+    если на неё больше трёх заявок.</aside>
+</div>
+
+<div class="row">
+  <aside class="fig card"><strong>+17%</strong>выдач за год. В соседних библиотеках района — +2–4%.</aside>
+  <div class="txt"><p>Эксперимент продлили ещё на год. В октябре к нему присоединятся две
+    библиотеки соседнего района, и тогда станет понятно, работает ли это там, где читатели
+    другие, а директор не наливает чай каждому, кто пришёл с пакетом.</p></div>
+</div>
+
+<div class="row"><p class="end">Цифры — годовой отчёт библиотеки на Заречной, сентябрь 2025 — август 2026.
+  Имена читателей изменены. Исправления и дополнения — на почту редакции.</p></div>
+
+</article>
+<script>
+
+const RET=[64,212,118,72,55,48,61,96,188,97,70,59];
+const mx=Math.max(...RET), w=240/RET.length;
+document.getElementById('bars').innerHTML=RET.map((v,i)=>
+  `<rect x="${(i*w+2).toFixed(1)}" y="${(100-v/mx*92).toFixed(1)}" width="${(w-4).toFixed(1)}" height="${(v/mx*92).toFixed(1)}"${i===1||i===8?'':' opacity=".35"'}><title>${v}</title></rect>`).join('');
+
+document.querySelectorAll('.ref').forEach(b=>b.addEventListener('click',()=>{
+  const n=document.getElementById('n'+b.dataset.n); if(!n)return;
+  const open=n.classList.toggle('open');
+  if(open&&innerWidth<=1080){const row=b.closest('.row'); if(n.parentNode!==row||n.previousElementSibling!==b.closest('.txt'))
+    b.closest('.txt').after(n);}
+}));
+</script>
+</body></html>

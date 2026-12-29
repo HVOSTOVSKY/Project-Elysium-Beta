@@ -1,0 +1,6 @@
+name = "engine"
+version = "0.1.0"
+description = "Inspect local inference engines and model metadata"
+provides = ["service:engine", "tool:engine_status", "tool:engine_reset"]
+permissions = []
+enabled = true

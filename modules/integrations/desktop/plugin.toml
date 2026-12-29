@@ -1,0 +1,6 @@
+name = "desktop"
+version = "0.3.0"
+description = "Interact with desktop windows, media and the clipboard"
+provides = ["service:gamesmith_steam", "hook:turn.start", "tool:desktop_open", "tool:youtube_play", "tool:media_control", "tool:set_volume", "tool:screen_look", "tool:screen_click", "tool:screen_type", "tool:screen_key", "tool:clipboard_read", "tool:clipboard_write", "tool:pc_status", "tool:gamesmith"]
+permissions = ["net", "shell"]
+enabled = true

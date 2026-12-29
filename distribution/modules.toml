@@ -1,0 +1,200 @@
+schema = 1
+
+[standard]
+agent = ["abilities", "briefing", "daily", "goals", "pulse", "scheduler", "sims", "skills", "toolbox"]
+memory = ["memory", "habits"]
+companion = ["affect", "tom", "traits", "will"]
+diagnostics = ["engine", "governor", "logwatch", "trace", "watchdog"]
+integrations = ["rss", "web_search", "research", "desktop_control"]
+development = ["codemap", "fs", "git", "mcp", "sandbox", "selfdev", "shell"]
+runtime = ["models", "router", "verify", "local_web", "voice"]
+
+[defaults]
+opt_in = ["desktop_control", "fs", "git", "mcp", "sandbox", "selfdev", "shell"]
+services = ["daily", "scheduler", "goals", "watchdog", "habits"]
+
+[defaults.channels.telegram]
+modules = ["telegram_tools"]
+services = ["briefing"]
+
+[defaults.channels.miniapp]
+modules = ["miniapp_studio"]
+
+[modules.core]
+requires = []
+checks = ["python"]
+[modules.web]
+requires = ["core"]
+[modules.desktop]
+requires = ["core"]
+checks = ["desktop"]
+[modules.miniapp]
+requires = ["web", "telegram"]
+checks = ["https_origin"]
+[modules.habits]
+requires = ["core"]
+[modules.trace]
+requires = ["core"]
+[modules.tom]
+requires = ["core"]
+[modules.traits]
+requires = ["core"]
+[modules.affect]
+requires = ["core"]
+[modules.rss]
+requires = ["core"]
+[modules.will]
+requires = ["core"]
+optional = ["habits","affect","music","design","video"]
+[modules.gm]
+requires = ["core"]
+[modules.music]
+requires = ["core"]
+checks = ["numpy", "scipy"]
+optional = ["native_audio","audio_device","faust","vcsl"]
+[modules.vcsl]
+requires = ["music"]
+checks = ["sample_library"]
+[modules.design]
+requires = ["core"]
+optional = ["native_design","imagine"]
+[modules.imagine]
+requires = ["core"]
+checks = ["comfyui"]
+[modules.mesh3d]
+requires = ["core"]
+checks = ["PIL"]
+[modules.video]
+requires = ["core"]
+checks = ["ffmpeg","ffprobe"]
+[modules.gamesmith]
+requires = ["core"]
+optional = ["psutil","tkinter","PySide6","numpy"]
+checks = ["steam","wine_or_proton"]
+[modules.avatar]
+requires = ["core"]
+checks = ["blender"]
+[modules.stt]
+requires = ["core"]
+checks = ["whisper"]
+[modules.tts]
+requires = ["core"]
+checks = ["speech_engine"]
+[modules.telegram]
+requires = ["core"]
+checks = ["telegram_credentials"]
+[modules.discord]
+requires = ["core"]
+checks = ["discord_credentials"]
+[modules.matrix]
+requires = ["core"]
+checks = ["matrix_credentials"]
+[modules.models]
+requires = ["core"]
+[modules.verify]
+requires = ["core"]
+[modules.router]
+requires = ["models"]
+
+[modules.abilities]
+requires = ['core']
+
+[modules.briefing]
+requires = ['core']
+
+[modules.daily]
+requires = ['core']
+
+[modules.goals]
+requires = ['verify']
+
+[modules.memory]
+requires = ['core']
+
+[modules.pulse]
+requires = ['core']
+
+[modules.scheduler]
+requires = ['core']
+
+[modules.sims]
+requires = ['core']
+
+[modules.skills]
+requires = ['core']
+
+[modules.toolbox]
+requires = ['core']
+
+[modules.voice]
+requires = ['core']
+
+[modules.codemap]
+requires = ['core']
+
+[modules.fs]
+requires = ['core']
+
+[modules.git]
+requires = ['core']
+
+[modules.mcp]
+requires = ['core']
+
+[modules.sandbox]
+requires = ['core']
+
+[modules.selfdev]
+requires = ['git', 'verify']
+
+[modules.shell]
+requires = ['core']
+
+[modules.engine]
+requires = ['core']
+
+[modules.governor]
+requires = ['core']
+
+[modules.logwatch]
+requires = ['core']
+
+[modules.watchdog]
+requires = ['core']
+
+[modules.desktop_control]
+requires = ['core']
+plugin = "desktop"
+optional = ["psutil"]
+
+[modules.research]
+requires = ['core', 'web_search']
+
+[modules.web_search]
+requires = ['core']
+plugin = "web"
+
+[modules.comfyui]
+requires = ['core']
+
+[modules.imagegen]
+requires = ['comfyui']
+checks = ['PIL', 'PySide6']
+
+[modules.studios]
+requires = ['design', 'music', 'video']
+
+[modules.local_web]
+requires = ["core"]
+
+[modules.workstation]
+requires = ["local_web"]
+checks = ["workstation"]
+
+[modules.telegram_tools]
+requires = ["core"]
+plugin = "telegram"
+
+[modules.miniapp_studio]
+requires = ["local_web", "telegram_tools", "miniapp"]
+plugin = "miniapp"

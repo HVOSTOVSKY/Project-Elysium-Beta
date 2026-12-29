@@ -1,0 +1,272 @@
+import { Theme } from "theme.slint";
+import { Icon, Tip } from "widgets.slint";
+
+export component ImField inherits Rectangle {
+    in property <string> value;
+    in property <string> hint;
+    in property <string> suffix;
+    callback edit(string);
+    callback commit(string);
+    height: 34px;
+    border-radius: 9px;
+    background: inp.has-focus ? Theme.panel-2 : Theme.panel;
+    border-width: 1px;
+    border-color: inp.has-focus ? Theme.accent.with-alpha(0.7) : (fta.has-hover ? Theme.line-2 : Theme.line);
+    changed value => { if !inp.has-focus { inp.text = root.value; } }
+    fta := TouchArea { mouse-cursor: MouseCursor.text; clicked => { inp.focus(); } }
+    inp := TextInput {
+        x: 11px;
+        width: parent.width - 22px - (root.suffix != "" ? 26px : 0px);
+        height: parent.height;
+        text: root.value;
+        color: Theme.ink;
+        font-size: 13px;
+        vertical-alignment: center;
+        single-line: true;
+        selection-background-color: Theme.accent.with-alpha(0.35);
+        edited => { root.edit(self.text); }
+        accepted => { root.commit(self.text); }
+    }
+    if root.suffix != "": Text {
+        x: parent.width - 32px; width: 24px; height: parent.height;
+        text: root.suffix; color: Theme.faint; font-size: 11px; vertical-alignment: center; horizontal-alignment: right;
+    }
+    if inp.text == "" && !inp.has-focus && root.hint != "": Text {
+        x: 11px; width: parent.width - 22px; height: parent.height;
+        text: root.hint; color: Theme.faint; font-size: 12px; vertical-alignment: center; overflow: elide;
+    }
+}
+
+export component ImText inherits Rectangle {
+    in property <string> value;
+    in property <string> hint;
+    in property <int> stamp;            // Changed when new text arrives
+    in property <length> pad-bottom: 10px;
+    callback edit(string);
+    border-radius: 12px;
+    background: ti.has-focus ? Theme.panel-2 : Theme.panel;
+    border-width: 1px;
+    border-color: ti.has-focus ? Theme.accent.with-alpha(0.7) : Theme.line;
+    clip: true;
+    changed stamp => { ti.text = root.value; }
+    TouchArea { mouse-cursor: MouseCursor.text; clicked => { ti.focus(); } }
+    fl := Flickable {
+        mouse-drag-pan-enabled: false;
+        x: 12px; y: 10px;
+        width: parent.width - 24px;
+        height: parent.height - 10px - root.pad-bottom;
+        content-height: max(self.height, ti.preferred-height + 6px);
+        ti := TextInput {
+            key-pressed(e) => { if e.modifiers.control { if e.text == "м" || e.text == "М" { self.paste(); return accept; } if e.text == "с" || e.text == "С" { self.copy(); return accept; } if e.text == "ф" || e.text == "Ф" { self.select-all(); return accept; } } reject }
+            width: parent.width;
+            text: root.value;
+            single-line: false;
+            wrap: word-wrap;
+            font-size: 13px;
+            color: Theme.ink;
+            selection-background-color: Theme.accent.with-alpha(0.35);
+            edited => { root.edit(self.text); }
+        }
+    }
+    if ti.text == "" && !ti.has-focus: Text { x: 12px; y: 10px; width: parent.width - 24px; text: root.hint; color: Theme.faint; font-size: 12.5px; wrap: word-wrap; }
+}
+
+export component ImAiButton inherits Rectangle {
+    in property <bool> open;
+    in property <bool> busy;
+    in property <string> about;
+    callback clicked;
+    property <bool> hov: ta.has-hover;
+    width: row.preferred-width;
+    height: 28px;
+    border-radius: 14px;
+    background: root.open || ta.has-hover
+        ? @linear-gradient(135deg, Theme.accent 0%, Theme.rose 100%)
+        : @linear-gradient(135deg, Theme.accent.with-alpha(0.35) 0%, Theme.rose.with-alpha(0.3) 100%);
+    border-width: 1px;
+    border-color: Theme.accent.with-alpha(0.8);
+    accessible-role: button;
+    accessible-label: root.about;
+    animate background { duration: Theme.fast; }
+    changed hov => {
+        if root.hov {
+            Tip.text = root.about;
+            Tip.x = self.absolute-position.x;
+            Tip.y = self.absolute-position.y - 34px;
+        } else if Tip.text == root.about {
+            Tip.text = "";
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        enabled: !root.busy;
+        clicked => { root.clicked(); }
+    }
+    row := HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 12px;
+        spacing: 6px;
+        Icon { y: 6px; width: 16px; height: 16px; d: "M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM19 15l.8 2.2 2.2.8-2.2.8L19 21l-.8-2.2-2.2-.8 2.2-.8z"; tint: root.open || ta.has-hover ? Theme.on-accent : Theme.ink; }
+        Text { text: root.busy ? "пишет…" : "AI"; font-size: 12px; font-weight: 700; color: root.open || ta.has-hover ? Theme.on-accent : Theme.ink; vertical-alignment: center; }
+    }
+}
+
+export component Pick inherits Rectangle {
+    in property <string> text;
+    in property <bool> on;
+    callback clicked;
+    height: 28px;
+    width: t.preferred-width + 22px;
+    border-radius: 14px;
+    background: on ? Theme.accent.with-alpha(0.3) : (ta.has-hover ? Theme.hover : Theme.panel);
+    border-width: 1px;
+    border-color: on ? Theme.accent : Theme.line;
+    animate background { duration: Theme.fast; }
+    t := Text { text: root.text; font-size: 12px; color: root.on ? Theme.ink : Theme.dim; font-weight: root.on ? 600 : 400; horizontal-alignment: center; vertical-alignment: center; }
+    ta := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.clicked(); } }
+}
+
+export component Seg inherits Rectangle {
+    in property <[string]> items;
+    in property <int> current;
+    callback picked(int);
+    height: 36px;
+    border-radius: 12px;
+    background: Theme.panel;
+    border-width: 1px;
+    border-color: Theme.line;
+    HorizontalLayout {
+        padding: 3px;
+        spacing: 3px;
+        for it[i] in root.items: Rectangle {
+            border-radius: 9px;
+            background: i == root.current ? @linear-gradient(135deg, Theme.accent.with-alpha(0.85) 0%, Theme.rose.with-alpha(0.7) 100%) : (sta.has-hover ? Theme.hover : transparent);
+            animate background { duration: Theme.fast; }
+            Text { text: it; font-size: 13px; font-weight: i == root.current ? 600 : 400; color: i == root.current ? Theme.on-accent : Theme.dim; horizontal-alignment: center; vertical-alignment: center; }
+            sta := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.picked(i); } }
+        }
+    }
+}
+
+export component IconBtn inherits Rectangle {
+    in property <string> d;
+    in property <string> about;
+    in property <bool> on;
+    callback clicked;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: on ? Theme.accent.with-alpha(0.3) : (ita.has-hover ? Theme.hover : Theme.panel);
+    border-width: 1px;
+    border-color: on ? Theme.accent : (ita.has-hover ? Theme.line-2 : Theme.line);
+    Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 18px; height: 18px; d: root.d; tint: ita.has-hover || root.on ? Theme.ink : Theme.dim; }
+    ita := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.clicked(); } }
+}
+
+export component Head inherits Text {
+    font-size: 11px;
+    letter-spacing: 0.9px;
+    color: Theme.faint;
+}
+
+export component WeightSlider inherits Rectangle {
+    in property <float> value;
+    in property <float> minimum: 0;
+    in property <float> maximum: 1.5;
+    in property <float> step: 0.05;
+    in property <bool> bipolar;          // Zero in the middle, sign indicates direction
+    in property <color> tint: Theme.accent;
+    callback changed(float);
+    callback typed(string);              // Parse manual input
+    property <bool> editing;
+    property <float> live: root.value;
+    property <float> shown: ta.pressed ? root.live : root.value;
+    property <length> track: root.width - 46px;
+    property <float> span: root.maximum - root.minimum;
+    property <float> frac: clamp((root.shown - root.minimum) / root.span, 0, 1);
+    property <float> zero: root.bipolar ? clamp((0 - root.minimum) / root.span, 0, 1) : 0;
+    pure function snap(v: float) -> float {
+        return clamp(Math.round(v / root.step) * root.step, root.minimum, root.maximum);
+    }
+    pure function at(x: length) -> float {
+        return root.snap(root.minimum + clamp(x / root.track, 0, 1) * root.span);
+    }
+    Rectangle { x: 0; y: (parent.height - 4px) / 2; width: root.track; height: 4px; border-radius: 2px; background: Theme.line; }
+    Rectangle {
+        x: root.track * min(root.zero, root.frac);
+        y: (parent.height - 4px) / 2;
+        width: root.track * abs(root.frac - root.zero);
+        height: 4px;
+        border-radius: 2px;
+        background: root.tint;
+    }
+    if root.bipolar: Rectangle { x: root.track * root.zero - 1px; y: (parent.height - 12px) / 2; width: 2px; height: 12px; background: Theme.line-2; }
+    Rectangle {
+        x: root.track * root.frac - 7px;
+        y: (parent.height - 14px) / 2;
+        width: 14px;
+        height: 14px;
+        border-radius: 7px;
+        background: Theme.ink;
+        drop-shadow-blur: ta.pressed || ta.has-hover ? 8px : 0px;
+        drop-shadow-color: root.tint.with-alpha(0.6);
+    }
+    ta := TouchArea {
+        x: -7px;
+        width: root.track + 14px;
+        mouse-cursor: MouseCursor.ew-resize;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                root.live = root.at(self.mouse-x - 7px);
+                root.changed(root.live);
+            }
+        }
+        moved => {
+            if self.pressed {
+                root.live = root.at(self.mouse-x - 7px);
+                root.changed(root.live);
+            }
+        }
+        scroll-event(e) => {
+            root.changed(root.snap(root.value + (e.delta-y > 0 ? root.step : -root.step)));
+            accept
+        }
+    }
+    if !root.editing: Rectangle {
+        x: parent.width - 40px;
+        width: 40px;
+        border-radius: 6px;
+        background: vta.has-hover ? Theme.hover : transparent;
+        Text {
+            width: parent.width - 4px;
+            text: (root.bipolar && root.shown > 0 ? "+" : "") + Math.round(root.shown * 100) / 100;
+            color: Theme.dim; font-size: 11px; vertical-alignment: center; horizontal-alignment: right;
+        }
+        vta := TouchArea { mouse-cursor: MouseCursor.text; double-clicked => { root.editing = true; } }
+    }
+    if root.editing: Rectangle {
+        x: parent.width - 44px;
+        y: (parent.height - 24px) / 2;
+        width: 44px;
+        height: 24px;
+        border-radius: 6px;
+        background: Theme.panel-2;
+        border-width: 1px;
+        border-color: root.tint;
+        ed := TextInput {
+            x: 4px;
+            width: parent.width - 8px;
+            height: parent.height;
+            text: Math.round(root.value * 100) / 100;
+            color: Theme.ink;
+            font-size: 11.5px;
+            vertical-alignment: center;
+            horizontal-alignment: right;
+            single-line: true;
+            init => { self.focus(); self.select-all(); }
+            accepted => { root.typed(self.text); root.editing = false; }
+            key-pressed(e) => { if e.text == Key.Escape { root.editing = false; return accept; } reject }
+            changed has-focus => { if !self.has-focus { root.editing = false; } }
+        }
+    }
+}

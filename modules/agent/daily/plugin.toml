@@ -1,0 +1,6 @@
+name = "daily"
+version = "0.1.0"
+description = "Schedule reminders and daily summaries"
+provides = ["service:daily", "hook:turn.start", "tool:reminder_add", "tool:daily_list"]
+permissions = ["net"]
+enabled = true

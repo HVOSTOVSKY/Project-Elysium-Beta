@@ -1,0 +1,5 @@
+name = "tts"
+version = "1.0.0"
+description = "Read aloud with a local voice"
+enabled = true
+provides = ["service:tts", "tool:say_aloud", "hook:turn.start"]

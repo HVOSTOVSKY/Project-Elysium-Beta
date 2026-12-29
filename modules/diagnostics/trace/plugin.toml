@@ -1,0 +1,6 @@
+name = "trace"
+version = "0.1.0"
+description = "Inspect execution traces by conversation turn"
+provides = ["tool:trace_show", "tool:trace_last"]
+permissions = []
+enabled = true

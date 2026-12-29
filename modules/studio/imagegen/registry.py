@@ -1,0 +1,410 @@
+"""Track image models, LoRAs and recommended settings."""
+from __future__ import annotations
+
+import json
+import logging
+import re
+import statistics
+import tempfile
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+from ely.core import quiet
+
+from .parts import family
+
+_log = logging.getLogger("ely.imagegen.registry")
+
+KINSHIP: dict[str, dict[str, str]] = {
+    "Anima": {"Anima": "родная", "Illustrious": "обычно", "Pony": "редко",
+              "SDXL 1.0": "редко"},
+    "Illustrious": {"Illustrious": "родная", "Anima": "часто",
+                    "Pony": "редко", "SDXL 1.0": "редко"},
+    "Pony": {"Pony": "родная", "SDXL 1.0": "редко"},
+    "SDXL 1.0": {"SDXL 1.0": "родная", "Pony": "редко"},
+    "Krea 2": {"Krea 2": "родная"},
+    "Qwen": {"Qwen": "родная"},
+    "Flux.1 D": {"Flux.1 D": "родная", "Flux.1 S": "редко"},
+
+    "Flux.2 Klein 9B": {"Flux.2 Klein 9B": "родная"},
+}
+
+UNKNOWN_BASES = {"", "Other", "unknown"}
+
+NOISE_TAGS = {"base model", "model", "tool", "assets", "checkpoint", "lora",
+              "fp8", "fp32", "gguf", "48bit", "comfyui", "style"}
+
+DEFAULT_WEIGHT = 0.75
+
+STACK_BUDGET = 1.1
+
+TOOL_TAGS = {"slider", "tool", "detailer", "enhancer"}
+MAX_TOOLS = 3
+
+MAX_STACK = 6
+
+@dataclass
+class Entry:
+    """Store the metadata for a single local file."""
+    path: str
+    name: str
+    kind: str
+    size_gb: float = 0.0
+    sha256: str = ""
+
+    title: str = ""
+    version: str = ""
+    base: str = ""
+    kind_civitai: str = ""
+    triggers: list[str] = field(default_factory=list)
+    nsfw: bool = False
+
+    steps: int | None = None
+    cfg: float | None = None
+    sampler: str = ""
+    scheduler: str = ""
+    sizes: list[list[int]] = field(default_factory=list)
+
+    samples: int = 0
+
+    model_id: int = 0
+    tags: list[str] = field(default_factory=list)
+    about: str = ""
+
+    prompt_style: str = "unknown"
+    prompt_note: str = ""
+    prompt_sample: str = ""
+    gaps: list[str] = field(default_factory=list)
+
+    def is_tool(self) -> bool:
+
+        low = {str(t).lower() for t in self.tags}
+        return self.kind == "loras" and bool(low & TOOL_TAGS or "slider" in (self.title or self.name).lower())
+
+    def purpose(self) -> str:
+        """Summarize a model's purpose for the prompt catalog."""
+        useful = [t for t in self.tags if t.lower() not in NOISE_TAGS]
+        return ", ".join(useful[:5])
+
+    def line(self) -> str:
+        flag = "18+" if self.nsfw else "   "
+        setup = (f"{self.steps} шагов, CFG {self.cfg}"
+                 if self.steps else "настройки неизвестны")
+        trig = f" · «{self.triggers[0]}»" if self.triggers else ""
+        return f"{flag} {self.title or self.name} [{self.base or '?'}] {setup}{trig}"
+
+def _median_int(values: list) -> int | None:
+
+    nums = [v for v in values if isinstance(v, (int, float)) and 0 < v <= 200]
+    return int(statistics.median(nums)) if nums else None
+
+def _median_float(values: list) -> float | None:
+    nums = [v for v in values if isinstance(v, (int, float)) and 0 <= v <= 30]
+    return round(float(statistics.median(nums)), 1) if nums else None
+
+def _mode(values: list) -> str:
+    seen = [v for v in values if isinstance(v, str) and v.strip()]
+    if not seen:
+        return ""
+    return max(set(seen), key=seen.count)
+
+def entry_from_raw(record: dict) -> Entry:
+
+    entry = Entry(
+        path=record.get("path", ""),
+        name=record.get("name", ""),
+        kind=record.get("kind", ""),
+        size_gb=float(record.get("size_gb") or 0),
+        sha256=record.get("sha256", ""),
+    )
+    civitai = record.get("civitai") or {}
+    local = record.get("local") or {}
+
+    if civitai and not civitai.get("_error"):
+        model = civitai.get("model") or {}
+        entry.title = model.get("name") or ""
+        entry.version = civitai.get("name") or ""
+
+        entry.base = family(civitai.get("baseModel") or "")
+        entry.kind_civitai = model.get("type") or ""
+        entry.model_id = int(civitai.get("modelId") or 0)
+        entry.nsfw = bool(model.get("nsfw"))
+        entry.triggers = [w for w in (civitai.get("trainedWords") or []) if w]
+
+        metas = [image.get("meta") or {} for image in (civitai.get("images") or [])]
+        metas = [m for m in metas if m]
+        entry.samples = len(metas)
+        entry.steps = _median_int([m.get("steps") for m in metas])
+        entry.cfg = _median_float([m.get("cfgScale") for m in metas])
+        entry.sampler = _mode([m.get("sampler") for m in metas])
+        entry.scheduler = _mode([m.get("scheduler") for m in metas])
+        sizes: dict[tuple[int, int], int] = {}
+        for image in civitai.get("images") or []:
+            if not image.get("meta"):
+                continue
+            size = _generation_size(image["meta"], image)
+            if size:
+                sizes[size] = sizes.get(size, 0) + 1
+        entry.sizes = [list(k) for k, _ in
+                       sorted(sizes.items(), key=lambda kv: -kv[1])[:3]]
+
+        from .prompting import detect
+        texts = [m.get("prompt") for m in metas if m.get("prompt")]
+        entry.prompt_style, entry.prompt_note = detect(texts)
+        if texts:
+
+            entry.prompt_sample = " ".join(str(texts[0]).split())[:180]
+
+    if not entry.base:
+        entry.base = family(local.get("ss_base_model_version") or "")
+
+    low = entry.name.lower()
+    if not entry.base and low.startswith("moss_image"):
+        entry.base = "MOSS Image"
+        if entry.kind == "diffusion_models":
+            base_ckpt = "_base_" in low
+            entry.title = entry.title or ("MOSS-Image Base" if base_ckpt else "MOSS-Image SFT")
+            entry.steps = entry.steps or (50 if base_ckpt else 25)
+            entry.cfg = entry.cfg or (3.0 if base_ckpt else 2.5)
+            entry.sampler = entry.sampler or ("euler" if base_ckpt else "er_sde")
+        elif entry.kind == "loras":
+            entry.title = entry.title or ("MOSS-Image: правка (служебная LoRA)"
+                                          if "edit" in low else
+                                          "MOSS-Image: цвет и глубина (служебная LoRA)")
+    if not entry.triggers:
+        entry.triggers = _triggers_from_tags(local.get("ss_tag_frequency"))
+
+    if not entry.base:
+        entry.gaps.append("неизвестна базовая модель")
+    if entry.kind == "loras" and not entry.triggers:
+        entry.gaps.append("нет триггерных слов")
+    if entry.steps is None:
+        entry.gaps.append("нет параметров генерации")
+    return entry
+
+SUSPECT_META_SIDE = 640
+
+def _side_pair(w, h) -> tuple[int, int] | None:
+    if isinstance(w, int) and isinstance(h, int) and w > 0 and h > 0:
+        return (w, h)
+    return None
+
+def _generation_size(meta: dict, image: dict) -> tuple[int, int] | None:
+
+    meta_size = _side_pair(meta.get("width"), meta.get("height"))
+    real = _side_pair(image.get("width"), image.get("height"))
+    if meta_size is None:
+        return real
+    if (real is not None and max(meta_size) <= SUSPECT_META_SIDE
+            and real[0] * real[1] >= 2 * meta_size[0] * meta_size[1]):
+        return real
+    return meta_size
+
+def _triggers_from_tags(raw) -> list[str]:
+
+    try:
+        data = json.loads(raw) if isinstance(raw, str) else (raw or {})
+        counts: dict[str, int] = {}
+        for group in data.values():
+            if isinstance(group, dict):
+                for tag, n in group.items():
+                    if isinstance(n, int):
+                        counts[tag] = counts.get(tag, 0) + n
+        top = sorted(counts.items(), key=lambda kv: -kv[1])[:3]
+        return [tag for tag, n in top if n > 5 and len(tag) > 2]
+    except Exception as fault:
+        quiet.warn(_log, "registry._triggers_from_tags: %s", fault)
+        return []
+
+def _first_sentences(text: str, limit: int = 260) -> str:
+
+    clean = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", str(text or ""))).strip()
+    if not clean:
+        return ""
+    noise = re.compile(
+        r"https?://|instagram|ko-?fi|patreon|discord|boosty|twitter|buy me|"
+        r"подпишись|донат|like and|follow me", re.I)
+    parts = [p.strip() for p in re.split(r"(?<=[.!?])\s+", clean) if p.strip()]
+    useful = [p for p in parts if not noise.search(p)]
+    body = " ".join(useful) if useful else clean
+    if len(body) <= limit:
+        return body
+    cut = body[:limit]
+    stop = max(cut.rfind(". "), cut.rfind("! "), cut.rfind("? "))
+    return (cut[:stop + 1] if stop > limit // 2 else cut).strip() + "…"
+
+def compatible(lora_base: str, model_base: str) -> str:
+
+    lora_base, model_base = family(lora_base), family(model_base)
+    if lora_base in UNKNOWN_BASES or model_base in UNKNOWN_BASES:
+        return "неизвестно"
+    if lora_base == model_base:
+        return "родная"
+    known = KINSHIP.get(lora_base)
+    if known is None:
+
+        return "неизвестно"
+    return known.get(model_base, "нет")
+
+class Registry:
+    """Persist the model registry for frequent reads and occasional updates."""
+
+    def __init__(self, path: Path):
+        self.path = Path(path)
+        self.entries: list[Entry] = []
+
+    def include_checkpoint(self, roots, selected):
+        from ely.core.image_checkpoint import local_checkpoint
+
+        path, kind, local = local_checkpoint(roots, selected)
+        for entry in self.entries:
+            if Path(entry.path) == path and entry.kind == kind:
+                return entry.name
+        if any(e.name.casefold() == path.name.casefold() and Path(e.path).is_file()
+               for e in self.entries if e.kind in ("checkpoints", "diffusion_models")):
+            raise ValueError("Duplicate checkpoint name in the library")
+        entry = entry_from_raw({
+            "path": str(path), "name": path.name, "kind": kind,
+            "size_gb": round(path.stat().st_size / 2**30, 3), "local": local,
+        })
+        self.entries.append(entry)
+        return entry.name
+
+    def load(self) -> int:
+        if not self.path.exists():
+            return 0
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+            if not isinstance(data, dict) or not isinstance(data.get("entries"), list):
+                raise ValueError("некорректная структура реестра")
+            entries = [Entry(**item) for item in data["entries"]]
+            for entry in entries:
+                entry.base = family(entry.base)
+            if any(not all(isinstance(v, str) and v for v in (e.path, e.name, e.kind)) for e in entries):
+                raise ValueError("некорректная запись реестра")
+        except (TypeError, ValueError, OSError) as error:
+            _log.warning("Не удалось загрузить реестр: %s", error)
+            return 0
+        self.entries = entries
+        return len(self.entries)
+
+    def forget_missing(self, folders: set[Path] | None = None, *, save: bool = True) -> int:
+
+        alive: list[Entry] = []
+        gone: list[Entry] = []
+        for entry in self.entries:
+            path = Path(entry.path)
+            if folders is not None and path.parent not in folders:
+                alive.append(entry)
+                continue
+            try:
+                path.stat()
+            except FileNotFoundError:
+                gone.append(entry)
+                continue
+            except OSError as error:
+                _log.warning("Файл временно недоступен: %s", error)
+            alive.append(entry)
+        if gone:
+            _log.warning("в реестре %d записей без файлов, забываю: %s",
+                         len(gone), ", ".join(e.name for e in gone[:6]))
+            previous, self.entries = self.entries, alive
+            try:
+                if save:
+                    self.save()
+            except OSError as error:
+                self.entries = previous
+                _log.warning("почищенный реестр не сохранился: %s", error)
+        return len(self.entries)
+
+    def present(self) -> list[Entry]:
+
+        alive = [e for e in self.entries if Path(e.path).exists()]
+        return alive or list(self.entries)
+
+    def save(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        payload = {"version": 1, "entries": [asdict(e) for e in self.entries]}
+
+        with tempfile.TemporaryDirectory(dir=self.path.parent) as temp:
+            tmp = Path(temp) / self.path.name
+            tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
+            tmp.replace(self.path)
+
+    def build_from_raw(self, *paths: Path, cards: Path | None = None) -> int:
+
+        by_id: dict[int, dict] = {}
+        if cards and Path(cards).exists():
+            for line in Path(cards).read_text(encoding="utf-8").splitlines():
+                try:
+                    card = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(card, dict) and isinstance(card.get("modelId"), int):
+                    by_id[card["modelId"]] = card
+        seen: set[str] = set()
+        entries: list[Entry] = []
+        for source in paths:
+            if not Path(source).exists():
+                continue
+            for line in reversed(Path(source).read_text(encoding="utf-8").splitlines()):
+                try:
+                    record = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if not isinstance(record, dict) or not all(
+                    isinstance(record.get(k), str) and record[k] for k in ("path", "name", "kind")
+                ) or record["path"] in seen:
+                    continue
+                try:
+                    entry = entry_from_raw(record)
+                except (ValueError, TypeError, AttributeError, OverflowError) as error:
+                    _log.warning("Пропущена неверная запись реестра: %s", error)
+                    continue
+                seen.add(entry.path)
+                card = by_id.get(entry.model_id)
+                if card:
+                    entry.tags = [t for t in (card.get("tags") or []) if t]
+                    entry.about = _first_sentences(card.get("description") or "")
+                entries.append(entry)
+        self.entries = sorted(entries, key=lambda e: (e.kind, e.name))
+        return len(self.entries)
+
+    def models(self, usable_only: bool = True) -> list[Entry]:
+
+        from .parts import workflow_only
+        out = [e for e in self.present()
+               if e.kind in ("checkpoints", "diffusion_models")]
+        if usable_only:
+            out = [e for e in out if not workflow_only(e.name)]
+        return out
+
+    def loras(self, base: str = "", allow_nsfw: bool = True) -> list[Entry]:
+
+        out = []
+        seen_hashes: set[str] = set()
+        for entry in self.present():
+            if entry.kind != "loras":
+                continue
+            if entry.nsfw and not allow_nsfw:
+                continue
+            if base and compatible(entry.base, base) in ("нет", "редко"):
+                continue
+
+            digest = entry.sha256.lower()
+            if digest and digest in seen_hashes:
+                continue
+            if digest:
+                seen_hashes.add(digest)
+            out.append(entry)
+        return out
+
+    def stack_ok(self, chosen: list[Entry], weights: list[float]) -> tuple[bool, str]:
+        """Check the number and combined weight of automatically stacked LoRAs."""
+        if len(chosen) > MAX_STACK:
+            return False, f"больше {MAX_STACK} LoRA разом начинают спорить"
+        total = sum(weights)
+        if total > STACK_BUDGET:
+            return False, (f"суммарный вес {total:.2f} выше {STACK_BUDGET}: "
+                           f"картинка развалится")
+        return True, "ок"

@@ -1,0 +1,6 @@
+name = "logwatch"
+version = "0.1.0"
+description = "Review logs and group recurring incidents"
+provides = ["tool:log_review", "tool:log_search"]
+permissions = []
+enabled = true

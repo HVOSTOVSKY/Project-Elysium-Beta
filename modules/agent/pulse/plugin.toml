@@ -1,0 +1,6 @@
+name = "pulse"
+version = "0.1.0"
+description = "Summarize recent project activity"
+provides = ["service:pulse", "hook:prompt.build", "tool:project_pulse"]
+permissions = ["shell", "fs_read"]
+enabled = true

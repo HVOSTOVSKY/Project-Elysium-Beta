@@ -1,0 +1,5 @@
+name = "stt"
+version = "1.0.0"
+description = "Offline speech recognition"
+enabled = true
+provides = ["service:stt", "tool:transcribe_audio"]

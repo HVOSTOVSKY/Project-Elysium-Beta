@@ -1,0 +1,6 @@
+name = "watchdog"
+version = "0.1.0"
+description = "Monitor system health and scheduled checks"
+provides = ["service:watchdog", "tool:health_report"]
+permissions = []
+enabled = true

@@ -1,0 +1,6 @@
+name = "toolbox"
+version = "0.1.0"
+description = "Discover available tools by task"
+provides = ["tool:tool_search"]
+permissions = []
+enabled = true

@@ -1,0 +1,153 @@
+import { Theme } from "theme.slint";
+import { Button } from "widgets.slint";
+import { ImField, Pick, IconBtn } from "imagine-kit.slint";
+
+export struct MemRow { addr: string, value: string, frozen: bool }
+export struct MemShort { id: string, label: string, value: string }
+
+export global Mem {
+    in-out property <bool> busy;            // Waiting for the daemon
+    in-out property <bool> offline;         // Game launched outside the Play action
+    in-out property <bool> locked;          // Read-only for online games or anti-cheat protection
+    in-out property <string> status;
+    in-out property <string> job;           // Pass-through
+    in-out property <float> job-frac;
+    in-out property <int> count;
+    in-out property <string> type-label;
+    in-out property <string> proc;          // Process name and memory size
+    in-out property <bool> many-procs;
+    in-out property <string> value;         // Numeric value
+    in-out property <int> kind;             // 0 automatic, 1 integer, 2 large integer, 3 fractional, 4 double precision, 5 JS
+    in-out property <string> put;           // New value for the selected operation
+    in-out property <string> label;         // Session
+    in-out property <[MemRow]> rows;
+    in-out property <[MemShort]> shorts;
+    callback act(string, string);
+}
+
+component Row inherits Rectangle {
+    in property <MemRow> r;
+    height: 44px;
+    border-radius: 10px;
+    background: r.frozen ? Theme.accent.with-alpha(0.12) : Theme.panel;
+    border-width: 1px;
+    border-color: r.frozen ? Theme.accent.with-alpha(0.5) : Theme.line;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 5px;
+        spacing: 8px;
+        Text { text: r.addr; color: Theme.faint; font-size: 12px; font-family: "monospace"; vertical-alignment: center; width: 150px; }
+        Text { text: r.value; color: Theme.ink; font-size: 14px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+        if !Mem.locked: IconBtn {
+            y: 5px;
+            d: "M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z";
+            about: "Записать сюда новое значение (поле над списком)";
+            clicked => { Mem.act("write", r.addr); }
+        }
+        if !Mem.locked: IconBtn {
+            y: 5px;
+            on: r.frozen;
+            d: "M7 11V7a5 5 0 0110 0v4M5 11h14v10H5z";
+            about: r.frozen ? "Отпустить" : "Держать: новое значение, а если поле пустое — нынешнее";
+            clicked => { Mem.act(r.frozen ? "unfreeze" : "freeze", r.addr); }
+        }
+    }
+}
+
+component Short inherits Rectangle {
+    in property <MemShort> k;
+    height: 44px;
+    border-radius: 10px;
+    background: Theme.accent.with-alpha(0.08);
+    border-width: 1px;
+    border-color: Theme.accent.with-alpha(0.4);
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 5px;
+        spacing: 8px;
+        Text { text: k.label; color: Theme.ink; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+        Text { text: k.value; color: Theme.dim; font-size: 13px; vertical-alignment: center; }
+        ImField { y: 5px; width: 120px; hint: "новое — Enter"; value: ""; commit(t) => { Mem.act("shortcut", k.id + "\n" + t); } }
+    }
+}
+
+export component MemPanel inherits VerticalLayout {
+    spacing: 10px;
+    Text { text: Mem.status; color: Mem.offline ? Theme.gold : Theme.dim; font-size: 12.5px; wrap: word-wrap; }
+    if Mem.offline: HorizontalLayout {
+        alignment: start;
+        Button { text: "Проверить снова"; small: true; kind: "ghost"; clicked => { Mem.act("state", ""); } }
+    }
+    if Mem.job != "": HorizontalLayout {
+        spacing: 10px;
+        Rectangle {
+            horizontal-stretch: 1;
+            height: 8px;
+            y: 9px;
+            border-radius: 4px;
+            background: Theme.panel;
+            Rectangle { x: 0; width: parent.width * max(0.03, Mem.job-frac); height: parent.height; border-radius: 4px; background: Theme.accent; }
+        }
+        Text { text: Mem.job; color: Theme.faint; font-size: 12px; vertical-alignment: center; }
+        Button { text: "Отменить"; small: true; kind: "ghost"; clicked => { Mem.act("cancel", ""); } }
+    }
+    if !Mem.offline: HorizontalLayout {
+        spacing: 8px;
+        ImField {
+            width: 180px;
+            hint: "число из игры — Enter";
+            value: Mem.value;
+            edit(t) => { Mem.value = t; }
+            commit(t) => { Mem.act("find", t); }
+        }
+        Button {
+            text: Mem.count > 0 ? "Отсеять" : "Найти";
+            small: true;
+            about: Mem.count > 0 ? "Оставить адреса, где сейчас это число" : "Найти это число во всей памяти игры";
+            clicked => { Mem.act("find", Mem.value); }
+        }
+        if Mem.count > 0: Button { text: "Новый поиск"; small: true; kind: "ghost"; clicked => { Mem.act("new", Mem.value); } }
+        if Mem.count > 0: Button { text: "Сброс"; small: true; kind: "ghost"; clicked => { Mem.act("reset", ""); } }
+        Rectangle { horizontal-stretch: 1; }
+        if Mem.many-procs: Button { text: "Другой процесс"; small: true; kind: "ghost"; about: "У игры несколько процессов — искать в следующем"; clicked => { Mem.act("pick", ""); } }
+        Text { text: Mem.proc; color: Theme.faint; font-size: 12px; vertical-alignment: center; }
+    }
+    if !Mem.offline && Mem.count == 0: HorizontalLayout {
+        spacing: 6px;
+        alignment: start;
+        Text { text: "Как хранится:"; color: Theme.faint; font-size: 12px; vertical-alignment: center; }
+        Pick { text: "угадать"; on: Mem.kind == 0; clicked => { Mem.kind = 0; } }
+        Pick { text: "целое"; on: Mem.kind == 1; clicked => { Mem.kind = 1; } }
+        Pick { text: "большое целое"; on: Mem.kind == 2; clicked => { Mem.kind = 2; } }
+        Pick { text: "дробное"; on: Mem.kind == 3; clicked => { Mem.kind = 3; } }
+        Pick { text: "дробное точное"; on: Mem.kind == 4; clicked => { Mem.kind = 4; } }
+        Pick { text: "число JS (NW.js)"; on: Mem.kind == 5; clicked => { Mem.kind = 5; } }
+    }
+    if !Mem.offline && Mem.count > 0: HorizontalLayout {
+        spacing: 6px;
+        alignment: start;
+        Text { text: "Без точного числа:"; color: Theme.faint; font-size: 12px; vertical-alignment: center; }
+        Pick { text: "запомнить"; clicked => { Mem.act("compare", "snap"); } }
+        Pick { text: "выросло"; clicked => { Mem.act("compare", "up"); } }
+        Pick { text: "уменьшилось"; clicked => { Mem.act("compare", "down"); } }
+        Pick { text: "изменилось"; clicked => { Mem.act("compare", "changed"); } }
+        Pick { text: "не изменилось"; clicked => { Mem.act("compare", "same"); } }
+    }
+    if !Mem.offline && Mem.count > 0: HorizontalLayout {
+        spacing: 8px;
+        Text {
+            text: "НАЙДЕНО: " + Mem.count + " · " + Mem.type-label + (Mem.count > Mem.rows.length ? " · показаны первые " + Mem.rows.length : "");
+            font-size: 11px; letter-spacing: 1.2px; color: Theme.faint; vertical-alignment: center; horizontal-stretch: 1;
+        }
+        if !Mem.locked: ImField { width: 150px; hint: "новое значение"; value: Mem.put; edit(t) => { Mem.put = t; } }
+        if !Mem.locked && Mem.count <= 50: Button { text: "Во все"; small: true; kind: "ghost"; about: "Записать новое значение во все найденные адреса"; clicked => { Mem.act("write_all", Mem.put); } }
+    }
+    for r in (Mem.offline ? [] : Mem.rows): Row { r: r; }
+    if !Mem.offline && !Mem.locked && Mem.count == 1: HorizontalLayout {
+        spacing: 8px;
+        ImField { horizontal-stretch: 1; hint: "что это за число (золото, здоровье) — кнопка на эту сессию, Элиза запомнит"; value: Mem.label; edit(t) => { Mem.label = t; } commit(t) => { Mem.act("remember", t); } }
+        Button { text: "Сделать кнопкой"; small: true; clicked => { Mem.act("remember", Mem.label); } }
+    }
+    if Mem.shorts.length > 0: Text { text: "КНОПКИ СЕССИИ"; font-size: 11px; letter-spacing: 1.2px; color: Theme.faint; }
+    for k in Mem.shorts: Short { k: k; }
+}

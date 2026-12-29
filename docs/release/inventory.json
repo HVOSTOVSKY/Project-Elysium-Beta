@@ -1,0 +1,722 @@
+{
+  "areas": {
+    "bundled_skills": {
+      "bytes": 1642570,
+      "files": 122,
+      "host_assumptions": 3,
+      "llama_specific": 6,
+      "private_ids": 10,
+      "russian_strings": 122,
+      "telegram": 12,
+      "user_path": 3
+    },
+    "desktop": {
+      "bytes": 12075874,
+      "files": 284,
+      "host_assumptions": 10,
+      "private_ids": 15,
+      "russian_strings": 240,
+      "telegram": 10,
+      "user_path": 3
+    },
+    "docs": {
+      "bytes": 1725621,
+      "files": 29,
+      "host_assumptions": 6,
+      "llama_specific": 1,
+      "private_ids": 2,
+      "russian_strings": 28,
+      "speech": 1,
+      "telegram": 12,
+      "user_path": 4
+    },
+    "ely": {
+      "bytes": 776992,
+      "files": 56,
+      "host_assumptions": 4,
+      "llama_specific": 11,
+      "private_ids": 2,
+      "russian_strings": 55,
+      "telegram": 20,
+      "user_path": 1
+    },
+    "evals": {
+      "bytes": 36197,
+      "files": 10,
+      "russian_strings": 9
+    },
+    "gamesmith": {
+      "bytes": 1301282,
+      "files": 114,
+      "host_assumptions": 34,
+      "private_ids": 7,
+      "russian_strings": 108,
+      "user_path": 3
+    },
+    "plugins/abilities": {
+      "bytes": 21884,
+      "files": 2,
+      "russian_strings": 2,
+      "telegram": 1
+    },
+    "plugins/affect": {
+      "bytes": 19390,
+      "files": 3,
+      "llama_specific": 1,
+      "russian_strings": 3
+    },
+    "plugins/briefing": {
+      "bytes": 40044,
+      "files": 2,
+      "russian_strings": 2,
+      "telegram": 1
+    },
+    "plugins/codemap": {
+      "bytes": 33807,
+      "files": 4,
+      "russian_strings": 4,
+      "telegram": 1
+    },
+    "plugins/comfyui": {
+      "bytes": 116651,
+      "files": 2,
+      "host_assumptions": 1,
+      "llama_specific": 1,
+      "russian_strings": 2,
+      "telegram": 1
+    },
+    "plugins/daily": {
+      "bytes": 17868,
+      "files": 2,
+      "russian_strings": 2,
+      "telegram": 1
+    },
+    "plugins/design": {
+      "bytes": 133136,
+      "files": 13,
+      "private_ids": 1,
+      "russian_strings": 13
+    },
+    "plugins/desktop": {
+      "bytes": 180659,
+      "files": 9,
+      "host_assumptions": 4,
+      "llama_specific": 1,
+      "russian_strings": 9,
+      "telegram": 1,
+      "user_path": 1
+    },
+    "plugins/engine": {
+      "bytes": 73994,
+      "files": 8,
+      "host_assumptions": 1,
+      "llama_specific": 6,
+      "russian_strings": 8
+    },
+    "plugins/fs": {
+      "bytes": 17096,
+      "files": 2,
+      "russian_strings": 2
+    },
+    "plugins/git": {
+      "bytes": 12946,
+      "files": 2,
+      "russian_strings": 2
+    },
+    "plugins/gm": {
+      "bytes": 15389859,
+      "credential_review": 2,
+      "files": 860,
+      "host_assumptions": 1,
+      "llama_specific": 7,
+      "private_ids": 5,
+      "russian_strings": 859,
+      "telegram": 75
+    },
+    "plugins/goals": {
+      "bytes": 103243,
+      "files": 9,
+      "russian_strings": 9,
+      "telegram": 3
+    },
+    "plugins/governor": {
+      "bytes": 7141,
+      "files": 2,
+      "host_assumptions": 1,
+      "llama_specific": 1,
+      "russian_strings": 2
+    },
+    "plugins/habits": {
+      "bytes": 27568,
+      "files": 2,
+      "russian_strings": 2,
+      "telegram": 1
+    },
+    "plugins/imagegen": {
+      "bytes": 781054,
+      "files": 55,
+      "host_assumptions": 4,
+      "llama_specific": 1,
+      "private_ids": 1,
+      "russian_strings": 55,
+      "telegram": 2,
+      "user_path": 1
+    },
+    "plugins/local_web": {
+      "bytes": 1109007,
+      "files": 54,
+      "host_assumptions": 2,
+      "llama_specific": 2,
+      "russian_strings": 39,
+      "speech": 1,
+      "telegram": 17,
+      "user_path": 1
+    },
+    "plugins/logwatch": {
+      "bytes": 13842,
+      "files": 3,
+      "russian_strings": 3
+    },
+    "plugins/mcp": {
+      "bytes": 13364,
+      "files": 2,
+      "russian_strings": 2
+    },
+    "plugins/memory": {
+      "bytes": 416758,
+      "files": 20,
+      "host_assumptions": 2,
+      "llama_specific": 3,
+      "private_ids": 1,
+      "russian_strings": 20,
+      "telegram": 1,
+      "user_path": 1
+    },
+    "plugins/miniapp": {
+      "bytes": 557387,
+      "files": 23,
+      "private_ids": 1,
+      "russian_strings": 14,
+      "telegram": 9
+    },
+    "plugins/models": {
+      "bytes": 37604,
+      "files": 2,
+      "host_assumptions": 1,
+      "llama_specific": 2,
+      "russian_strings": 2,
+      "telegram": 1
+    },
+    "plugins/music": {
+      "bytes": 477128,
+      "files": 39,
+      "host_assumptions": 2,
+      "private_ids": 1,
+      "russian_strings": 39,
+      "telegram": 1,
+      "user_path": 2
+    },
+    "plugins/pulse": {
+      "bytes": 20649,
+      "files": 2,
+      "russian_strings": 2,
+      "telegram": 1
+    },
+    "plugins/research": {
+      "bytes": 27945,
+      "files": 2,
+      "russian_strings": 2
+    },
+    "plugins/router": {
+      "bytes": 48297,
+      "files": 4,
+      "llama_specific": 1,
+      "russian_strings": 4
+    },
+    "plugins/rss": {
+      "bytes": 12420,
+      "files": 3,
+      "russian_strings": 3
+    },
+    "plugins/sandbox": {
+      "bytes": 59478,
+      "files": 5,
+      "host_assumptions": 2,
+      "russian_strings": 5,
+      "telegram": 2
+    },
+    "plugins/scheduler": {
+      "bytes": 23275,
+      "files": 2,
+      "russian_strings": 2,
+      "telegram": 1
+    },
+    "plugins/selfdev": {
+      "bytes": 49898,
+      "files": 9,
+      "private_ids": 1,
+      "russian_strings": 9,
+      "telegram": 1
+    },
+    "plugins/shell": {
+      "bytes": 22048,
+      "files": 2,
+      "russian_strings": 2
+    },
+    "plugins/sims": {
+      "bytes": 16080,
+      "files": 2,
+      "russian_strings": 2
+    },
+    "plugins/skills": {
+      "bytes": 106866,
+      "files": 6,
+      "llama_specific": 1,
+      "russian_strings": 6,
+      "telegram": 2
+    },
+    "plugins/stt": {
+      "bytes": 13102,
+      "files": 4,
+      "russian_strings": 4,
+      "speech": 4,
+      "telegram": 2
+    },
+    "plugins/studios": {
+      "bytes": 27955,
+      "files": 4,
+      "private_ids": 1,
+      "russian_strings": 4
+    },
+    "plugins/telegram": {
+      "bytes": 1053785,
+      "files": 34,
+      "host_assumptions": 4,
+      "private_ids": 1,
+      "russian_strings": 34,
+      "telegram": 30
+    },
+    "plugins/tom": {
+      "bytes": 7383,
+      "files": 2,
+      "russian_strings": 2
+    },
+    "plugins/toolbox": {
+      "bytes": 12724,
+      "files": 2,
+      "russian_strings": 2
+    },
+    "plugins/trace": {
+      "bytes": 21381,
+      "files": 2,
+      "russian_strings": 2
+    },
+    "plugins/traits": {
+      "bytes": 21169,
+      "files": 4,
+      "russian_strings": 4
+    },
+    "plugins/tts": {
+      "bytes": 54426,
+      "files": 6,
+      "russian_strings": 6,
+      "speech": 1
+    },
+    "plugins/verify": {
+      "bytes": 217749,
+      "files": 14,
+      "host_assumptions": 1,
+      "russian_strings": 14,
+      "telegram": 1
+    },
+    "plugins/video": {
+      "bytes": 80325,
+      "files": 13,
+      "host_assumptions": 1,
+      "llama_specific": 1,
+      "private_ids": 1,
+      "russian_strings": 12
+    },
+    "plugins/voice": {
+      "bytes": 9238,
+      "files": 2,
+      "russian_strings": 2
+    },
+    "plugins/watchdog": {
+      "bytes": 37889,
+      "files": 3,
+      "host_assumptions": 1,
+      "llama_specific": 2,
+      "russian_strings": 3,
+      "telegram": 1
+    },
+    "plugins/web": {
+      "bytes": 60877,
+      "files": 4,
+      "host_assumptions": 1,
+      "llama_specific": 1,
+      "russian_strings": 4
+    },
+    "plugins/will": {
+      "bytes": 158215,
+      "files": 14,
+      "russian_strings": 14,
+      "telegram": 5
+    },
+    "root": {
+      "bytes": 2691658,
+      "files": 15,
+      "host_assumptions": 8,
+      "llama_specific": 5,
+      "private_ids": 3,
+      "russian_strings": 13,
+      "speech": 2,
+      "telegram": 9,
+      "user_path": 4
+    },
+    "scripts": {
+      "bytes": 1964,
+      "files": 1,
+      "host_assumptions": 1,
+      "russian_strings": 1
+    },
+    "systemd": {
+      "bytes": 3293,
+      "files": 3,
+      "host_assumptions": 1,
+      "llama_specific": 1,
+      "russian_strings": 3,
+      "telegram": 2
+    },
+    "tasks": {
+      "bytes": 8538684,
+      "files": 26,
+      "host_assumptions": 4,
+      "private_ids": 1,
+      "russian_strings": 5,
+      "telegram": 2,
+      "user_path": 1
+    },
+    "tests": {
+      "bytes": 4116306,
+      "credential_review": 1,
+      "files": 447,
+      "host_assumptions": 99,
+      "llama_specific": 34,
+      "private_ids": 20,
+      "russian_strings": 443,
+      "speech": 2,
+      "telegram": 144,
+      "user_path": 10
+    },
+    "tools": {
+      "bytes": 785074,
+      "files": 89,
+      "host_assumptions": 29,
+      "llama_specific": 14,
+      "private_ids": 4,
+      "russian_strings": 86,
+      "telegram": 10,
+      "user_path": 5
+    }
+  },
+  "flags": {
+    "credential_review": 3,
+    "host_assumptions": 228,
+    "llama_specific": 103,
+    "private_ids": 78,
+    "russian_strings": 2352,
+    "speech": 11,
+    "telegram": 383,
+    "user_path": 40
+  },
+  "plugin_manifests": {
+    "plugins/abilities": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/affect": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/briefing": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/codemap": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/comfyui": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/daily": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/design": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/desktop": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/engine": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/fs": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/git": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/gm": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/goals": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/governor": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/habits": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/imagegen": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/local_web": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/logwatch": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/mcp": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/memory": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/miniapp": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/models": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/music": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/pulse": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/research": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/router": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/rss": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/sandbox": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/scheduler": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/selfdev": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/shell": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/sims": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/skills": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/stt": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/studios": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/telegram": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/tom": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/toolbox": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/trace": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/traits": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/tts": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/verify": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/video": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/voice": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/watchdog": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/web": {
+      "enabled": true,
+      "requires": []
+    },
+    "plugins/will": {
+      "enabled": true,
+      "requires": []
+    }
+  },
+  "scope": "Tracked snapshot, before public selection. Counts describe files requiring review, not confirmed leaks.",
+  "static_plugin_edges": {
+    "ely": [
+      "gm",
+      "skills"
+    ],
+    "evals": [
+      "governor",
+      "memory",
+      "selfdev",
+      "traits",
+      "verify",
+      "voice",
+      "will"
+    ],
+    "plugins/briefing": [
+      "rss",
+      "verify"
+    ],
+    "plugins/comfyui": [
+      "imagegen"
+    ],
+    "plugins/gm": [
+      "imagegen"
+    ],
+    "plugins/imagegen": [
+      "comfyui"
+    ],
+    "plugins/local_web": [
+      "gm",
+      "tts"
+    ],
+    "plugins/telegram": [
+      "gm",
+      "imagegen",
+      "sandbox",
+      "scheduler",
+      "tts"
+    ],
+    "plugins/toolbox": [
+      "memory"
+    ],
+    "tests": [
+      "abilities",
+      "affect",
+      "briefing",
+      "codemap",
+      "comfyui",
+      "design",
+      "desktop",
+      "engine",
+      "fs",
+      "gm",
+      "goals",
+      "governor",
+      "imagegen",
+      "local_web",
+      "logwatch",
+      "mcp",
+      "memory",
+      "miniapp",
+      "models",
+      "music",
+      "pulse",
+      "research",
+      "router",
+      "rss",
+      "sandbox",
+      "scheduler",
+      "selfdev",
+      "shell",
+      "skills",
+      "stt",
+      "studios",
+      "telegram",
+      "tom",
+      "trace",
+      "traits",
+      "tts",
+      "verify",
+      "video",
+      "watchdog",
+      "web",
+      "will"
+    ],
+    "tools": [
+      "engine",
+      "gm",
+      "imagegen",
+      "memory",
+      "telegram",
+      "will"
+    ]
+  },
+  "totals": {
+    "binary": 60,
+    "excluded_tree_or_link": 21,
+    "files": 2461
+  }
+}

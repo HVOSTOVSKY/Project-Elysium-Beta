@@ -1,0 +1,6 @@
+name = "abilities"
+version = "0.1.0"
+description = "Discover available tools, clients and installed features"
+provides = ["hook:prompt.build", "tool:my_abilities"]
+permissions = ["shell"]
+enabled = true

@@ -1,0 +1,143 @@
+import { Theme } from "theme.slint";
+import { Button, Icon } from "widgets.slint";
+
+export struct StudioAsset {
+    uid: string, title: string, detail: string, kind: string, file-size: string,
+    design: bool, music: bool, video: bool, imagine: bool,
+}
+
+export global StudioFiles {
+    in-out property <[StudioAsset]> rows;
+    in-out property <int> total;
+    in-out property <int> offset;
+    in-out property <int> source;
+    in-out property <bool> loading;
+    in-out property <bool> sending;
+    in-out property <string> error;
+    callback load(int, int);
+    callback send(string, string);
+}
+
+component AssetRow inherits Rectangle {
+    in property <StudioAsset> item;
+    in property <bool> selected;
+    callback pick;
+    callback reveal;
+    property <color> tint: item.kind == "image" ? Theme.accent : item.kind == "audio" ? Theme.rose : Theme.teal;
+    accessible-role: button;
+    accessible-label: item.title + ", " + item.detail + ", " + item.file-size + (selected ? ", выбран" : "");
+    accessible-action-default => { root.pick(); }
+    height: 64px;
+    border-radius: 10px;
+    border-color: keys.has-focus ? Theme.ink : selected ? Theme.accent : transparent;
+    border-width: keys.has-focus ? 2px : 1px;
+    background: selected ? Theme.accent.with-alpha(0.14) : touch.has-hover ? Theme.hover : transparent;
+    Icon {
+        x: 16px; y: 21px; tint: root.tint;
+        d: root.item.kind == "image" ? "M3 4h18v16H3zM3 17l5-6 5 5 3-3 5 5M15 8h1"
+            : root.item.kind == "audio" ? "M3 10v4M7 6v12M12 3v18M17 7v10M21 10v4"
+            : "M3 5h18v14H3zM10 9l5 3-5 3z";
+    }
+    Text { x: 52px; y: 10px; width: root.width - 174px; text: root.item.title;
+        color: Theme.ink; font-weight: 600; font-size: 15px; overflow: elide; }
+    Text { x: 52px; y: 34px; width: root.width - 112px; text: root.item.detail;
+        color: Theme.dim; font-size: 13px; overflow: elide; }
+    Text { x: root.width - 120px; y: 12px; width: 76px; horizontal-alignment: right;
+        text: root.item.file-size; color: Theme.dim; font-size: 13px; }
+    if selected: Icon { x: root.width - 34px; y: 21px; d: "M4 12l5 5 11-11"; tint: Theme.accent; }
+
+    keys := FocusScope {
+        focus-changed-event => { if self.has-focus { root.reveal(); } }
+        key-pressed(e) => {
+            if e.text == Key.Return || e.text == " " { root.pick(); return accept; }
+            reject
+        }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { keys.focus(); root.pick(); } }
+}
+
+export component StudioExchange inherits Rectangle {
+    property <bool> busy: StudioFiles.loading || StudioFiles.sending;
+    property <int> current: 0;
+    property <StudioAsset> item: StudioFiles.rows[current];
+    property <bool> compact: root.width < 660px;
+    property <length> inset: compact ? 12px : 24px;
+    property <length> list-top: compact ? 140px : 104px;
+    property <length> footer: compact ? 154px : 124px;
+    property <bool> loading: StudioFiles.loading;
+    changed loading => { if self.loading { root.current = 0; list.content-y = 0px; } }
+    Text { x: root.inset; y: 16px; font-family: Theme.display-font; font-size: 26px; color: Theme.ink; text: "Обмен файлами"; }
+    Button {
+        x: root.width - self.width - root.inset; y: 20px;
+        small: true; kind: "ghost"; text: "Обновить"; enabled: !root.busy;
+        clicked => { StudioFiles.load(StudioFiles.source, 0); }
+    }
+    for label[i] in ["Все", "Imagine", "Музыка", "Видео", "Ирида", "Игры"]: Button {
+        property <int> cols: root.compact ? 3 : 6;
+        small: true;
+        text: label;
+        kind: StudioFiles.source == i ? "primary" : "ghost";
+        enabled: !root.busy;
+        width: min(120px, (root.width - 2 * root.inset + 8px) / self.cols - 8px);
+        x: root.inset + Math.mod(i, self.cols) * (self.width + 8px);
+        y: 60px + Math.floor(i / self.cols) * 38px;
+        clicked => { StudioFiles.load(i, 0); }
+    }
+    list := Flickable {
+        x: root.inset; y: root.list-top;
+        width: root.width - 2 * root.inset;
+        height: max(64px, root.height - root.list-top - root.footer);
+        content-height: max(self.height, StudioFiles.rows.length * 68px);
+        for entry[i] in StudioFiles.rows: AssetRow {
+            y: i * 68px; width: list.width;
+            item: entry; selected: root.current == i;
+            pick => { if !root.busy { root.current = i; StudioFiles.error = ""; } }
+            reveal => { list.content-y = clamp(list.content-y, -self.y, list.height - self.y - self.height); }
+        }
+    }
+    if StudioFiles.rows.length == 0: Text {
+        x: list.x; y: list.y; width: list.width; height: list.height;
+        horizontal-alignment: center; vertical-alignment: center; wrap: word-wrap;
+        font-size: 15px; color: StudioFiles.error == "" ? Theme.dim : Theme.red;
+        text: root.loading ? "Загружаю файлы…" : StudioFiles.error != "" ? StudioFiles.error
+            : StudioFiles.source == 5 ? "Нет доступных обложек GameSmith."
+            : "Здесь появятся готовые изображения, рендеры и экспортированные ролики.";
+    }
+    Rectangle { x: list.x; y: list.y + list.height; width: list.width; height: 1px; background: Theme.line; }
+    Text {
+        x: root.inset; y: root.height - root.footer + 14px; width: list.width - 174px;
+        color: Theme.dim; font-size: 13px; overflow: elide;
+        text: StudioFiles.total > 0 ? (StudioFiles.offset + 1) + "–" + (StudioFiles.offset + StudioFiles.rows.length) + " из " + StudioFiles.total : "";
+    }
+    if StudioFiles.total > 24 || StudioFiles.offset > 0: HorizontalLayout {
+        x: root.width - self.width - root.inset; y: root.height - root.footer + 8px;
+        width: 164px; height: 30px; spacing: 8px;
+        Button { small: true; kind: "ghost"; text: "Назад"; enabled: !root.busy && StudioFiles.offset > 0;
+            clicked => { StudioFiles.load(StudioFiles.source, max(0, StudioFiles.offset - 24)); } }
+        Button { small: true; kind: "ghost"; text: "Далее"; enabled: !root.busy && StudioFiles.offset + 24 < StudioFiles.total;
+            clicked => { StudioFiles.load(StudioFiles.source, StudioFiles.offset + 24); } }
+    }
+    if StudioFiles.rows.length > 0: VerticalLayout {
+        x: root.inset; y: root.height - root.footer + 42px; width: list.width;
+        height: root.footer - 54px; spacing: 8px;
+        Text {
+            text: StudioFiles.sending ? "Передаю файл…" : StudioFiles.error != "" ? StudioFiles.error :
+                root.item.kind == "image" ? "Использовать копию изображения" :
+                root.item.kind == "video" ? "Добавить ролик в монтаж или извлечь дорожку в WAV" : "Использовать копию аудио";
+            font-size: 14px; color: StudioFiles.error == "" ? Theme.ink : Theme.red;
+            overflow: elide; wrap: word-wrap;
+        }
+        HorizontalLayout {
+            spacing: 8px; height: 40px;
+            if root.item.design: Button { text: root.compact ? "В Ириду" : "Создать макет"; enabled: !root.busy;
+                clicked => { StudioFiles.send(root.item.uid, "design"); } }
+            if root.item.music: Button { text: root.item.kind == "video" ? "Извлечь звук" : "В сэмплы Эвтерпы"; enabled: !root.busy;
+                clicked => { StudioFiles.send(root.item.uid, "music"); } }
+            if root.item.imagine: Button { text: root.compact ? "Образец" : "Образец в Imagine"; kind: "ghost"; enabled: !root.busy;
+                clicked => { StudioFiles.send(root.item.uid, "imagine"); } }
+            if root.item.video: Button { text: "В монтаж"; kind: "ghost"; enabled: !root.busy;
+                clicked => { StudioFiles.send(root.item.uid, "video"); } }
+            Rectangle { horizontal-stretch: 1; }
+        }
+    }
+}

@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Как Поддубье вернуло себе автобус</title>
+<!-- Move from the problem through its scale and the response to the result. Make every section understandable without animation. -->
+
+<style>
+:root{
+  --paper:#f1ede3; --ink:#1c2230; --dim:#646a74; --line:#d7d0bf; --bus:#e3a008; --road:#1f3a5f; --field:#dfe6cf;
+  --serif:Literata,Georgia,serif; --sans:"Golos Text","Segoe UI",system-ui,sans-serif;
+  --gut:clamp(56px,11vw,180px);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--paper);color:var(--ink);font:400 19px/1.6 var(--serif);-webkit-font-smoothing:antialiased;overflow-x:hidden}
+main{position:relative}
+
+#route{position:absolute;left:0;top:0;width:var(--gut);pointer-events:none;overflow:visible}
+#route .bg{stroke:var(--line)} #route .fg{stroke:var(--road)}
+.stop{position:absolute;left:calc(var(--gut) / 2);translate:-50% 0;width:22px;height:22px;border-radius:50%;
+  background:var(--paper);border:4px solid var(--line);transition:border-color .4s,background .4s;z-index:2}
+.stop.hit{border-color:var(--road);background:var(--bus)}
+
+.screen{min-height:100svh;padding:clamp(56px,10vh,120px) clamp(16px,5vw,80px) clamp(56px,10vh,120px) var(--gut);
+  display:grid;align-content:center;gap:clamp(18px,3vh,30px);position:relative}
+.label{font:600 14px/1.3 var(--sans);color:var(--road);display:flex;gap:10px;align-items:center}
+.label b{background:var(--road);color:var(--paper);border-radius:4px;padding:3px 8px;font-weight:700}
+h1{font:800 clamp(44px,7.6vw,120px)/.95 var(--serif);letter-spacing:-.035em;max-width:13ch;text-wrap:balance}
+h2{font:750 clamp(32px,4.6vw,68px)/1 var(--serif);letter-spacing:-.03em;max-width:16ch;text-wrap:balance}
+.lede{font-size:clamp(19px,1.8vw,24px);max-width:40ch;color:#3a404c;text-wrap:pretty}
+.lede em{font-style:italic;color:var(--ink)}
+
+.screen>*{opacity:0;transform:translateY(18px);transition:opacity .7s cubic-bezier(.2,.7,.2,1),transform .8s cubic-bezier(.2,.7,.2,1)}
+.screen.in>*{opacity:1;transform:none}
+.screen.in>*:nth-child(2){transition-delay:.08s}.screen.in>*:nth-child(3){transition-delay:.16s}
+.screen.in>*:nth-child(4){transition-delay:.24s}
+
+.timetable{font:500 16px/1 var(--sans);display:grid;grid-template-columns:repeat(4,max-content);gap:10px 28px;
+  border-top:2px solid var(--ink);padding-top:14px;max-width:560px}
+.timetable s{color:#b3402a;text-decoration-thickness:2px}
+.timetable span{color:var(--dim)}
+
+.scale{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(16px,3vw,48px);max-width:1040px;border-top:2px solid var(--ink)}
+.scale div{padding-top:14px}
+.scale b{display:block;font:800 clamp(48px,6.4vw,100px)/.9 var(--serif);letter-spacing:-.04em}
+.scale span{font:400 16px/1.4 var(--sans);color:var(--dim);display:block;margin-top:8px;max-width:24ch}
+
+.path{list-style:none;display:grid;max-width:760px;border-top:2px solid var(--ink)}
+.path li{display:grid;grid-template-columns:130px 1fr;gap:18px;padding:14px 0;border-bottom:1px solid var(--line)}
+.path time{font:700 15px/1.5 var(--sans);color:var(--road)}
+.path li.key{background:var(--field);margin:0 -14px;padding:14px}
+
+.result{display:grid;grid-template-columns:6fr 5fr;gap:clamp(20px,4vw,64px);align-items:end;max-width:1100px}
+.bars{display:flex;align-items:flex-end;gap:6px;height:220px;border-bottom:2px solid var(--ink)}
+.bars i{flex:1;background:var(--road);border-radius:3px 3px 0 0;position:relative}
+.bars i.now{background:var(--bus)}
+.months{display:flex;gap:6px;font:500 12px/1 var(--sans);color:var(--dim);margin-top:6px}
+.months span{flex:1;text-align:center}
+.who{font:400 15px/1.5 var(--sans);color:var(--dim);border-top:1px solid var(--line);padding-top:12px;max-width:560px}
+
+.sign{position:absolute;right:clamp(16px,5vw,80px);top:clamp(56px,10vh,120px);width:clamp(90px,10vw,130px);aspect-ratio:1;
+  border-radius:50%;background:var(--road);color:#fff;display:grid;place-content:center;text-align:center;
+  font:800 clamp(30px,3.6vw,48px)/1 var(--sans);box-shadow:0 0 0 6px var(--paper),0 0 0 8px var(--road)}
+.sign small{font-size:11px;font-weight:600;margin-top:4px}
+
+@media(max-width:720px){
+  :root{--gut:44px}
+  .scale{grid-template-columns:1fr}
+  .path li{grid-template-columns:1fr;gap:2px}
+  .result{grid-template-columns:1fr}
+  .timetable{grid-template-columns:repeat(2,max-content)}
+  .sign{position:static;margin-bottom:8px}
+}
+@media(prefers-reduced-motion:reduce){.screen>*{opacity:1;transform:none;transition:none}}
+</style>
+</head>
+<body>
+<main id="main">
+<svg id="route" aria-hidden="true"><path class="bg" fill="none" stroke-width="6" stroke-linecap="round"/>
+  <path class="fg" fill="none" stroke-width="6" stroke-linecap="round"/></svg>
+
+<section class="screen" data-stop="Поддубье">
+  <div class="sign">А<small>Поддубье</small></div>
+  <p class="label"><b>0 км</b>Поддубье, 340 жителей</p>
+  <h1>Как деревня вернула себе автобус</h1>
+  <p class="lede">В 2023 году из расписания убрали последний рейс до райцентра. Через два года
+    жители добились его возвращения — и <em>сами посчитали, сколько людей в нём поедет</em>.</p>
+</section>
+
+<section class="screen" data-stop="Проблема">
+  <p class="label"><b>4 км</b>Проблема</p>
+  <h2>Автобус ходил пустым, потому что ходил не тогда</h2>
+  <div class="timetable" aria-label="Расписание 2022 года">
+    <span>отпр.</span><s>6:10</s><s>13:40</s><span>17:55</span>
+    <span>обр.</span><s>7:30</s><s>15:00</s><span>19:10</span>
+  </div>
+  <p class="lede">Сначала сократили утренний и дневной рейсы — «мало пассажиров». Остался
+    вечерний, на который никто не успевал с работы. В октябре 2023-го не стало и его.</p>
+</section>
+
+<section class="screen" data-stop="Масштаб">
+  <p class="label"><b>9 км</b>Масштаб</p>
+  <h2>Без автобуса 17 километров превратились в 900 рублей</h2>
+  <div class="scale">
+    <div><b>17 км</b><span>до райцентра: поликлиника, МФЦ, школа старших классов</span></div>
+    <div><b>900 ₽</b><span>такси в одну сторону, если водитель вообще согласится</span></div>
+    <div><b>61</b><span>человек без машины и прав — по подворовому обходу весной 2024</span></div>
+  </div>
+</section>
+
+<section class="screen" data-stop="Путь">
+  <p class="label"><b>13 км</b>Путь</p>
+  <h2>Вместо жалобы — таблица с пассажирами</h2>
+  <ol class="path">
+    <li><time>март 2024</time><span>Подворовой обход: кто, куда и во сколько ездил бы. 118 анкет из 146 домов.</span></li>
+    <li><time>май 2024</time><span>Расписание, собранное из анкет: 6:40 туда, 16:30 обратно, по вторникам — ещё рейс в поликлинику.</span></li>
+    <li class="key"><time>сентябрь 2024</time><span>Перевозчик соглашается на пробный месяц: если в среднем будет 12 пассажиров за рейс — маршрут остаётся.</span></li>
+    <li><time>октябрь 2024</time><span>В среднем 19 пассажиров. Маршрут №&nbsp;114 включён в расписание района.</span></li>
+  </ol>
+</section>
+
+<section class="screen" data-stop="Райцентр">
+  <p class="label"><b>17 км</b>Итог</p>
+  <h2>Через год маршрут держится без уговоров</h2>
+  <div class="result">
+    <div><div class="bars" id="bars" aria-label="Пассажиров за рейс, в среднем"></div>
+      <div class="months" id="months"></div></div>
+    <p class="lede">В среднем 23 пассажира за рейс в сентябре 2025-го — почти вдвое больше порога.
+      Секрет не в деньгах: расписание наконец совпало с жизнью.</p>
+  </div>
+  <p class="who">Анкеты собирали Нина Петровна Гуляева и её внук Артём, 11 класс. Таблицу пассажиров
+    ведёт водитель маршрута. Расскажите о своём маршруте — напишите в редакцию.</p>
+</section>
+</main>
+
+<script>
+
+const RIDES=[19,18,20,17,16,18,20,21,17,15,20,23];
+const MON=['окт','ноя','дек','янв','фев','мар','апр','май','июн','июл','авг','сен'];
+const mx=Math.max(...RIDES);
+document.getElementById('bars').innerHTML=RIDES.map((v,i)=>`<i class="${i===RIDES.length-1?'now':''}" style="height:${v/mx*100}%" title="${v}"></i>`).join('');
+document.getElementById('months').innerHTML=MON.map(m=>`<span>${m}</span>`).join('');
+
+const main=document.getElementById('main'), svg=document.getElementById('route');
+const [bg,fg]=svg.querySelectorAll('path'), S=[...document.querySelectorAll('.screen')];
+let stops=[], len=0;
+function build(){
+  stops.forEach(s=>s.remove()); stops=[];
+  const H=main.scrollHeight, gut=parseFloat(getComputedStyle(svg).width)||120, x=gut/2;
+  svg.setAttribute('height',H); svg.setAttribute('width',gut); svg.setAttribute('viewBox',`0 0 ${gut} ${H}`);
+  const ys=S.map(s=>{const l=s.querySelector(".label");return s.offsetTop+l.offsetTop+l.offsetHeight/2});
+  let d=`M${x},${ys[0]}`;
+  for(let i=1;i<ys.length;i++){const a=ys[i-1],b=ys[i],m=(a+b)/2,sw=(i%2?1:-1)*gut*.28;
+    d+=` C${x+sw},${m} ${x-sw},${m} ${x},${b}`;}
+  d+=` L${x},${H-40}`;
+  bg.setAttribute('d',d); fg.setAttribute('d',d);
+  len=fg.getTotalLength(); fg.style.strokeDasharray=len;
+  ys.forEach((y,i)=>{const s=document.createElement('span');s.className='stop';s.style.top=(y-11)+'px';
+    s.title=S[i].dataset.stop; main.append(s); stops.push(s);});
+  draw();
+}
+function draw(){
+  const mid=scrollY+innerHeight*.55, H=main.scrollHeight;
+  const p=Math.max(0,Math.min(1,mid/H));
+  fg.style.strokeDashoffset=len*(1-p);
+  stops.forEach(s=>s.classList.toggle('hit',parseFloat(s.style.top)<mid));
+}
+addEventListener('scroll',()=>requestAnimationFrame(draw),{passive:true});
+addEventListener('resize',build);
+document.fonts.ready.then(build); build();
+
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{threshold:.2});
+S.forEach(s=>io.observe(s));
+</script>
+</body></html>

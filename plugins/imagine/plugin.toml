@@ -1,0 +1,6 @@
+name = "imagine"
+version = "1.0.0"
+description = "Generate images using the selected ComfyUI instance"
+provides = ["tool:imagine","tool:imagine_status"]
+permissions = ["net"]
+enabled = true

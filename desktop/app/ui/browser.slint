@@ -1,0 +1,216 @@
+import { ConsoleTheme as Theme } from "theme.slint";
+import { DawHint, DBox } from "daw.slint";
+
+export struct BrowserEntry {
+    index: int,
+    kind: int,
+    label: string,
+    detail: string,
+    path: string,
+    selected: bool,
+}
+
+component BrowserButton inherits Rectangle {
+    in property <string> text;
+    in property <string> hint;
+    in property <bool> selected;
+    in property <bool> enabled: true;
+    callback clicked;
+    height: 28px;
+    min-width: 27px;
+    preferred-width: max(27px, badge.preferred-width + 14px);
+    border-radius: 5px;
+    border-width: 1px;
+    border-color: root.selected ? #896bb1 : #ffffff17;
+    background: root.selected ? #433257 : (mouse.has-hover ? #ffffff16 : #191320);
+    badge := Text { text: root.text; color: root.enabled ? (root.selected ? Theme.ink : Theme.dim) : Theme.faint; horizontal-alignment: center; vertical-alignment: center; font-size: 11px; }
+    mouse := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.clicked(); }
+        changed has-hover => { if self.has-hover && root.hint != "" { DawHint.text = root.hint; } }
+    }
+}
+
+export component SampleBrowser inherits Rectangle {
+    in property <[BrowserEntry]> entries;
+    in property <[DBox]> wave;
+    in property <int> tab;
+    in property <string> location;
+    in property <string> query;
+    in property <int> selection-kind: -1;
+    in property <string> selection-name;
+    in property <bool> up;
+    in property <bool> busy;
+    callback act(string, int, int, float, string);
+    callback drag(string, string, length, length);
+    callback drop-file(string, length, length, bool);
+    background: #100d17;
+    border-color: #ffffff1c;
+    border-width: 1px;
+    clip: true;
+
+    VerticalLayout {
+        padding: 9px;
+        spacing: 7px;
+        HorizontalLayout {
+            spacing: 5px;
+            Text { text: "Браузер"; color: Theme.ink; font-weight: 700; font-size: 14px; vertical-alignment: center; horizontal-stretch: 1; }
+            BrowserButton { text: "↻"; hint: "Обновить папку и библиотеку"; clicked => { root.act("browser-refresh", 0, 0, 0, ""); } }
+            BrowserButton { text: "+"; hint: root.tab == 3 ? "Подключить папку с VST3" : "Подключить свою папку с аудио и MIDI"; clicked => { root.act("browser-add-folder", 0, 0, 0, ""); } }
+        }
+        HorizontalLayout {
+            spacing: 4px;
+            for title[i] in ["Сэмплы", "Папки", "Проект"]: BrowserButton {
+                text: title;
+                selected: i == root.tab;
+                horizontal-stretch: 1;
+                clicked => { root.act("browser-tab", i, 0, 0, ""); }
+            }
+        }
+        HorizontalLayout {
+            spacing: 4px;
+            for title[i] in ["Плагины", "Подойдёт"]: BrowserButton {
+                text: title;
+                selected: i + 3 == root.tab;
+                horizontal-stretch: 1;
+                clicked => { root.act("browser-tab", i + 3, 0, 0, ""); }
+            }
+        }
+        Rectangle {
+            height: 28px;
+            border-radius: 5px;
+            background: #090811;
+            border-width: 1px;
+            border-color: search.has-focus ? Theme.accent : #ffffff25;
+            search := TextInput {
+                x: 8px;
+                y: 0;
+                width: parent.width - 42px;
+                height: parent.height;
+                text: root.query;
+                color: Theme.ink;
+                font-size: 12px;
+                vertical-alignment: center;
+                single-line: true;
+                accepted => { root.act("browser-search", 0, 0, 0, self.text); }
+            }
+            if search.text == "" && !search.has-focus: Text {
+                x: 8px; height: parent.height; vertical-alignment: center; text: "Поиск по имени"; color: Theme.faint; font-size: 11px;
+            }
+            BrowserButton {
+                x: parent.width - 31px; y: 2px; width: 29px; height: 24px;
+                text: search.text != "" ? "×" : "⌕";
+                hint: search.text != "" ? "Очистить поиск" : "Поиск в папке и подпапках";
+                clicked => {
+                    if search.text != "" { search.text = ""; root.act("browser-search", 0, 0, 0, ""); }
+                    search.focus();
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            BrowserButton { text: "↑"; enabled: root.up; hint: "На уровень выше"; clicked => { root.act("browser-up", 0, 0, 0, ""); } }
+            Text { text: root.location; color: Theme.dim; font-size: 11px; overflow: elide; vertical-alignment: center; horizontal-stretch: 1; }
+            Text { text: root.entries.length; color: Theme.faint; font-size: 10px; vertical-alignment: center; }
+        }
+        Rectangle {
+            background: #090810;
+            border-width: 1px;
+            border-color: #ffffff16;
+            border-radius: 5px;
+            vertical-stretch: 1;
+            clip: true;
+            if root.entries.length == 0: Text {
+                x: 10px; y: 11px; width: parent.width - 20px;
+                text: root.busy ? "Читаю папку…" : (root.query != "" ? "Ничего не найдено" : (root.tab == 4 ? "Под этот темп и тональность пока ничего нет. Завези лупы — разбор случится при завозе" : (root.tab == 1 ? "Добавь папку кнопкой +" : (root.tab == 3 ? "Открой группу или найди инструмент. VST3 лежат в music/vst — свою папку добавляет +" : "Здесь пока нет файлов"))));
+                color: Theme.faint; font-size: 11px; wrap: word-wrap;
+            }
+            Flickable {
+                mouse-drag-pan-enabled: false;
+                interactive: false;
+                content-height: max(self.height, root.entries.length * 35px + 4px);
+                for item[row] in root.entries: Rectangle {
+                    y: 2px + 35px * row;
+                    height: 34px;
+                    background: item.selected ? #372745 : (touch.has-hover ? #ffffff0e : transparent);
+                    Rectangle {
+                        x: 8px; y: 8px; width: 18px; height: 18px; border-radius: 4px;
+                        background: item.kind == 0 ? #38304d : (item.kind == 4 ? #2d432e : #263849);
+                        Text {
+                            text: item.kind == 0 ? "›" : (item.kind == 1 ? "∿" : (item.kind == 2 ? "M" : (item.kind == 3 ? "S" : (item.kind == 5 ? "V" : "F"))));
+                            color: item.kind == 4 ? #a2db9e : #b7d5ed;
+                            font-size: 11px; horizontal-alignment: center; vertical-alignment: center;
+                        }
+                    }
+                    Text {
+                        x: 33px; y: item.detail == "" ? 0px : 3px; width: parent.width - 39px;
+                        height: item.detail == "" ? parent.height : 16px; vertical-alignment: center;
+                        text: item.label; color: Theme.ink; font-size: 11.5px; overflow: elide;
+                    }
+                    if item.detail != "": Text {
+                        x: 33px; y: 19px; width: parent.width - 39px; text: item.detail;
+                        color: Theme.faint; font-size: 9px; overflow: elide;
+                    }
+                    touch := TouchArea {
+                        property <bool> dragging;
+                        mouse-cursor: item.kind == 1 || item.kind == 2 || item.kind == 3 || item.kind == 5 ? (self.dragging ? grabbing : grab) : MouseCursor.pointer;
+                        changed has-hover => {
+                            if self.has-hover {
+                                DawHint.text = item.kind == 1 ? "На плейлист — луп, на канал стойки — сэмпл"
+                                    : (item.kind == 2 ? "На канал стойки — заменить его ноты в текущем паттерне"
+                                    : (item.kind == 3 || item.kind == 5 ? "На канал стойки — подключить инструмент" : item.label));
+                            }
+                        }
+                        pointer-event(e) => {
+                            if e.kind == PointerEventKind.down { self.dragging = false; }
+                            if e.kind == PointerEventKind.up && e.button == PointerEventButton.left {
+                                if self.dragging {
+                                    self.dragging = false;
+                                    root.drop-file(item.path, self.absolute-position.x + self.mouse-x,
+                                                   self.absolute-position.y + self.mouse-y, e.modifiers.alt);
+                                } else if self.has-hover {
+                                    root.act("browser-select", item.index, 0, 0, "");
+                                }
+                            }
+                            if e.kind == PointerEventKind.cancel && self.dragging {
+                                self.dragging = false;
+                                root.drop-file("", 0px, 0px, false);
+                            }
+                        }
+                        moved => {
+                            if (item.kind == 1 || item.kind == 2 || item.kind == 3 || item.kind == 5) && self.pressed &&
+                                 (self.dragging || max(abs(self.mouse-x - self.pressed-x), abs(self.mouse-y - self.pressed-y)) > 6px) {
+                                self.dragging = true;
+                                root.drag(item.path, item.label, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if root.selection-kind > 0: Text {
+            text: root.selection-name; height: 17px; color: Theme.ink; font-size: 11px; overflow: elide;
+        }
+        if root.selection-kind == 1: Rectangle {
+            height: 29px; background: #0c1821; border-radius: 4px; clip: true;
+            Rectangle { y: parent.height / 2; height: 1px; background: #88aece40; }
+            for b in root.wave: Rectangle {
+                x: b.x * parent.width; y: b.y * parent.height;
+                width: max(1px, b.w * parent.width); height: max(1px, b.h * parent.height);
+                background: #87badc;
+            }
+        }
+        if root.selection-kind == 1: HorizontalLayout {
+            spacing: 5px;
+            BrowserButton { text: "▶"; hint: "Прослушать до 12 секунд"; clicked => { root.act("browser-listen", 0, 0, 0, ""); } }
+            BrowserButton { text: "■"; hint: "Остановить прослушивание"; clicked => { root.act("browser-stop", 0, 0, 0, ""); } }
+            BrowserButton { text: "В стойку"; hint: "Добавить канал сэмплера"; clicked => { root.act("browser-apply", 0, 0, 0, ""); } }
+            BrowserButton { text: "В плейлист"; hint: "Поставить аудио по курсору на новой дорожке"; clicked => { root.act("browser-apply", 1, 0, 0, ""); } }
+        }
+        if root.selection-kind >= 2: BrowserButton {
+            text: root.selection-kind == 2 ? "Импортировать в ролл" : (root.selection-kind == 3 ? "Добавить в стойку" : "Добавить на выбранную вставку");
+            clicked => { root.act("browser-apply", 0, 0, 0, ""); }
+        }
+    }
+}

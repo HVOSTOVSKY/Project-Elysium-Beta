@@ -1,0 +1,548 @@
+import { UiLang } from "language.slint";
+import { Theme } from "theme.slint";
+import { Tile, Label, Button, Icon } from "widgets.slint";
+
+export struct Thumb {
+    sharp: image,
+    soft: image,
+}
+
+export struct FeedLine {
+    time: string,
+    text: string,
+}
+
+export struct HomeInfo {
+    greet: string,
+    says: string,
+    has-party: bool,
+    party-label: string,
+    party-title: string,
+    frames: int,
+    party-where: string,
+    party-snippet: string,
+    party-spoil: bool,
+    party-moment: string,
+    tps: string,
+    median: string,
+    spark-line: string,
+    spark-area: string,
+    spark-dot-y: float,
+    vram-pct: float,
+    vram-text: string,
+    ram-text: string,
+    drawn: string,
+    turns: int,
+    sessions: int,
+}
+
+component Halo inherits Rectangle {
+    in property <bool> calm;
+    callback action(string);
+    in property <bool> has-live;
+    in property <image> live;
+    property <float> t: calm || Theme.calm ? 0 : Theme.clock;
+    width: 230px;
+    height: 230px;
+    Rectangle {
+        width: parent.width * 1.25;
+        height: self.width;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: @radial-gradient(circle, Theme.glow-a.with-alpha(0.42) 0%, Theme.glow-a.transparentize(1) 66%);
+    }
+    Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 230;
+        viewbox-height: 230;
+        commands: "M 115 6 A 109 109 0 0 1 224 115";
+        stroke: @linear-gradient(90deg, Theme.accent.transparentize(1) 0%, Theme.accent 100%);
+        stroke-width: 3px;
+        stroke-line-cap: round;
+        fill: transparent;
+        transform-rotation: root.t * 24deg;
+    }
+    Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 230;
+        viewbox-height: 230;
+        commands: "M 115 224 A 109 109 0 0 1 6 115";
+        stroke: @linear-gradient(90deg, Theme.rose 0%, Theme.gold.transparentize(1) 100%);
+        stroke-width: 2px;
+        stroke-line-cap: round;
+        fill: transparent;
+        transform-rotation: -root.t * 17deg;
+    }
+    Rectangle {
+        width: 186px;
+        height: 186px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: self.width / 2;
+        clip: true;
+        background: @radial-gradient(circle, Theme.glow-b.with-alpha(0.55) 0%, Theme.glow-a.with-alpha(0.65) 100%);
+        border-width: 1px;
+        border-color: Theme.line-2;
+        if !root.has-live: Image {
+            width: parent.width;
+            height: parent.height;
+            source: @image-url("../assets/eliza-face.png");
+            image-fit: cover;
+        }
+        if root.has-live: Image {
+            width: parent.width;
+            height: parent.height;
+            source: root.live;
+            image-fit: cover;
+        }
+    }
+    TouchArea { mouse-cursor: pointer; clicked => { avatar-actions.show(); } }
+    avatar-actions := PopupWindow {
+        x: -10px;
+        y: 218px;
+        width: 250px;
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: Theme.panel-solid;
+            border-radius: 16px;
+            border-width: 1px;
+            border-color: Theme.line-2;
+            drop-shadow-blur: 24px;
+            drop-shadow-color: #00000080;
+        }
+        VerticalLayout {
+            padding: 6px;
+            spacing: 2px;
+            for item in [
+                { action: "chat", label: UiLang.t("talk"), d: "M4 5h16v11H9l-5 4z" },
+                { action: "avatar-read", label: UiLang.t("screen"), d: "M3 5h18v12H3zM8 21h8M12 17v4" },
+                { action: "avatar-wave", label: UiLang.t("wave"), d: "M7 11V6M11 10V4M15 11V5M19 13V8M7 10l-2 3 4 7h7l3-7" },
+                { action: "avatar-nod", label: UiLang.t("nod"), d: "M5 12l4 4L19 6" },
+                { action: "avatar-calm", label: UiLang.t("quiet"), d: "M12 3a7 7 0 1 0 9 9 9 9 0 1 1-9-9z" },
+            ]: Rectangle {
+                height: 38px;
+                border-radius: 10px;
+                background: action-ta.has-hover ? Theme.hover : transparent;
+                action-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.action(item.action); avatar-actions.close(); }
+                }
+                Icon { x: 12px; y: 10px; width: 18px; height: 18px; d: item.d; tint: Theme.accent; }
+                Text { x: 42px; width: parent.width - 52px; text: item.label; color: Theme.ink; font-size: 13px; vertical-alignment: center; overflow: elide; }
+            }
+        }
+    }
+}
+
+component Spoiler inherits Rectangle {
+    in property <string> text;
+    in property <bool> hidden;
+    property <bool> show: !hidden || ta.has-hover;
+    min-height: body.preferred-height;
+    ta := TouchArea { }
+    body := Text {
+        y: 0;
+        width: parent.width;
+        text: root.text;
+        wrap: word-wrap;
+        font-family: Theme.prose-font;
+        font-size: 15px;
+        color: Theme.dim;
+        opacity: root.show ? 1 : 0;
+        animate opacity { duration: Theme.base; }
+    }
+    for o in [[-2, 0], [2, 0], [0, -2], [0, 2], [-1, -1], [1, 1], [-1, 1], [1, -1], [-3, 1], [3, -1]]: Text {
+        x: o[0] * 1px;
+        y: o[1] * 1px;
+        width: parent.width;
+        text: root.text;
+        wrap: word-wrap;
+        font-family: Theme.prose-font;
+        font-size: 15px;
+        color: Theme.dim;
+        opacity: root.show ? 0 : 0.16;
+        animate opacity { duration: Theme.base; }
+    }
+}
+
+export component Gauge inherits Rectangle {
+    in property <float> pct;
+    in property <bool> available: true;
+    property <float> shown: clamp(pct, 0, 1);
+    animate shown { duration: 1100ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+    property <angle> a: clamp(shown, 0.001, 0.999) * 360deg;
+    width: 92px;
+    height: 92px;
+    Rectangle {
+        x: 3px;
+        y: 3px;
+        width: parent.width - 6px;
+        height: parent.height - 6px;
+        border-radius: self.width / 2;
+        border-width: 8px;
+        border-color: Theme.line-2;
+        background: transparent;
+    }
+    Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 92;
+        viewbox-height: 92;
+        visible: root.available && root.pct > 0;
+        stroke: root.shown > 0.85 ? Theme.red : @linear-gradient(90deg, Theme.accent 0%, Theme.rose 100%);
+        stroke-width: 8px;
+        stroke-line-cap: round;
+        fill: transparent;
+        MoveTo { x: 46; y: 7; }
+        ArcTo {
+            x: 46 + 39 * sin(root.a);
+            y: 46 - 39 * cos(root.a);
+            radius-x: 39;
+            radius-y: 39;
+            large-arc: root.a > 180deg;
+            sweep: true;
+        }
+    }
+    Text {
+        text: root.available ? round(root.shown * 100) + "%" : "—";
+        font-size: 16px;
+        font-weight: 600;
+        color: Theme.ink;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+export component Home inherits Rectangle {
+    in property <HomeInfo> info;
+    in property <[Thumb]> thumbs;
+    in property <bool> blur: true;
+    in property <[FeedLine]> feed;
+    in property <bool> calm;
+    in property <bool> avatar-live;
+    in property <image> avatar-frame;
+    callback ask(string);
+    callback go(string);
+    callback open-thumb(int);
+    out property <length> halo-x: halo.absolute-position.x + halo.width / 2;
+    out property <length> halo-y: halo.absolute-position.y + halo.height / 2;
+
+    property <float> turns-shown: info.turns;
+    animate turns-shown { duration: 1200ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+    property <bool> spark-in;
+    init => { self.spark-in = true; }
+
+    Flickable {
+        mouse-drag-pan-enabled: false;
+        content-height: max(self.height, flick-body.preferred-height);
+        flick-body := VerticalLayout {
+            padding: 36px;
+            padding-bottom: 30px;
+            padding-top: 26px;
+            spacing: 22px;
+            HorizontalLayout {
+                spacing: 40px;
+                halo := Halo {
+                    calm: root.calm;
+                    has-live: root.avatar-live;
+                    live: root.avatar-frame;
+                    action(action) => { root.go(action); }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 12px;
+                    horizontal-stretch: 1;
+                    min-width: 360px;
+                    max-width: 760px;
+                    HorizontalLayout {
+                        spacing: 12px;
+                        Text {
+                            text: root.info.greet;
+                            horizontal-stretch: 1;
+                            wrap: word-wrap;
+                            font-family: Theme.display-font;
+                            font-size: root.width < 1000px ? 40px : 50px;
+                            color: @linear-gradient(100deg, Theme.ink 0%, Theme.ink 30%, Theme.accent 50%, Theme.ink 70%, Theme.ink 100%);
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            Button {
+                                text: UiLang.t("work_tab");
+                                kind: "ghost";
+                                about: UiLang.t("work_hint");
+                                clicked => { root.go("work"); }
+                            }
+                        }
+                    }
+                    Text {
+                        text: root.info.says;
+                        min-height: 52px;
+                        horizontal-stretch: 1;
+                        wrap: word-wrap;
+                        font-family: Theme.prose-font;
+                        font-size: 18px;
+                        color: Theme.say;
+                    }
+                    ask := Rectangle {
+                        height: 58px;
+                        border-radius: 18px;
+                        background: Theme.panel;
+                        border-width: 1px;
+                        border-color: ask-in.has-focus ? Theme.accent.with-alpha(0.6) : Theme.line;
+                        drop-shadow-blur: ask-in.has-focus ? 30px : 0px;
+                        drop-shadow-color: Theme.accent.with-alpha(0.3);
+                        animate border-color, drop-shadow-blur { duration: Theme.base; }
+                        HorizontalLayout {
+                            padding-left: 20px;
+                            padding-right: 8px;
+                            spacing: 10px;
+                            Rectangle {
+                                ask-in := TextInput {
+                                    key-pressed(e) => { if e.modifiers.control { if e.text == "м" || e.text == "М" { self.paste(); return accept; } if e.text == "с" || e.text == "С" { self.copy(); return accept; } if e.text == "ч" || e.text == "Ч" { self.cut(); return accept; } if e.text == "ф" || e.text == "Ф" { self.select-all(); return accept; } } reject }
+                                    y: (parent.height - self.height) / 2;
+                                    vertical-alignment: center;
+                                    width: parent.width;
+                                    font-size: 15px;
+                                    color: Theme.ink;
+                                    single-line: true;
+                                    accepted => {
+                                        if self.text != "" {
+                                            root.ask(self.text);
+                                            self.text = "";
+                                        }
+                                    }
+                                }
+                                Text {
+                                    visible: ask-in.text == "";
+                                    x: 0;
+                                    y: (parent.height - self.height) / 2;
+                                    text: UiLang.t("say_hint");
+                                    color: Theme.faint;
+                                    font-size: 15px;
+                                }
+                            }
+                            Button {
+                                y: 9px;
+                                text: UiLang.t("say");
+                                clicked => {
+                                    if ask-in.text != "" {
+                                        root.ask(ask-in.text);
+                                        ask-in.text = "";
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: 18px;
+                height: 230px;
+                Tile {
+                    order: 0;
+                    horizontal-stretch: 2;
+                    VerticalLayout {
+                        padding: 22px;
+                        spacing: 10px;
+                        HorizontalLayout {
+                            spacing: 10px;
+                            Label { text: root.info.party-label; vertical-alignment: center; }
+                            if root.info.party-moment != "": Rectangle {
+                                height: 22px;
+                                width: mom.preferred-width + 18px;
+                                border-radius: 11px;
+                                background: Theme.accent.with-alpha(0.16);
+                                mom := Text {
+                                    text: root.info.party-moment;
+                                    font-size: 11px;
+                                    color: Theme.accent;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                            Text { text: root.info.party-where; font-size: 12px; color: Theme.faint; vertical-alignment: center; }
+                        }
+                        Text {
+                            text: root.info.party-title;
+                            font-family: Theme.display-font;
+                            font-size: 26px;
+                            color: Theme.ink;
+                        }
+                        party-body := Spoiler {
+                            vertical-stretch: 1;
+                            text: root.info.party-snippet;
+                            hidden: root.info.party-spoil;
+                        }
+                        HorizontalLayout {
+                            alignment: start;
+                            Button {
+                                text: root.info.has-party ? UiLang.t("resume") : UiLang.t("new");
+                                clicked => { root.go("game"); }
+                            }
+                        }
+                    }
+                }
+                Tile {
+                    order: 1;
+                    horizontal-stretch: 1;
+                    VerticalLayout {
+                        padding: 22px;
+                        spacing: 6px;
+                        Label { text: UiLang.t("speed"); }
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: 8px;
+                            Text { text: root.info.tps; font-size: 40px; font-weight: 300; color: Theme.ink; }
+                            Text { text: UiLang.t("tps"); font-size: 13px; color: Theme.faint; vertical-alignment: bottom; }
+                        }
+                        spark-box := Rectangle {
+                            vertical-stretch: 1;
+                            property <length> ph: self.width * 52 / 200;
+                            Rectangle {
+                                y: parent.height - parent.ph;
+                                height: parent.ph;
+                                width: root.spark-in && root.info.spark-line != "" ? parent.width : 0px;
+                                animate width { duration: 1400ms; delay: 300ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+                                clip: true;
+                                Path {
+                                    x: 0;
+                                    width: spark-box.width;
+                                    height: spark-box.ph;
+                                    viewbox-width: 200;
+                                    viewbox-height: 52;
+                                    commands: root.info.spark-area;
+                                    fill: Theme.accent.with-alpha(0.16);
+                                    stroke: transparent;
+                                }
+                                Path {
+                                    x: 0;
+                                    width: spark-box.width;
+                                    height: spark-box.ph;
+                                    viewbox-width: 200;
+                                    viewbox-height: 52;
+                                    commands: root.info.spark-line;
+                                    stroke: Theme.accent;
+                                    stroke-width: 1.8px;
+                                    fill: transparent;
+                                }
+                            }
+                            Rectangle {
+                                visible: root.info.spark-line != "";
+                                x: parent.width * 198 / 200 - 4px;
+                                y: parent.height - parent.ph + root.info.spark-dot-y / 52 * parent.ph - 4px;
+                                width: 8px;
+                                height: 8px;
+                                border-radius: 4px;
+                                background: Theme.rose;
+                                drop-shadow-blur: 10px;
+                                drop-shadow-color: Theme.rose;
+                                opacity: root.spark-in ? 1 : 0;
+                                animate opacity { duration: 400ms; delay: 1500ms; }
+                            }
+                        }
+                        Text { text: root.info.median; font-size: 12px; color: Theme.faint; }
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: 18px;
+                height: 250px;
+                Tile {
+                    order: 2;
+                    horizontal-stretch: 1;
+                    VerticalLayout {
+                        padding: 22px;
+                        spacing: 14px;
+                        alignment: start;
+                        Label { text: UiLang.t("machine"); }
+                        HorizontalLayout {
+                            spacing: 18px;
+                            alignment: start;
+                            Gauge { pct: root.info.vram-pct; available: root.info.vram-pct >= 0 && root.info.vram-text != ""; }
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 4px;
+                                Text { text: UiLang.t("vram"); font-size: 12px; color: Theme.faint; }
+                                Text { text: root.info.vram-text; font-size: 24px; color: Theme.ink; }
+                                Text { text: root.info.ram-text; font-size: 12px; color: Theme.dim; }
+                            }
+                        }
+                    }
+                }
+                Tile {
+                    order: 3;
+                    horizontal-stretch: 1;
+                    VerticalLayout {
+                        padding: 22px;
+                        spacing: 12px;
+                        Label { text: UiLang.t("pictures"); }
+                        HorizontalLayout {
+                            spacing: 10px;
+                            alignment: start;
+                            vertical-stretch: 1;
+                            for th[i] in root.thumbs: Rectangle {
+                                horizontal-stretch: 1;
+                                min-width: 0px;
+                                max-width: 116px;
+                                border-radius: 14px;
+                                clip: true;
+                                border-width: 1px;
+                                border-color: Theme.line-2;
+                                if root.blur: Image {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    source: th.soft;
+                                    image-fit: cover;
+                                }
+                                Image {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    source: th.sharp;
+                                    image-fit: cover;
+                                    opacity: !root.blur || th-ta.has-hover ? 1 : 0;
+                                    transform-scale: th-ta.has-hover ? 1.06 : 1;
+                                    animate opacity { duration: Theme.base; }
+                                    animate transform-scale { duration: 600ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+                                }
+                                th-ta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.open-thumb(i); }
+                                }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Text { text: root.info.drawn; font-size: 12px; color: Theme.faint; vertical-alignment: center; horizontal-stretch: 1; }
+                            if root.info.frames > 0: Button { text: UiLang.t("draw") + root.info.frames + ")"; kind: "ghost"; small: true; clicked => { root.go("frames"); } }
+                            Button { text: UiLang.t("all"); kind: "ghost"; small: true; clicked => { root.go("gallery"); } }
+                        }
+                    }
+                }
+                Tile {
+                    order: 4;
+                    horizontal-stretch: 1;
+                    VerticalLayout {
+                        padding: 22px;
+                        spacing: 10px;
+                        Label { text: UiLang.t("today"); }
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: 8px;
+                            Text { text: round(root.turns-shown); font-size: 40px; font-weight: 300; color: Theme.ink; }
+                            Text { text: UiLang.t("chats") + root.info.sessions; font-size: 13px; color: Theme.faint; vertical-alignment: bottom; }
+                        }
+                        for f in root.feed: HorizontalLayout {
+                            spacing: 10px;
+                            Text { text: f.time; font-family: Theme.mono-font; font-size: 11px; color: Theme.faint; }
+                            Text { text: f.text; font-size: 12.5px; color: Theme.dim; overflow: elide; horizontal-stretch: 1; }
+                        }
+                        Rectangle { vertical-stretch: 1; }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,5 @@
+name = "telegram"
+version = "1.0.0"
+description = "Telegram rich replies, delivery receipts and restricted notifications"
+provides = ["channel:telegram", "service:stickers", "tool:telegram_notify", "tool:tell_owner", "tool:list_stickers", "tool:send_sticker"]
+permissions = ["net"]

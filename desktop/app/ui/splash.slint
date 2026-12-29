@@ -1,0 +1,110 @@
+import { UiLang } from "language.slint";
+import { Theme } from "theme.slint";
+import { Sky, Star } from "sky.slint";
+
+global Petals {
+    out property <[string]> paths: [
+        "M16 2c2 6 2 8 0 14-2-6-2-8 0-14Z",
+        "M26 6c-2 5-4 7-10 10 3-6 5-8 10-10Z",
+        "M30 16c-6 2-8 2-14 0 6-2 8-2 14 0Z",
+        "M26 26c-5-2-7-4-10-10 6 3 8 5 10 10Z",
+        "M16 30c-2-6-2-8 0-14 2 6 2 8 0 14Z",
+        "M6 26c2-5 4-7 10-10-3 6-5 8-10 10Z",
+        "M2 16c6-2 8-2 14 0-6 2-8 2-14 0Z",
+        "M6 6c5 2 7 4 10 10C10 13 8 11 6 6Z",
+    ];
+}
+
+export component Splash inherits Rectangle {
+    in property <[Star]> stars;
+    in-out property <bool> active: true;
+    property <float> sec: 0;
+    init => { self.sec = 3.2; }
+    animate sec { duration: 3200ms; easing: linear; }
+    pure function out3(x: float) -> float { return 1 - pow(1 - clamp(x, 0, 1), 3); }
+    pure function inout(x: float) -> float {
+        return clamp(x, 0, 1) < 0.5 ? 4 * pow(clamp(x, 0, 1), 3) : 1 - pow(-2 * clamp(x, 0, 1) + 2, 3) / 2;
+    }
+    pure function span(a: float, b: float) -> float { return clamp((root.sec - a) / (b - a), 0, 1); }
+    pure function back(x: float) -> float {
+        return 1 + 2.7 * pow(clamp(x, 0, 1) - 1, 3) + 1.7 * pow(clamp(x, 0, 1) - 1, 2);
+    }
+
+    property <float> fade-out: span(2.75, 3.2);
+    opacity: root.active ? 1 - out3(fade-out) : 0;
+    visible: self.opacity > 0.005;
+    animate opacity { duration: 260ms; easing: ease-out; }
+    background: Theme.bg;
+
+    TouchArea {
+        clicked => { root.active = false; }
+    }
+    sky := Sky {
+        width: parent.width;
+        height: parent.height;
+        stars: root.stars;
+        opacity: root.out3(root.span(0, 1.2));
+    }
+
+    property <length> cx: self.width / 2;
+    property <length> cy: self.height * 0.4;
+    property <length> mark: min(self.width, self.height) * 0.26;
+
+    Rectangle {
+        width: root.mark * 2.4;
+        height: self.width;
+        x: root.cx - self.width / 2;
+        y: root.cy - self.height / 2;
+        property <float> glow: root.sec < 1.55 ? root.out3(root.span(1.0, 1.55)) : 1 - 0.4 * root.inout(root.span(1.55, 3.2));
+        background: @radial-gradient(circle, Theme.accent.with-alpha(0.55 * glow) 0%, Theme.rose.with-alpha(0.18 * glow) 45%, Theme.accent.transparentize(1) 70%);
+    }
+
+    sign := Rectangle {
+        width: root.mark;
+        height: root.mark;
+        x: root.cx - self.width / 2;
+        y: root.cy - self.height / 2;
+        transform-rotation: (root.sec < 1.8 ? -45 * (1 - root.out3(root.span(0, 1.8))) : 8 * root.inout(root.span(1.8, 3.2))) * 1deg;
+        transform-scale: (0.82 + 0.18 * root.back(root.span(0, 1.6))) * (1 + 0.35 * root.out3(root.fade-out));
+        for d[k] in Petals.paths: Path {
+            property <float> grow: root.out3(root.span(0.15 + k * 0.13, 0.55 + k * 0.13));
+            width: parent.width;
+            height: parent.height;
+            viewbox-width: 32;
+            viewbox-height: 32;
+            commands: d;
+            stroke: @linear-gradient(135deg, Theme.accent 0%, Theme.rose 100%);
+            stroke-width: 1.6px;
+            fill: Theme.accent.with-alpha(0.22 * root.out3(root.span(1.35, 1.9)));
+            opacity: grow;
+            transform-scale: 0.35 + 0.65 * grow;
+        }
+    }
+
+    Text {
+        text: UiLang.t("brand");
+        font-family: Theme.logo-font;
+        font-size: min(root.width, root.height) * 0.09;
+        letter-spacing: 2px;
+        color: Theme.ink;
+        horizontal-alignment: center;
+        width: root.width;
+        y: root.cy + root.mark * 0.75 + 30px * (1 - root.out3(root.span(1.25, 2.1)));
+        opacity: root.out3(root.span(1.25, 2.0));
+    }
+    Text {
+        text: UiLang.t("tagline");
+        font-family: Theme.prose-font;
+        font-size: min(root.width, root.height) * 0.024;
+        color: Theme.say;
+        horizontal-alignment: center;
+        width: root.width;
+        y: root.cy + root.mark * 0.75 + min(root.width, root.height) * 0.115 + 22px * (1 - root.out3(root.span(1.6, 2.4)));
+        opacity: 0.85 * root.out3(root.span(1.6, 2.3));
+    }
+    Timer {
+        interval: 3200ms;
+        running: root.active;
+        triggered => { root.active = false; }
+    }
+}

@@ -1,0 +1,49 @@
+import { ConsoleTheme as Theme } from "theme.slint";
+import { Icon } from "widgets.slint";
+import { DawHint } from "daw.slint";
+
+export component StudioGlyph inherits Icon {
+    in property <string> symbol;
+    d: symbol == "arrange" ? "M4 4h16v16H4z M4 9h16 M4 14h16 M8 7h7 M11 12h7 M7 17h9"
+        : symbol == "rack" ? "M4 6h16 M4 12h16 M4 18h16 M7 4v4 M12 10v4 M17 16v4"
+        : symbol == "roll" ? "M4 5h16v14H4z M8 5v14 M8 10h12 M8 15h12 M4 8h4 M4 13h4 M4 17h4"
+        : symbol == "mix" ? "M5 4v16 M12 4v16 M19 4v16 M3 9h4 M10 15h4 M17 7h4"
+        : symbol == "folder" ? "M3 18V6h7l2 3h9v9z"
+        : symbol == "float" ? "M8 4h12v11 M4 8h12v12H4z"
+        : symbol == "focus" ? "M9 3H3v6 M15 3h6v6 M21 15v6h-6 M3 15v6h6"
+        : symbol == "eliza" ? "M12 2l2.6 7.4L22 12l-7.4 2.6L12 22l-2.6-7.4L2 12l7.4-2.6L12 2z"
+        : symbol == "play" ? "M8 5l11 7-11 7z"
+        : symbol == "pause" ? "M9 5v14 M15 5v14"
+        : symbol == "stop" ? "M7 7h10v10H7z"
+        : symbol == "click" ? "M6 20h12L14 4h-4z M11 13l6-7"
+        : symbol == "keyboard" ? "M3 6h18v12H3z M6 10h1 M10 10h1 M14 10h1 M18 10h1 M7 14h10"
+        : symbol == "back" ? "M20 12H5 M11 6l-6 6 6 6"
+        : symbol == "add" ? "M12 5v14 M5 12h14" : "M4 6h16 M4 12h16 M4 18h16";
+}
+
+export component StudioKey inherits Rectangle {
+    in property <string> symbol;
+    in property <string> hint;
+    in property <bool> active;
+    in property <color> tint: Theme.accent;
+    callback pressed;
+    width: 34px;
+    height: 30px;
+    border-radius: 6px;
+    border-width: 1px;
+    background: root.active ? root.tint.with-alpha(0.22) : (touch.has-hover ? #313247 : #1b1c2b);
+    border-color: root.active ? root.tint.with-alpha(0.76) : (touch.has-hover ? #bdb8e446 : #ffffff13);
+    accessible-role: button;
+    accessible-label: root.hint;
+    accessible-action-default => { root.pressed(); }
+    StudioGlyph {
+        symbol: root.symbol;
+        width: 18px; height: 18px;
+        tint: root.active ? root.tint : #adb6cf;
+    }
+    touch := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        changed has-hover => { if self.has-hover { DawHint.text = root.hint; } }
+        clicked => { root.pressed(); }
+    }
+}

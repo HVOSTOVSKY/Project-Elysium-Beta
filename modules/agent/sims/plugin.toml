@@ -1,0 +1,6 @@
+name = "sims"
+version = "0.1.0"
+description = "Run bounded simulations to test hypotheses"
+provides = ["service:sims", "hook:prompt.build", "tool:simulate", "tool:sim_report"]
+permissions = []
+enabled = true

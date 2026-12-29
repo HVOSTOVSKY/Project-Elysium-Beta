@@ -1,0 +1,33 @@
+/* Effects on the t-carbon palette, with use cases and cautions */
+.verdict{display:grid;grid-template-columns:1fr 1fr;gap:10px 24px;font-size:14px;grid-column:1/-1}
+.verdict span{padding-left:22px;position:relative;color:var(--dim)}
+.verdict span::before{position:absolute;left:0;font-weight:700}
+.verdict .y::before{content:"да";color:var(--accent)} .verdict .n::before{content:"нет";color:#e07a6e}
+.verdict .y,.verdict .n{padding-left:34px}
+.ticket{display:grid;grid-template-columns:2fr 1fr;border:1px solid var(--line);border-radius:var(--r-m);background:var(--surface);overflow:hidden}
+.ticket>div{padding:clamp(18px,2.4vw,28px)}
+.ticket h3{font:800 clamp(26px,3vw,40px)/1 var(--display);letter-spacing:-.03em}
+.ticket p{color:var(--dim);margin-top:8px}
+.ticket .buy{border-left:1px dashed var(--line);display:grid;align-content:center;justify-items:start;gap:10px}
+.ticket .buy b{font:800 28px/1 var(--display)}
+.secret{border:1px solid var(--line);border-radius:var(--r-m);padding:clamp(18px,2.4vw,28px);background:var(--surface);max-width:620px}
+.secret small{color:var(--dim);font-size:13px}
+.secret h3{font:700 clamp(24px,3vw,36px)/1.1 var(--mono);letter-spacing:.02em;margin:10px 0 6px;color:var(--accent)}
+.stats3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;border-top:1px solid var(--ink);padding-top:14px}
+.stats3 .num-big{font-size:clamp(40px,5vw,72px)}
+.stats3 span{color:var(--dim);font-size:14px}
+.netbox{position:relative;border:1px solid var(--line);border-radius:var(--r-m);overflow:hidden}
+.netbox canvas{display:block;width:100%;height:240px;color:var(--accent)}
+.netbox p{position:absolute;left:18px;bottom:14px;font-size:13px;color:var(--dim)}
+.scrubs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;min-height:170px;align-items:center}
+.scrubs .card b{display:block}.scrubs .card span{font:500 12px/1 var(--mono);color:var(--dim)}
+.seq{list-style:none;display:grid;gap:8px;max-width:560px}
+.seq li{display:grid;grid-template-columns:28px 1fr auto;gap:12px;align-items:center;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r-s);background:var(--surface)}
+.seq li i{width:20px;height:20px;border-radius:50%;border:2px solid var(--accent);display:block}
+.seq li small{color:var(--dim)}
+#order{display:none;margin-top:12px}
+#order.open{display:block}
+#order table{max-width:520px}
+.cmd{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.cmd pre{flex:1;min-width:0;margin:0}
+@media(max-width:760px){.verdict,.ticket,.stats3,.scrubs{grid-template-columns:1fr}.ticket .buy{border-left:0;border-top:1px dashed var(--line)}}

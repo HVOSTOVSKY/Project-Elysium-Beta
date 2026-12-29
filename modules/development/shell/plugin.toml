@@ -1,0 +1,6 @@
+name = "shell"
+version = "0.1.0"
+description = "Run authorized commands and track background jobs"
+provides = ["tool:shell", "tool:execute_code", "tool:job_status"]
+permissions = ["shell", "fs_write"]
+enabled = true

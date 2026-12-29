@@ -1,0 +1,209 @@
+import { Theme } from "theme.slint";
+import { Button, Icon, Tip } from "widgets.slint";
+import { ImField, Pick, Seg } from "imagine-kit.slint";
+import { Games, GameRow, GameBtn } from "games.slint";
+
+component RowIcon inherits Rectangle {
+    in property <GameBtn> b;
+    callback clicked;
+    property <bool> hov: ta.has-hover;
+    changed hov => {
+        if self.hov {
+            Tip.text = b.text;
+            Tip.x = self.absolute-position.x;
+            Tip.y = self.absolute-position.y + self.height + 6px;
+        } else if Tip.text == b.text {
+            Tip.text = "";
+        }
+    }
+    width: 34px;
+    height: 34px;
+    border-radius: 17px;
+    background: ta.has-hover ? Theme.hover : Theme.panel-2;
+    border-width: 1px;
+    border-color: Theme.line;
+    transform-scale: ta.pressed ? 0.94 : (ta.has-hover ? 1.06 : 1);
+    animate transform-scale { duration: 200ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
+    Icon { width: 17px; height: 17px; d: b.icon; tint: ta.has-hover ? Theme.ink : Theme.dim; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component MainStrip inherits Rectangle {
+    in property <GameBtn> b;
+    callback clicked;
+    property <bool> hov: ta.has-hover;
+    changed hov => {
+        if self.hov {
+            Tip.text = b.text;
+            Tip.x = self.absolute-position.x - 40px;
+            Tip.y = self.absolute-position.y + self.height + 6px;
+        } else if Tip.text == b.text {
+            Tip.text = "";
+        }
+    }
+    width: 64px;
+    border-top-right-radius: 13px;
+    border-bottom-right-radius: 13px;
+    background: @linear-gradient(135deg, Theme.accent 0%, Theme.rose 100%);
+    opacity: ta.has-hover ? 1 : 0.88;
+    animate opacity { duration: Theme.base; }
+    if b.icon == "M7 4.5v15l12.5-7.5z": Path {
+        width: ta.has-hover ? 26px : 22px;
+        height: self.width;
+        commands: b.icon;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        fill: Theme.on-accent;
+        stroke: Theme.on-accent;
+        stroke-width: 1.5px;
+        stroke-line-join: round;
+        animate width { duration: 200ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
+    }
+    if b.icon != "M7 4.5v15l12.5-7.5z": Icon {
+        width: ta.has-hover ? 26px : 22px;
+        height: self.width;
+        d: b.icon;
+        tint: Theme.on-accent;
+        animate width { duration: 200ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component FeedRow inherits Rectangle {
+    in property <GameRow> r;
+    min-height: r.glyph != "" ? 66px : 89px;
+    border-radius: 14px;
+    clip: true;
+    background: Theme.panel;
+    border-width: 1px;
+    border-color: Theme.line;
+    HorizontalLayout {
+        HorizontalLayout {
+            horizontal-stretch: 1;
+            padding: 10px;
+            padding-left: 12px;
+            padding-right: 14px;
+            spacing: 12px;
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 46px;
+                    height: r.glyph != "" ? 46px : 69px;
+                    border-radius: 8px;
+                    clip: true;
+                    background: Theme.panel-2;
+                    if r.has-img: Image { width: parent.width; height: parent.height; source: r.img; image-fit: r.icon ? contain : cover; }
+                    if !r.has-img: Icon {
+                        d: r.glyph != "" ? r.glyph : "M6 11h4M8 9v4M15 12h.01M18 10h.01M17.3 5H6.7a4 4 0 0 0-4 3.6C2.6 9.4 2 14.5 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.4-1.4A2 2 0 0 1 9.8 16h4.4a2 2 0 0 1 1.4.6L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.5-.6-6.6-.7-7.3A4 4 0 0 0 17.3 5z";
+                        tint: r.warn ? Theme.gold : (r.glyph != "" ? Theme.accent : Theme.faint);
+                    }
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 5px;
+                HorizontalLayout {
+                    spacing: 10px;
+                    Text { text: r.title; color: Theme.ink; font-size: 14px; font-weight: 600; overflow: elide; horizontal-stretch: 1; }
+                    Text { text: r.meta; color: Theme.faint; font-size: 11.5px; horizontal-alignment: right; }
+                }
+                if r.body != "": Text {
+                    text: r.body;
+                    color: Theme.dim;
+                    font-size: 12.5px;
+                    wrap: word-wrap;
+                    overflow: elide;
+                    max-height: 52px;
+                }
+            }
+            if r.btns.length > 0: HorizontalLayout {
+                horizontal-stretch: 0;
+                spacing: 6px;
+                for b in r.btns: VerticalLayout {
+                    alignment: center;
+                    RowIcon { b: b; clicked => { Games.act("row", b.op); } }
+                }
+            }
+        }
+        if r.has-main: MainStrip { b: r.main; clicked => { Games.act("row", r.main.op); } }
+    }
+}
+
+export component GameFeed inherits Rectangle {
+    in property <int> kind;     // 3 Steam, 4 recommendations, 5 journal, 6 system and folders
+    VerticalLayout {
+        padding: 24px;
+        padding-top: 14px;
+        spacing: 10px;
+        if kind == 3: HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            for t in [
+                { k: "installed", l: "Установленные" }, { k: "library", l: "Мои игры" },
+                { k: "recommend", l: "Подборка" }, { k: "deals", l: "Скидки" }, { k: "free", l: "Раздачи" },
+                { k: "news", l: "Новости и коды" }, { k: "watch", l: "Отслеживание" }, { k: "alerts", l: "События" },
+            ]: Pick { text: t.l; on: Games.v-sub == t.k; clicked => { Games.act("v-sub", t.k); } }
+        }
+        if kind == 5: HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            for t in [{ k: "progress", l: "Заметки" }, { k: "history", l: "Сессии" }, { k: "status", l: "Сейчас" }]:
+                Pick { text: t.l; on: Games.v-sub == t.k; clicked => { Games.act("v-sub", t.k); } }
+        }
+        if kind == 6: HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            for t in [{ k: "proton", l: "Proton" }, { k: "system", l: "Система и папки" }]:
+                Pick { text: t.l; on: (Games.v-sub == "system") == (t.k == "system"); clicked => { Games.act("v-sub", t.k); } }
+        }
+        if kind == 6 && Games.v-sub != "system": HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            Button { text: "Проверить релизы"; small: true; kind: "ghost"; about: "Спросить GitHub о новых GE-Proton и CachyOS прямо сейчас"; clicked => { Games.act("v-reload", "force"); } }
+        }
+        if kind == 6 && Games.v-sub == "system": HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            Button { text: "Перепроверить систему"; small: true; kind: "ghost"; about: "Заново найти видеокарту, программы и Proton"; clicked => { Games.act("v-reload", "force"); } }
+            Button { text: "Добавить папку с играми"; small: true; kind: "ghost"; clicked => { Games.act("lib-add-root", ""); } }
+            Button { text: "Пересканировать библиотеку"; small: true; kind: "ghost"; clicked => { Games.act("lib-rescan", ""); } }
+        }
+        if kind != 6: HorizontalLayout {
+            spacing: 8px;
+            ImField {
+                horizontal-stretch: 1;
+                hint: kind == 4 ? "настроение словами: спокойное, сюжет, драйв — Enter"
+                    : (kind == 3 ? "название, объявление или App ID — Enter" : "название игры — Enter");
+                value: Games.v-query;
+                edit(t) => { Games.v-query = t; }
+                commit(t) => { Games.act("v-query", t); }
+            }
+            if kind == 4: Seg {
+                width: 300px;
+                items: ["30 мин", "1 час", "2 часа", "без спешки"];
+                current: Games.v-min;
+                picked(i) => { Games.act("v-min", i); }
+            }
+            if kind == 3: Button { text: "Синхронизировать"; kind: "ghost"; small: true; about: "Перечитать аккаунт, скидки, раздачи и новости Steam"; clicked => { Games.act("steam-sync", ""); } }
+            Button { text: "Обновить"; kind: "ghost"; small: true; clicked => { Games.act("v-reload", ""); } }
+        }
+        if kind == 3 && Games.v-sub == "watch": ImField {
+            hint: "Steam App ID игры, за которой следить — Enter";
+            commit(t) => { Games.act("steam-follow", t); }
+        }
+        Text { text: Games.v-busy ? "загружаю…" : Games.v-status; color: Theme.faint; font-size: 12px; wrap: word-wrap; }
+        Rectangle {
+            vertical-stretch: 1;
+            fl := Flickable {
+                width: parent.width;
+                height: parent.height;
+                VerticalLayout {
+                    spacing: 10px;
+                    alignment: start;
+                    for r in Games.v-rows: FeedRow { r: r; }
+                }
+            }
+        }
+    }
+}

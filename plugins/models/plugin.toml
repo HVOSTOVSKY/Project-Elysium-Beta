@@ -1,0 +1,6 @@
+name = "models"
+version = "0.1.0"
+description = "Manage model profiles and inference services"
+provides = ["service:supervisor", "tool:model_status", "tool:model_start", "tool:model_stop"]
+permissions = ["shell", "net"]
+enabled = true

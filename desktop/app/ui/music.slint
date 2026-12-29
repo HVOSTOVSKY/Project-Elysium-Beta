@@ -1,0 +1,1047 @@
+import { ConsoleTheme as Theme } from "theme.slint";
+import { StudioKey } from "studio-controls.slint";
+import { PresetBrowser, DPreset } from "preset-browser.slint";
+import { SampleBrowser, BrowserEntry } from "browser.slint";
+import { StudioAssistant, DAssist } from "studio-assistant.slint";
+import { AudioSetup, DAudio } from "audio-setup.slint";
+import { ExportSetup, DExport } from "export-setup.slint";
+import { DawHint, DawWin, DWin, DFxWin, FxPanel, EchoView, DEcho, PlaylistView, RackView, RollView, MixerView, SettingsView, Knob, DArrange, DBox, DChan, DPat, DPick, DLane, DClip, DMarker, DNote, DIns, DSlot, DParam, DSet } from "daw.slint";
+
+export struct NoteBox {
+    x: float,
+    w: float,
+    y: float,
+    vel: float,
+}
+
+export struct MTrack {
+    name: string,
+    instrument: string,
+    color: color,
+    volume: float,
+    pan: float,
+    mute: bool,
+    solo: bool,
+    count: int,
+    notes: [NoteBox],
+}
+
+export struct MPiece {
+    open: bool,
+    id: string,
+    title: string,
+    meta: string,
+    report: string,
+    bars: int,
+    harmony: [string],
+    key: string,
+    tracks: [MTrack],
+}
+
+component TBtn inherits Rectangle {
+    in property <string> text;
+    in property <bool> on;
+    in property <string> hint;
+    in property <color> tint: Theme.accent;
+    in property <length> w: 0px;
+    callback clicked;
+    callback right;
+    callback wheel(int);
+    height: 30px;
+    width: w > 0 ? w : max(30px, t.preferred-width + 18px);
+    border-radius: 7px;
+    background: on ? tint.with-alpha(0.35) : (ta.has-hover ? #ffffff16 : #ffffff08);
+    border-width: 1px;
+    border-color: on ? tint : #ffffff14;
+    t := Text { text: root.text; overflow: elide; font-size: 12px; font-weight: 600; color: root.on ? Theme.ink : Theme.dim; horizontal-alignment: center; vertical-alignment: center; }
+    ta := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        changed has-hover => { if self.has-hover && root.hint != "" { DawHint.text = root.hint; } }
+        clicked => { root.clicked(); }
+        pointer-event(ev) => { if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right { root.right(); } }
+        scroll-event(ev) => { root.wheel(ev.delta-y > 0 ? -1 : 1); accept }
+    }
+}
+
+
+component EuterpeMark inherits Rectangle {
+    in property <length> size: 26px;
+    in property <bool> faint;
+    in property <bool> caption: true;
+    in property <bool> meander;
+    property <brush> ink: root.faint ? #d7b4ff20 : @linear-gradient(90deg, #f3dca0 0%, #d7b4ff 55%, #ff8fb4 100%);
+    width: caption ? size * 1.25 + size * 103/24 : size;
+    height: size;
+    Path {
+        x: 0;
+        width: root.size;
+        height: root.size;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: "M6.5 3.5c-2.6 3.2-2.4 8.3 1.2 11.2M17.5 3.5c2.6 3.2 2.4 8.3-1.2 11.2M7.7 14.7h8.6M8.4 14.7l.9 5.3h5.4l.9-5.3M10 6.2v8.5M12 5.6v9.1M14 6.2v8.5M5 3.2h3M16 3.2h3M9.2 20h5.6";
+        stroke: root.ink;
+        stroke-width: root.faint ? 1.1px : 1.6px;
+        fill: transparent;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+    }
+    if root.caption: Path {
+        x: root.size * 1.25;
+        width: root.size * 103/24;
+        height: root.size * (root.meander ? 31 : 24) / 24;
+        y: 0;
+        viewbox-width: 103;
+        viewbox-height: root.meander ? 31 : 24;
+        commands: "M11 2H2V22H11M2 12H9M11 2v2.4M11 22v-2.4M17 2V15.5C17 20 19 22 21.5 22S26 20 26 15.5V2M15.4 2H18.6M24.4 2H27.6M31 2H42M36.5 2V22M31 2v2.4M42 2v2.4M34.8 22H38.2M56 2H47V22H56M47 12H54M56 2v2.4M56 22v-2.4M62 22V2H67L71 7L67 12H62M66.6 12L71.6 22M60.4 22H63.6M77 22V2H82L86 7L82 12H77M75.4 22H78.6M101 2H92V22H101M92 12H99M101 2v2.4M101 22v-2.4" + (root.meander ? "M1 30V26H5V29H3V28M7 30V26H11V29H9V28M13 30V26H17V29H15V28M19 30V26H23V29H21V28M25 30V26H29V29H27V28M31 30V26H35V29H33V28M37 30V26H41V29H39V28M43 30V26H47V29H45V28M49 30V26H53V29H51V28M55 30V26H59V29H57V28M61 30V26H65V29H63V28M67 30V26H71V29H69V28M73 30V26H77V29H75V28M79 30V26H83V29H81V28M85 30V26H89V29H87V28M91 30V26H95V29H93V28M97 30V26H101V29H99V28" : "");
+        stroke: root.ink;
+        stroke-width: root.faint ? 1.2px : max(1.6px, root.size / 11);
+        fill: transparent;
+        stroke-line-cap: square;
+        stroke-line-join: miter;
+    }
+}
+
+export component MusicView inherits Rectangle {
+    in property <MPiece> piece;
+    in property <bool> playing;
+    in property <bool> recording;
+    in property <string> pos;
+    in property <string> tempo;
+    in property <bool> metronome;
+    in property <float> master;
+    in property <bool> song-mode;
+    in property <[DPat]> pats;
+    in property <string> pat-name;
+    in property <float> pat-beats;
+    in property <int> pat-id;
+    in property <[BrowserEntry]> browser-rows;
+    in property <[DBox]> browser-wave;
+    in property <int> browser-tab;
+    in property <string> browser-location;
+    in property <string> browser-query;
+    in property <int> browser-kind;
+    in property <string> browser-name;
+    in property <bool> browser-up;
+    in property <bool> browser-busy;
+    in property <[DPick]> picks;
+    in property <[DLane]> lanes;
+    in property <[DClip]> clips;
+    in property <[DMarker]> markers;
+    in property <float> song-beats;
+    in property <DArrange> arrange-range;
+    in property <[DChan]> chans;
+    in property <int> steps;
+    in property <float> swing;
+    in property <string> filter;
+    in property <[DNote]> roll;
+    in property <DAssist> assist;
+    in property <bool> preset-open;
+    in property <string> preset-name;
+    in property <string> preset-group;
+    in property <[string]> preset-groups;
+    in property <[DPreset]> preset-rows;
+    in-out property <bool> focus-mode;
+    in property <int> roll-lo;
+    in property <int> roll-hi;
+    in property <float> roll-beats;
+    in property <float> roll-cursor;
+    in property <string> roll-chan;
+    in property <color> roll-color;
+    in property <[DIns]> ins;
+    in property <int> sel-ins;
+    in property <[DSlot]> slots;
+    in property <[DParam]> params;
+    in property <[DParam]> macros;
+    in property <string> snaps;
+    in property <string> ref-name;
+    in property <string> snap-on;
+    in property <string> slot-title;
+    in property <DSet> set;
+    in property <string> pl-tool;
+    in property <bool> by-length;
+    in property <string> roll-tool;
+    in property <string> pl-snap;
+    in property <string> roll-snap;
+    in property <bool> roll-edge;
+    in property <bool> pl-edge;
+    in property <bool> pl-over;
+    in property <bool> roll-over;
+    in property <float> pl-snap-beats: -2;
+    in property <int> roll-scale;
+    in property <[int]> roll-key;
+    in property <string> roll-stamp;
+    in property <string> fx-curve;
+    in property <DEcho> echo;
+    in-out property <float> eco-fx: 0.05;
+    in-out property <float> eco-fy: 0.06;
+    in-out property <float> eco-fw: 0.90;
+    in-out property <float> eco-fh: 0.62;
+    in property <bool> fx-on;
+    in property <float> fx-mix;
+    in property <int> sel-slot;
+    in property <bool> fx-open;
+    in property <[DFxWin]> fx-wins;
+    in-out property <float> fxw-fx: 0.30;
+    in-out property <float> fxw-fy: 0.10;
+    in-out property <float> fxw-fw: 0.46;
+    in-out property <float> fxw-fh: 0.62;
+    in-out property <float> pl-fx: 0.30;
+    in-out property <float> pl-fy: 0.0;
+    in-out property <float> pl-fw: 0.70;
+    in-out property <float> pl-fh: 0.62;
+    in-out property <float> rack-fx: 0.0;
+    in-out property <float> rack-fy: 0.0;
+    in-out property <float> rack-fw: 0.30;
+    in-out property <float> rack-fh: 0.62;
+    in-out property <float> roll-fx: 0.1;
+    in-out property <float> roll-fy: 0.08;
+    in-out property <float> roll-fw: 0.85;
+    in-out property <float> roll-fh: 0.86;
+    in-out property <float> mix-fx: 0.0;
+    in-out property <float> mix-fy: 0.45;
+    in-out property <float> mix-fw: 1.0;
+    in-out property <float> mix-fh: 0.55;
+    property <[DWin]> wins: [
+        { id: "pl", on: root.pl-open && root.floating, x: root.pl-fx, y: root.pl-fy, w: root.pl-fw, h: root.pl-fh },
+        { id: "rack", on: root.rack-open && root.floating, x: root.rack-fx, y: root.rack-fy, w: root.rack-fw, h: root.rack-fh },
+        { id: "roll", on: root.roll-open && root.floating, x: root.roll-fx, y: root.roll-fy, w: root.roll-fw, h: root.roll-fh },
+        { id: "mix", on: root.mix-open && root.floating, x: root.mix-fx, y: root.mix-fy, w: root.mix-fw, h: root.mix-fh },
+    ];
+    callback snap-win(string, float, float, float, float, float, float, [DWin]) -> DWin;
+    in property <bool> key-auto;
+    in property <float> cpu;
+    in property <int> voices;  // Key inferred from notes
+    in property <float> bpb: 4;
+    in property <[float]> bars;
+    in property <float> beat;
+    in property <float> cursor;
+    in property <[float]> chan-meters;
+    in property <[float]> ins-meters;
+    in property <[float]> ins-gr;
+    in property <string> loud;
+    in property <string> loud2;
+    in property <string> loud3;
+    in property <[bool]> lit;
+    in property <DAudio> audio;
+    in property <DExport> export-job;
+    in-out property <bool> typing: true;
+    in property <[string]> menu;
+    in property <bool> menu-open;
+    in property <bool> prompt-open;
+    in property <string> prompt-title;
+    in property <string> prompt-text;
+    in property <string> rect-area;
+    in property <float> rect-b0;
+    in property <float> rect-r0;
+    in property <float> rect-b1;
+    in property <float> rect-r1;
+    in property <string> request;
+    in property <int> request-n;
+    callback act(string, int, int, float, string);
+    callback pointer(string, string, int, float, float, int, float);
+    pure callback lane-pos(length) -> float;
+    callback knob(string, float, bool);
+    callback back();
+    callback play();
+    callback stop();
+    callback transport(string, string);
+    callback refocus();
+    in-out property <bool> pl-open: true;
+    in-out property <bool> rack-open: true;
+    in-out property <bool> roll-open: false;
+    in-out property <bool> mix-open: true;
+    in-out property <string> top: "pl";
+    property <string> desk: "pl";
+    property <bool> floating: true;
+    property <string> desk-name: root.desk == "rack" ? "Стойка каналов" : root.desk == "roll" ? "Пиано-ролл"
+        : root.desk == "mix" ? "Микшер" : "Аранжировка";
+    in-out property <int> focus-area: 0;
+    property <bool> browser-open: true;
+    property <length> browser-wanted: 248px;
+    property <length> browser-width: min(root.browser-wanted, root.width * 0.38);
+    property <bool> compact-bar: root.width < (root.focus-mode ? 1560px : 1390px);
+    property <length> tool-height: compact-bar ? 84px : 55px;
+    property <length> status-height: 24px;
+    property <int> roll-nav;
+    property <string> browser-drag-path;
+    property <string> browser-drag-label;
+    property <length> browser-drag-x;
+    property <length> browser-drag-y;
+    in property <string> ext-drop-path;
+    in property <length> ext-drop-x;
+    in property <length> ext-drop-y;
+    in property <int> ext-drop-n;
+    changed ext-drop-n => {
+        if root.ext-drop-path != "" {
+            root.browser-drag-x = root.ext-drop-x;
+            root.browser-drag-y = root.ext-drop-y;
+            root.browser-drop-alt = false;
+            root.browser-drop-path = root.ext-drop-path;
+            root.drop-rank = -1;
+            root.drop-action = "";
+            root.browser-drop-n += 1;
+            drop-timer.running = true;
+        }
+    }
+    property <bool> browser-drop-alt;
+    property <string> browser-drop-path;
+    property <int> browser-drop-n;
+    property <int> drop-rank: -1;
+    property <string> drop-action;
+    property <int> drop-a;
+    property <int> drop-b;
+    property <float> drop-beat;
+    function offer-drop(rank: int, action: string, a: int, b: int, beat: float) {
+        if rank > root.drop-rank {
+            root.drop-rank = rank;
+            root.drop-action = action;
+            root.drop-a = a; root.drop-b = b; root.drop-beat = beat;
+        }
+    }
+    drop-timer := Timer {
+        interval: 1ms;
+        triggered => {
+            self.running = false;
+            if root.drop-action != "" {
+                root.act(root.drop-action, root.drop-a, root.drop-b, root.drop-beat, root.browser-drop-path);
+            } else if root.browser-drop-path != "" {
+                DawHint.text = "Отпусти над дорожкой плейлиста или каналом стойки";
+            }
+            root.browser-drop-path = "";
+        }
+    }
+    property <int> zc: 10;
+    property <int> pl-z: 1;
+    property <int> rack-z: 2;
+    property <int> roll-z: 3;
+    property <float> roll-left;
+    property <length> roll-zoom: 64px;
+    changed pat-id => { root.roll-left = 0; }
+    property <int> mix-z: 4;
+    property <int> set-z: 5;
+    changed request-n => {
+        if root.request == "t-pl" { root.toggle-window("pl"); }
+        else if root.request == "t-rack" { root.toggle-window("rack"); }
+        else if root.request == "t-roll" { root.toggle-window("roll"); }
+        else if root.request == "t-browser" { root.browser-open = !root.browser-open; }
+        else if root.request == "roll-prev" || root.request == "roll-next" { root.roll-nav += 1; }
+        else if root.request == "t-mix" { root.toggle-window("mix"); }
+        else { root.show-window(root.request); }
+    }
+    public function show-window(w: string) {
+        if w == "pl" || w == "rack" || w == "roll" || w == "mix" {
+            root.desk = w;
+        }
+        root.zc += 1;
+        root.focus-area = w == "roll" ? 1 : 0;
+        if w == "pl" { root.pl-open = true; root.pl-z = root.zc; root.focus-area = 0; }
+        if w == "rack" { root.rack-open = true; root.rack-z = root.zc; }
+        if w == "roll" { root.roll-open = true; root.roll-z = root.zc; root.focus-area = 1; }
+        if w == "mix" { root.mix-open = true; root.mix-z = root.zc; }
+        if w == "set" { root.set-z = root.zc; }
+        root.top = w;
+    }
+    function select-desk(w: string) {
+        if root.set.open { root.act("set-close", 0, 0, 0, ""); }
+        root.show-window(w);
+    }
+    public function toggle-window(w: string) {
+        if !root.floating { root.select-desk(w); return; }
+        if root.top == w && ((w == "pl" && root.pl-open) || (w == "rack" && root.rack-open) || (w == "roll" && root.roll-open) || (w == "mix" && root.mix-open)) {
+            if w == "pl" { root.pl-open = false; }
+            if w == "rack" { root.rack-open = false; }
+            if w == "roll" { root.roll-open = false; }
+            if w == "mix" { root.mix-open = false; }
+            root.top = "";
+            root.focus-area = 0;
+        } else {
+            root.show-window(w);
+        }
+    }
+    background: #10111a;
+    Rectangle {
+        x: 0px; y: 0px; width: parent.width; height: root.tool-height;
+        background: @linear-gradient(180deg, #252637 0%, #181b2a 100%);
+        Rectangle { y: parent.height - 1px; height: 1px; background: #aac2e136; }
+        HorizontalLayout {
+            padding-left: 8px; padding-right: 8px; spacing: 5px; alignment: stretch;
+            width: parent.width;
+            y: root.compact-bar ? 8px : 12px;
+            height: 30px;
+            if root.focus-mode: Rectangle {
+                width: 30px;
+                height: 30px;
+                border-radius: 7px;
+                background: eta.has-hover ? #d7b4ff55 : #d7b4ff2e;
+                border-width: 1px;
+                border-color: #d7b4ffa0;
+                Path {
+                    width: 16px; height: 16px;
+                    viewbox-width: 24; viewbox-height: 24;
+                    commands: "M19 12H5M11 6l-6 6 6 6";
+                    stroke: #f1e6ff; stroke-width: 2px; fill: transparent;
+                    stroke-line-cap: round; stroke-line-join: round;
+                }
+                eta := TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    changed has-hover => { if self.has-hover { DawHint.text = "Назад в Элизиум (F11)"; } }
+                    clicked => { root.focus-mode = false; }
+                }
+            }
+            if root.focus-mode: Rectangle {
+                width: logo.width + 10px;
+                height: 30px;
+                logo := EuterpeMark { size: 22px; x: 4px; y: (parent.height - self.height) / 2; }
+            }
+            StudioKey { symbol: "back"; hint: "К проектам"; pressed => { root.back(); } }
+            StudioKey { symbol: "menu"; hint: "Проект · экспорт, история и настройки"; pressed => { root.act("menu-main", 0, 0, 0, ""); } }
+            Rectangle { width: 1px; height: 30px; Rectangle { width: 1px; height: 22px; background: #b9c3e52b; } }
+            StudioKey { symbol: root.playing ? "pause" : "play"; tint: #8cdeb2; active: root.playing;
+                hint: "Играть / остановить · Пробел"; pressed => { if root.playing { root.stop(); } else { root.play(); } } }
+            StudioKey { symbol: "stop"; hint: "Остановить"; pressed => { root.stop(); } }
+            TBtn { text: "●"; w: 32px; on: root.recording; tint: #e23b4a;
+                hint: "Запись как в FL: со стопа — предсчёт в такт, дубль растёт красным клипом на дорожке «Запись» и остаётся аудиоклипом. Слышно через вставку канала «Запись», в файл пишется чистый первый вход (на UMC2 это XLR)";
+                clicked => { root.transport("record", ""); } }
+            Rectangle {
+                width: 40px; height: 30px; border-radius: 7px;
+                background: rec-ta.has-hover ? #e23b4a55 : #e23b4a30;
+                border-width: 1px; border-color: #e23b4ab0;
+                Text { text: "Rec"; font-size: 11.5px; font-weight: 700; color: #ffd0d5; horizontal-alignment: center; vertical-alignment: center; }
+                rec-ta := TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    changed has-hover => { if self.has-hover { DawHint.text = "«Эхо»: запись и правка звука выделенного аудиоклипа или последнего дубля — обрезка, фейды, нормализация, шумоподавление"; } }
+                    clicked => { root.act("edison-open", 0, 0, 0, ""); }
+                }
+            }
+            TBtn { text: root.song-mode ? "SONG" : "PAT"; w: 55px; on: true; tint: #e4bd74; hint: "Переключить: песня / паттерн";
+                clicked => { root.act("mode", root.song-mode ? 0 : 1, 0, 0, ""); } }
+            Rectangle {
+                width: 95px; height: 30px; border-radius: 5px; background: #101820;
+                border-width: 1px; border-color: #89bac13d;
+                Text { text: root.pos != "" ? root.pos : "1:01:00"; font-family: Theme.mono-font; font-size: 15px;
+                    color: #9be4bd; horizontal-alignment: center; vertical-alignment: center; }
+                TouchArea { changed has-hover => { if self.has-hover { DawHint.text = "Позиция · такт : шаг : тик"; } } }
+            }
+            Rectangle {
+                width: 84px;
+                height: 30px;
+                border-radius: 6px;
+                background: #07050c;
+                border-width: 1px;
+                border-color: bpm.has-focus ? Theme.accent : #ffffff14;
+                property <length> acc;
+                bpm := TextInput {
+                    key-pressed(e) => { if e.modifiers.control { if e.text == "м" || e.text == "М" { self.paste(); return accept; } if e.text == "с" || e.text == "С" { self.copy(); return accept; } if e.text == "ч" || e.text == "Ч" { self.cut(); return accept; } if e.text == "ф" || e.text == "Ф" { self.select-all(); return accept; } } reject }
+                    x: 8px;
+                    width: 44px;
+                    height: parent.height;
+                    text: root.tempo;
+                    font-family: Theme.mono-font;
+                    font-size: 15px;
+                    color: #ffd27a;
+                    vertical-alignment: center;
+                    single-line: true;
+                    accepted => { root.transport("tempo", self.text); }
+                }
+                Text { x: 54px; text: "BPM"; font-size: 9px; color: Theme.faint; vertical-alignment: center; height: parent.height; }
+                TouchArea {
+                    x: 54px;
+                    width: 30px;
+                    mouse-cursor: ns-resize;
+                    changed has-hover => { if self.has-hover { DawHint.text = "Темп: тянуть вверх/вниз, колесо, впиши число или стучи ПКМ в ритм (тап)"; } }
+                    pointer-event(ev) => {
+                        if ev.kind == PointerEventKind.down { parent.acc = 0; }
+                        if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right { root.transport("tap", ""); }
+                    }
+                    moved => {
+                        if self.pressed {
+                            if self.pressed-y - self.mouse-y - parent.acc > 6px { parent.acc += 6px; root.transport("tempo", round(root.tempo.to-float() + 1)); }
+                            if self.pressed-y - self.mouse-y - parent.acc < -6px { parent.acc -= 6px; root.transport("tempo", round(root.tempo.to-float() - 1)); }
+                        }
+                    }
+                    scroll-event(ev) => { root.transport("tempo", round(root.tempo.to-float() + (ev.delta-y > 0 ? 1 : -1))); accept }
+                }
+            }
+            StudioKey { symbol: "click"; hint: "Метроном"; active: root.metronome; pressed => { root.transport("metronome", ""); } }
+            TBtn { text: (root.key-auto ? "≈ " : "") + (root.piece.key == "" ? "C" : root.piece.key); w: 74px; tint: #d7b4ff;
+                hint: root.key-auto ? "Тональность «" + root.piece.key + "» найдена по нотам и тональным лупам (≈ — сама меняется вместе с нотами). Щелчок — закрепить свою или выбрать лад"
+                    : "Тональность «" + root.piece.key + "» закреплена. Щелчок — другая, другой лад или снова слушать ноты";
+                clicked => { root.act("key-menu", 0, 0, 0, ""); } }
+            StudioKey { symbol: "keyboard"; hint: "Играть нотами с клавиатуры"; active: root.typing;
+                pressed => { root.typing = !root.typing; } }
+            Rectangle { horizontal-stretch: 1; min-width: 0px; }
+        }
+        HorizontalLayout {
+            x: root.compact-bar ? 8px : parent.width - 684px;
+            y: root.compact-bar ? 46px : 12px;
+            width: parent.width - self.x - 8px;
+            spacing: 5px;
+            height: 30px;
+            TBtn { text: root.pat-name + " ▾"; w: 118px; hint: "Паттерны · меню или колесо";
+                clicked => { root.act("pat-menu", 0, 0, 0, ""); } wheel(d) => { root.act("pat-step", d, 0, 0, ""); } }
+            meter := Rectangle {
+                width: 122px;
+                height: 30px;
+                border-radius: 5px;
+                background: #0d1020;
+                border-width: 1px;
+                border-color: #ffffff12;
+                property <color> hot: root.cpu > 0.85 ? #ff6b6b : (root.cpu > 0.6 ? #ffd27a : #6fe39a);
+                Text { x: 6px; y: 2px; height: 13px; text: "DSP"; font-size: 11px; color: Theme.faint; vertical-alignment: center; }
+                Rectangle { x: 37px; y: 6px; width: 37px; height: 5px; border-radius: 2px; background: #ffffff10;
+                    Rectangle { x: 0; width: parent.width * min(1, root.cpu); background: meter.hot; border-radius: 2px; } }
+                Text { x: 76px; y: 2px; width: 40px; height: 13px; text: Math.round(root.cpu * 100) + "%"; font-family: Theme.mono-font; font-size: 11px; color: parent.hot; horizontal-alignment: right; vertical-alignment: center; }
+                Text { x: 6px; y: 15px; height: 13px; text: "Ноты"; font-size: 11px; color: Theme.faint; vertical-alignment: center; }
+                Text { x: 68px; y: 15px; width: 48px; height: 13px; text: root.voices; font-family: Theme.mono-font; font-size: 11px; color: #8fd3ff; horizontal-alignment: right; vertical-alignment: center; }
+                TouchArea {
+                    changed has-hover => { if self.has-hover { DawHint.text = "Нагрузка звука (доля реального времени на рендер) и звучащие ноты. Щелчок — окно «Звук»"; } }
+                    clicked => { root.act("aud-window", 0, 0, 0, ""); }
+                }
+            }
+            Rectangle { horizontal-stretch: 1; min-width: 0px; }
+            StudioKey { symbol: "folder"; hint: "Браузер · Alt+F8"; active: root.browser-open; pressed => { root.browser-open = !root.browser-open; } }
+            StudioKey { symbol: "arrange"; hint: "Плейлист · F5"; active: root.floating ? root.pl-open : root.desk == "pl"; pressed => { root.toggle-window("pl"); } }
+            StudioKey { symbol: "rack"; hint: "Стойка каналов · F6"; active: root.floating ? root.rack-open : root.desk == "rack"; pressed => { root.toggle-window("rack"); } }
+            TBtn { text: "−8"; w: 36px; hint: "Выделенные ноты на октаву ниже. Если ничего не выделено — все ноты канала в этом паттерне"; clicked => { root.act("notes-octave", -12, 0, 0, ""); } }
+            TBtn { text: "+8"; w: 36px; hint: "Выделенные ноты на октаву выше. Если ничего не выделено — все ноты канала в этом паттерне"; clicked => { root.act("notes-octave", 12, 0, 0, ""); } }
+            StudioKey { symbol: "roll"; hint: "Пиано-ролл · F7"; active: root.floating ? root.roll-open : root.desk == "roll"; pressed => { root.toggle-window("roll"); } }
+            StudioKey { symbol: "mix"; hint: "Микшер · F9"; active: root.floating ? root.mix-open : root.desk == "mix"; pressed => { root.toggle-window("mix"); } }
+            Rectangle { width: 1px; height: 30px; Rectangle { width: 1px; height: 22px; background: #b9c3e52b; } }
+            StudioKey { symbol: "float"; hint: "Окна на столе или одна панель на всё место"; active: root.floating;
+                pressed => { root.floating = !root.floating; if !root.floating { root.select-desk(root.desk); } } }
+            StudioKey { symbol: "focus"; hint: "Эвтерпа на весь экран — без оболочки Элизиума (F11)"; active: root.focus-mode;
+                pressed => { root.focus-mode = !root.focus-mode; } }
+            StudioKey {
+                symbol: "eliza"; tint: #8cdec9; active: true;
+                hint: "Попросить Элизу поработать с открытым проектом";
+                pressed => { root.act("assist-command", root.top == "set" ? 1 : 0, 0, 0, ""); }
+            }
+            Rectangle {
+                width: 6px; height: 30px; border-radius: 2px; background: #0b0d15;
+                Rectangle { y: parent.height * (1 - min(1, root.master)); height: parent.height * min(1, root.master);
+                    border-radius: 2px; background: root.master > 0.95 ? Theme.red : (root.master > 0.7 ? Theme.gold : #75d7a5); }
+            }
+        }
+    }
+    Rectangle {
+        y: parent.height - root.status-height;
+        height: root.status-height;
+        background: #181a29;
+        Rectangle { height: 1px; background: #ffffff19; }
+        HorizontalLayout {
+            padding-left: 9px; padding-right: 10px; spacing: 10px;
+            Text { text: root.top == "set" ? "Канал" : root.desk-name;
+                font-size: 9px; font-weight: 700; letter-spacing: 1px; color: #a6aec9; vertical-alignment: center; }
+            Text { text: DawHint.text; font-size: 11px; color: Theme.dim; overflow: elide;
+                horizontal-stretch: 1; vertical-alignment: center; }
+        }
+    }
+    if root.preset-open: PresetBrowser {
+        z: 1900;
+        instrument: root.preset-name; group: root.preset-group; groups: root.preset-groups; rows: root.preset-rows;
+        action(w, i, t) => {
+            root.act(w, i, 0, 0, t);
+            if w != "preset-filter" { root.refocus(); }
+        }
+    }
+    if root.assist.kind > 0: StudioAssistant {
+        z: 2000;
+        state: root.assist;
+        action(w, a, text) => {
+            root.act(w, a, 0, 0, text);
+            if w == "assist-close" || w == "assist-apply" { root.refocus(); }
+        }
+    }
+    if root.browser-open: SampleBrowser {
+        x: 0px;
+        y: root.tool-height;
+        width: root.browser-width;
+        height: parent.height - root.tool-height - root.status-height;
+        entries: root.browser-rows;
+        wave: root.browser-wave;
+        location: root.browser-location;
+        tab: root.browser-tab;
+        query: root.browser-query;
+        selection-kind: root.browser-kind;
+        selection-name: root.browser-name;
+        up: root.browser-up;
+        busy: root.browser-busy;
+        act(w, a, b, x, t) => { root.act(w, a, b, x, t); }
+        drag(path, label, x, y) => {
+            root.browser-drag-path = path;
+            root.browser-drag-label = label;
+            root.browser-drag-x = x;
+            root.browser-drag-y = y;
+        }
+        drop-file(path, x, y, alt) => {
+            root.browser-drag-x = x;
+            root.browser-drag-y = y;
+            root.browser-drop-alt = alt;
+            if path != "" && root.browser-drag-path != "" {
+                root.browser-drop-path = path;
+                root.drop-rank = -1;
+                root.drop-action = "";
+                root.browser-drop-n += 1;
+                drop-timer.running = true;
+            }
+            root.browser-drag-path = "";
+            root.browser-drag-label = "";
+        }
+    }
+    if root.browser-open: Rectangle {
+        x: root.browser-width; y: root.tool-height; width: 5px;
+        height: parent.height - root.tool-height - root.status-height;
+        background: splitter.has-hover ? #83d6c38f : #ffffff14;
+        splitter := TouchArea {
+            property <length> origin;
+            mouse-cursor: ew-resize;
+            changed has-hover => { if self.has-hover { DawHint.text = "Перетащи, чтобы изменить ширину браузера"; } }
+            pointer-event(e) => { if e.kind == PointerEventKind.down { self.origin = root.browser-width; } }
+            moved => { if self.pressed {
+                let dx = self.mouse-x + parent.x - self.pressed-x - self.origin;
+                root.browser-wanted = clamp(self.origin + dx, 178px, min(400px, root.width * 0.38));
+            } }
+            double-clicked => { root.browser-wanted = 248px; }
+        }
+    }
+    if root.browser-drag-path != "": Rectangle {
+        z: 4000;
+        x: root.browser-drag-x - root.absolute-position.x + 14px;
+        y: root.browser-drag-y - root.absolute-position.y + 16px;
+        width: 168px;
+        height: 28px;
+        border-radius: 6px;
+        background: #12202c;
+        border-width: 1px;
+        border-color: #8fd3ff;
+        Text {
+            x: 8px; width: parent.width - 16px; height: parent.height;
+            text: root.browser-drag-label; color: Theme.ink; font-size: 12px;
+            overflow: elide; vertical-alignment: center;
+        }
+    }
+    ws := Rectangle {
+        x: root.browser-open ? root.browser-width + 5px : 0px;
+        y: root.tool-height;
+        width: parent.width - self.x;
+        height: parent.height - root.tool-height - root.status-height;
+        background: #11121c;
+        clip: true;
+        Text { x: 20px; y: 16px; text: root.piece.title; font-family: Theme.display-font; font-size: 22px; color: #ffffff3a; }
+        EuterpeMark { size: 48px; faint: true; meander: true; x: parent.width - self.width - 28px; y: parent.height - self.height - 34px; }
+        if root.pl-open: DawWin {
+            visible: root.floating || root.desk == "pl";
+            docked: !root.floating;
+            z: root.pl-z;
+            drop-revision: root.browser-drop-n;
+            drop-x: root.browser-drag-x;
+            drop-y: root.browser-drag-y;
+            cover-drop => { root.offer-drop(root.pl-z * 2, "", 0, 0, 0); }
+            title: root.piece.title + "  /  Аранжировка";
+            ws-w: ws.width;
+            ws-h: ws.height;
+            fx <=> root.pl-fx;
+            fy <=> root.pl-fy;
+            fw <=> root.pl-fw;
+            fh <=> root.pl-fh;
+            win-id: "pl";
+            others: root.wins;
+            snap(i, x, y, w, h, ww, wh, o) => { return root.snap-win(i, x, y, w, h, ww, wh, o); }
+            active: root.top == "pl";
+            front => { root.show-window("pl"); }
+            close => { root.pl-open = false; }
+            PlaylistView {
+                resize-edge: root.pl-edge;
+                over-clip: root.pl-over;
+                snap-beats: root.pl-snap-beats;
+                picks: root.picks;
+                browser-path: root.browser-drag-path;
+                browser-label: root.browser-drag-label;
+                browser-x: root.browser-drag-x;
+                browser-y: root.browser-drag-y;
+                browser-alt: root.browser-drop-alt;
+                browser-drop-path: root.browser-drop-path;
+                browser-drop-n: root.browser-drop-n;
+                browser-drop-enabled: root.floating || root.desk == "pl";
+                browser-candidate(action, a, b, beat) => { root.offer-drop(root.pl-z * 2 + 1, action, a, b, beat); }
+                lanes: root.lanes;
+                clips: root.clips;
+                markers: root.markers;
+                beats: root.song-beats;
+                bpb: root.bpb;
+                bars: root.bars;
+                beat: root.beat;
+                playing: root.playing;
+                song-mode: root.song-mode;
+                cursor: root.cursor;
+                range: root.arrange-range;
+                tool: root.pl-tool;
+                by-length: root.by-length;
+                snap: root.pl-snap;
+                rect-area: root.rect-area;
+                rect-b0: root.rect-b0;
+                rect-r0: root.rect-r0;
+                rect-b1: root.rect-b1;
+                rect-r1: root.rect-r1;
+                act(w, a, b, x, t) => { root.act(w, a, b, x, t); }
+                pointer(a, k, b, x, y, m, p) => { root.pointer(a, k, b, x, y, m, p); }
+                lane-pos(px) => { return root.lane-pos(px); }
+                grab => { root.show-window("pl"); }
+            }
+        }
+        if root.rack-open: DawWin {
+            visible: root.floating || root.desk == "rack";
+            docked: !root.floating;
+            z: root.rack-z;
+            drop-revision: root.browser-drop-n;
+            drop-x: root.browser-drag-x;
+            drop-y: root.browser-drag-y;
+            cover-drop => { root.offer-drop(root.rack-z * 2, "", 0, 0, 0); }
+            title: "Стойка каналов · " + root.pat-name;
+            ws-w: ws.width;
+            ws-h: ws.height;
+            fx <=> root.rack-fx;
+            fy <=> root.rack-fy;
+            fw <=> root.rack-fw;
+            fh <=> root.rack-fh;
+            win-id: "rack";
+            content-min-w: 428px;
+            others: root.wins;
+            snap(i, x, y, w, h, ww, wh, o) => { return root.snap-win(i, x, y, w, h, ww, wh, o); }
+            active: root.top == "rack";
+            front => { root.show-window("rack"); }
+            close => { root.rack-open = false; }
+            RackView {
+                chans: root.chans;
+                steps: root.steps;
+                swing: root.swing;
+                filter: root.filter;
+                pat-name: root.pat-name;
+                beat: root.beat;
+                playing: root.playing;
+                song-mode: root.song-mode;
+                pat-beats: root.pat-beats;
+                meters: root.chan-meters;
+                act(w, a, b, x, t) => { root.act(w, a, b, x, t); }
+                pointer(a, k, b, x, y, m, p) => { root.pointer(a, k, b, x, y, m, p); }
+                knob(i, v, f) => { root.knob(i, v, f); }
+                grab => { root.show-window("rack"); }
+                browser-path: root.browser-drag-path;
+                browser-label: root.browser-drag-label;
+                browser-x: root.browser-drag-x;
+                browser-y: root.browser-drag-y;
+                browser-drop-path: root.browser-drop-path;
+                browser-drop-n: root.browser-drop-n;
+                browser-drop-enabled: root.floating || root.desk == "rack";
+                browser-candidate(action, a, b, beat) => { root.offer-drop(root.rack-z * 2 + 1, action, a, b, beat); }
+            }
+        }
+        if root.roll-open: DawWin {
+            visible: root.floating || root.desk == "roll";
+            docked: !root.floating;
+            z: root.roll-z;
+            drop-revision: root.browser-drop-n;
+            drop-x: root.browser-drag-x;
+            drop-y: root.browser-drag-y;
+            cover-drop => { root.offer-drop(root.roll-z * 2, "", 0, 0, 0); }
+            title: "Пиано-ролл · " + root.roll-chan;
+            ws-w: ws.width;
+            ws-h: ws.height;
+            fx <=> root.roll-fx;
+            fy <=> root.roll-fy;
+            fw <=> root.roll-fw;
+            fh <=> root.roll-fh;
+            win-id: "roll";
+            others: root.wins;
+            snap(i, x, y, w, h, ww, wh, o) => { return root.snap-win(i, x, y, w, h, ww, wh, o); }
+            active: root.top == "roll";
+            front => { root.show-window("roll"); }
+            close => { root.roll-open = false; root.focus-area = 0; }
+            RollView {
+                resize-edge: root.roll-edge;
+                over-note: root.roll-over;
+                scale-mode: root.roll-scale;
+                key-name: root.piece.key;
+                stamp: root.roll-stamp;
+                key-rows: root.roll-key;
+                notes: root.roll;
+                nav: root.roll-nav;
+                nav-direction: root.request == "roll-prev" ? -1 : 1;
+                left-beat <=> root.roll-left;
+                ppb <=> root.roll-zoom;
+                lit: root.lit;
+                lo: root.roll-lo;
+                hi: root.roll-hi;
+                beats: root.roll-beats;
+                cursor: root.roll-cursor;
+                bpb: root.bpb;
+                beat: root.beat;
+                playing: root.playing;
+                song-mode: root.song-mode;
+                chan-name: root.roll-chan;
+                tint: root.roll-color;
+                tool: root.roll-tool;
+                snap: root.roll-snap;
+                pat-name: root.pat-name;
+                rect-area: root.rect-area;
+                rect-b0: root.rect-b0;
+                rect-r0: root.rect-r0;
+                rect-b1: root.rect-b1;
+                rect-r1: root.rect-r1;
+                act(w, a, b, x, t) => { root.act(w, a, b, x, t); }
+                pointer(a, k, b, x, y, m, p) => { root.pointer(a, k, b, x, y, m, p); }
+                grab => { root.show-window("roll"); }
+                browser-x: root.browser-drag-x;
+                browser-y: root.browser-drag-y;
+                browser-drop-path: root.browser-drop-path;
+                browser-drop-n: root.browser-drop-n;
+                browser-drop-enabled: root.floating || root.desk == "roll";
+                browser-candidate(action, a, b, beat) => { root.offer-drop(root.roll-z * 2 + 1, action, a, b, beat); }
+            }
+        }
+        if root.mix-open: DawWin {
+            visible: root.floating || root.desk == "mix";
+            docked: !root.floating;
+            z: root.mix-z;
+            drop-revision: root.browser-drop-n;
+            drop-x: root.browser-drag-x;
+            drop-y: root.browser-drag-y;
+            cover-drop => { root.offer-drop(root.mix-z * 2, "", 0, 0, 0); }
+            title: "Микшер";
+            ws-w: ws.width;
+            ws-h: ws.height;
+            fx <=> root.mix-fx;
+            fy <=> root.mix-fy;
+            fw <=> root.mix-fw;
+            fh <=> root.mix-fh;
+            win-id: "mix";
+            others: root.wins;
+            snap(i, x, y, w, h, ww, wh, o) => { return root.snap-win(i, x, y, w, h, ww, wh, o); }
+            active: root.top == "mix";
+            front => { root.show-window("mix"); }
+            close => { root.mix-open = false; }
+            MixerView {
+                ins: root.ins;
+                slots: root.slots;
+                params: root.params;
+                macros: root.macros;
+                snaps: root.snaps;
+                ref-name: root.ref-name;
+                snap-on: root.snap-on;
+                slot-title: root.slot-title;
+                sel: root.sel-ins;
+                meters: root.ins-meters;
+                gr: root.ins-gr;
+                loud: root.loud;
+                loud2: root.loud2;
+                loud3: root.loud3;
+                act(w, a, b, x, t) => { root.act(w, a, b, x, t); }
+                knob(i, v, f) => { root.knob(i, v, f); }
+            }
+        }
+        if root.echo.open: DawWin {
+            z: 890;
+            drop-revision: root.browser-drop-n;
+            drop-x: root.browser-drag-x;
+            drop-y: root.browser-drag-y;
+            cover-drop => { root.offer-drop(890 * 2 + 1, "echo-file", 0, 0, 0); }
+            title: "Эхо · запись и правка звука";
+            ws-w: ws.width;
+            ws-h: ws.height;
+            fx <=> root.eco-fx;
+            fy <=> root.eco-fy;
+            fw <=> root.eco-fw;
+            fh <=> root.eco-fh;
+            win-id: "echo";
+            others: root.wins;
+            snap(i, x, y, w, h, ww, wh, o) => { return root.snap-win(i, x, y, w, h, ww, wh, o); }
+            active: true;
+            close => { root.act("echo-close", 0, 0, 0, ""); }
+            EchoView {
+                e: root.echo;
+                act(w, a, b, x, t) => { root.act(w, a, b, x, t); }
+                pointer(a, k, b, x, y, m, p) => { root.pointer(a, k, b, x, y, m, p); }
+            }
+        }
+        for w[i] in root.fx-wins: DawWin {
+            z: 880 + i;
+            title: "Эффект · " + w.title;
+            ws-w: ws.width;
+            ws-h: ws.height;
+            fx: (w.branches.length > 0 ? 0.18 : 0.30) + 0.03 * i;
+            fy: (w.branches.length > 0 ? 0.04 : 0.08) + 0.04 * i;
+            fw: w.branches.length > 0 ? 0.66 : 0.46;
+            fh: w.branches.length > 0 ? 0.86 : 0.62;
+            win-id: "fx" + i;
+            others: root.wins;
+            snap(id, x, y, ww2, h, ww, wh, o) => { return root.snap-win(id, x, y, ww2, h, ww, wh, o); }
+            active: true;
+            close => { root.act("fx-close", i, 0, 0, ""); }
+            FxPanel {
+                params: w.params;
+                name: w.name;
+                curve: w.curve;
+                graph: w.graph;
+                curve2: w.curve2;
+                mix: w.mix;
+                on: w.on;
+                ins: w.ins;
+                slot: w.slot;
+                branches: w.branches;
+                nodes: w.nodes;
+                curve3: w.curve3;
+                ghosts: w.ghosts;
+                curve4: w.curve4;
+                curve5: w.curve5;
+                gr: w.gr;
+                note: w.note;
+                act(a1, a, b, x, t) => { root.act("fx-focus", w.ins, w.slot, 0, ""); root.act(a1, a, b, x, t); }
+                knob(id, v, f) => { root.knob(id, v, f); }
+            }
+        }
+        if root.set.open: DawWin {
+            z: root.set-z;
+            drop-revision: root.browser-drop-n;
+            drop-x: root.browser-drag-x;
+            drop-y: root.browser-drag-y;
+            cover-drop => { root.offer-drop(root.set-z * 2, "", 0, 0, 0); }
+            title: root.set.kind == "auto" ? "Автоматизация"
+                : root.set.kind == "loop" ? "Эхо · " + root.set.name
+                : root.set.kind == "ely" ? "Инструмент · " + root.set.name : "Канал · " + root.set.name;
+            ws-w: ws.width;
+            ws-h: ws.height;
+            fx: root.set.forge.on ? 0.015 : root.set.kind == "ely" ? 0.08 : (root.set.kind == "auto" ? 0.2 : 0.5);
+            fy: root.set.forge.on ? 0.02 : 0.06;
+            fw: root.set.forge.on ? 0.97 : root.set.kind == "ely" ? 0.84 : (root.set.kind == "loop" ? 0.42 : (root.set.kind == "auto" ? 0.64 : 0.46));
+            fh: root.set.forge.on ? 0.95 : root.set.kind == "ely" ? 0.78 : (root.set.kind == "loop" ? 0.49 : (root.set.kind == "auto" ? 0.45 : 0.68));
+            win-id: "set";
+            content-min-w: root.set.forge.on ? 920px : 510px;
+            others: root.wins;
+            snap(i, x, y, w, h, ww, wh, o) => { return root.snap-win(i, x, y, w, h, ww, wh, o); }
+            active: root.top == "set";
+            front => { root.show-window("set"); }
+            close => { root.act("set-close", 0, 0, 0, ""); root.show-window(root.desk); }
+            SettingsView {
+                set: root.set;
+                n-ins: root.ins.length - 1;
+                drop-n: root.browser-drop-n;
+                drop-x: root.browser-drag-x;
+                drop-y: root.browser-drag-y;
+                drop-path: root.browser-drop-path;
+                candidate(w, a, b, x) => { root.offer-drop(root.set-z * 2 + 1, w, a, b, x); }
+                act(w, a, b, x, t) => { root.act(w, a, b, x, t); }
+                knob(i, v, f) => { root.knob(i, v, f); }
+                pointer(a, k, b, x, y, m, p) => { root.pointer(a, k, b, x, y, m, p); }
+            }
+        }
+        if root.audio.open: DawWin {
+            z: 900;
+            title: "Звук";
+            content-min-w: 640px;
+            content-min-h: 448px;
+            ws-w: ws.width;
+            ws-h: ws.height;
+            fx: 0.25;
+            fy: 0.12;
+            fw: 0.5;
+            fh: 0.62;
+            active: true;
+            close => { root.act("aud-close", 0, 0, 0, ""); }
+            AudioSetup {
+                a: root.audio;
+                act(w, a, b, x, t) => { root.act(w, a, b, x, t); }
+            }
+        }
+        if root.export-job.open: DawWin {
+            z: 901;
+            title: "Экспорт";
+            content-min-w: 635px;
+            content-min-h: 440px;
+            ws-w: ws.width;
+            ws-h: ws.height;
+            fx: 0.25;
+            fy: 0.1;
+            fw: 0.5;
+            fh: 0.7;
+            active: true;
+            close => { root.act("exp-close", 0, 0, 0, ""); }
+            ExportSetup {
+                e: root.export-job;
+                act(w, a, b, x, t) => { root.act(w, a, b, x, t); }
+            }
+        }
+        if root.menu-open: Rectangle {
+            z: 1000;
+            background: #00000070;
+            TouchArea { clicked => { root.act("menu-close", 0, 0, 0, ""); } }
+            Rectangle {
+                width: 320px;
+                height: min(parent.height - 40px, root.menu.length * 26px + 12px);
+                border-radius: 10px;
+                background: #1d1628;
+                border-width: 1px;
+                border-color: Theme.accent.with-alpha(0.5);
+                drop-shadow-blur: 30px;
+                drop-shadow-color: #000000a0;
+                Flickable {
+                    mouse-drag-pan-enabled: false;
+                    content-height: root.menu.length * 26px + 12px;
+                    for m[i] in root.menu: Rectangle {
+                        x: 6px;
+                        y: 6px + i * 26px;
+                        width: parent.width - 12px;
+                        height: 26px;
+                        border-radius: 5px;
+                        background: mia.has-hover ? Theme.accent.with-alpha(0.3) : transparent;
+                        Text { x: 10px; text: m; font-size: 12.5px; color: Theme.ink; vertical-alignment: center; height: parent.height; overflow: elide; width: parent.width - 16px; }
+                        mia := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.act("menu-pick", i, 0, 0, ""); } }
+                    }
+                }
+            }
+        }
+        if root.prompt-open: Rectangle {
+            z: 1001;
+            background: #00000080;
+            TouchArea { }
+            Rectangle {
+                width: 360px;
+                height: 120px;
+                border-radius: 12px;
+                background: #1d1628;
+                border-width: 1px;
+                border-color: Theme.accent.with-alpha(0.5);
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 10px;
+                    Text { text: root.prompt-title; font-size: 13px; font-weight: 600; color: Theme.ink; }
+                    Rectangle {
+                        height: 30px;
+                        border-radius: 6px;
+                        background: #07050c;
+                        border-width: 1px;
+                        border-color: Theme.accent.with-alpha(0.6);
+                        pin := TextInput {
+                            key-pressed(e) => { if e.modifiers.control { if e.text == "м" || e.text == "М" { self.paste(); return accept; } if e.text == "с" || e.text == "С" { self.copy(); return accept; } if e.text == "ч" || e.text == "Ч" { self.cut(); return accept; } if e.text == "ф" || e.text == "Ф" { self.select-all(); return accept; } } reject }
+                            x: 8px;
+                            width: parent.width - 16px;
+                            height: parent.height;
+                            text: root.prompt-text;
+                            font-size: 13px;
+                            color: Theme.ink;
+                            vertical-alignment: center;
+                            single-line: true;
+                            init => { self.focus(); self.select-all(); }
+                            accepted => { root.act("prompt-ok", 0, 0, 0, self.text); root.refocus(); }
+                        }
+                    }
+                    HorizontalLayout {
+                        alignment: end;
+                        spacing: 8px;
+                        TBtn { text: "Отмена"; clicked => { root.act("prompt-cancel", 0, 0, 0, ""); root.refocus(); } }
+                        TBtn { text: "Готово"; on: true; clicked => { root.act("prompt-ok", 0, 0, 0, pin.text); root.refocus(); } }
+                    }
+                }
+            }
+        }
+    }
+}

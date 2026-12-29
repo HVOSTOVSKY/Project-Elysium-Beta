@@ -1,0 +1,6 @@
+name = "habits"
+version = "0.1.0"
+description = "Identify recurring activities and confirm routines"
+provides = ["service:habits", "hook:turn.end", "hook:prompt.build", "tool:habits", "tool:habit_confirm", "tool:habit_reject", "tool:habit_prepare"]
+permissions = []
+enabled = true

@@ -1,0 +1,146 @@
+import { UiLang } from "language.slint";
+import { Theme } from "theme.slint";
+import { Button, Icon, TextArea } from "widgets.slint";
+import { ImField } from "imagine-kit.slint";
+
+export struct MeshView { path: string, photo: image }
+
+export global MeshStudio {
+    in-out property <bool> installed;
+    in-out property <bool> text-available;
+    in-out property <bool> ready;
+    in-out property <bool> high-available;
+    in-out property <bool> stopping;
+    in-out property <[MeshView]> views;
+    in-out property <bool> trellis;
+    in-out property <string> prompt;
+    in-out property <string> seed;
+    in-out property <bool> high;
+    in-out property <bool> pending;
+    in-out property <bool> busy;
+    in-out property <string> uid;
+    in-out property <string> status;
+    in-out property <string> error;
+    in-out property <string> details;
+    in-out property <image> preview;
+    callback pick(int);
+    callback remove(int);
+    callback request(string);
+    callback folder();
+}
+
+component Angle inherits Rectangle {
+    in property <int> slot;
+    property <MeshView> item: MeshStudio.views[slot];
+    property <string> title: [UiLang.t("mesh_front"), UiLang.t("mesh_left"), UiLang.t("mesh_back"), UiLang.t("mesh_right")][slot];
+    border-radius: 14px; border-width: 1px;
+    border-color: slot == 0 && item.path == "" ? Theme.accent : Theme.line;
+    background: Theme.panel;
+    VerticalLayout {
+        padding: 10px; spacing: 6px;
+        if root.item.path != "": Image { source: root.item.photo; image-fit: contain; min-height: 32px; }
+        if root.item.path == "": Rectangle {
+            Icon { width: 24px; height: 24px; x: (parent.width - self.width)/2; y: (parent.height - self.height)/2;
+                tint: root.slot == 0 ? Theme.accent : Theme.dim; d: "M12 4v16M4 12h16"; }
+        }
+        HorizontalLayout {
+            alignment: center; spacing: 5px;
+            Button { small: true; kind: "plain"; text: root.title; enabled: !MeshStudio.busy && !MeshStudio.pending;
+                about: root.item.path == "" ? UiLang.t("mesh_pick") : root.item.path;
+                clicked => { MeshStudio.pick(root.slot); } }
+            if root.item.path != "": Button { small: true; kind: "plain"; text: "×"; enabled: !MeshStudio.busy && !MeshStudio.pending;
+                about: UiLang.t("mesh_remove"); clicked => { MeshStudio.remove(root.slot); } }
+        }
+    }
+    TouchArea { enabled: !MeshStudio.busy && !MeshStudio.pending; height: parent.height - 45px; mouse-cursor: pointer;
+        clicked => { MeshStudio.pick(root.slot); } }
+}
+
+export component MeshPage inherits Rectangle {
+    init => { MeshStudio.request("state"); }
+    Timer { interval: 1600ms; running: MeshStudio.busy;
+        triggered => { if !MeshStudio.pending { MeshStudio.request("state"); } } }
+    VerticalLayout {
+        padding: 16px; spacing: 12px;
+        HorizontalLayout {
+            spacing: 12px;
+            Text { text: UiLang.t("mesh_title"); font-size: 24px; font-weight: 700; color: Theme.ink; }
+            Text { text: UiLang.t("mesh_local"); color: Theme.dim; font-size: 14px; vertical-alignment: center; }
+            Rectangle { horizontal-stretch: 1; }
+            Button { text: UiLang.t("mesh_folder"); kind: "plain"; clicked => { MeshStudio.folder(); } }
+        }
+        HorizontalLayout {
+            spacing: 8px; alignment: start;
+            Button { text: UiLang.t("mesh_pixal"); kind: MeshStudio.trellis ? "plain" : "primary";
+                enabled: MeshStudio.ready && !MeshStudio.busy && !MeshStudio.pending;
+                clicked => { MeshStudio.trellis = false; MeshStudio.error = ""; } }
+            Button { text: UiLang.t("mesh_trellis"); kind: MeshStudio.trellis ? "primary" : "plain";
+                enabled: MeshStudio.text-available && !MeshStudio.busy && !MeshStudio.pending;
+                about: MeshStudio.text-available ? "" : UiLang.t("mesh_no_text");
+                clicked => { MeshStudio.trellis = true; MeshStudio.error = ""; } }
+        }
+        Text { text: MeshStudio.trellis ? UiLang.t("mesh_prompt_hint") : UiLang.t("mesh_views_hint");
+            color: Theme.dim; font-size: 14px; wrap: word-wrap; }
+        HorizontalLayout {
+            spacing: 16px; vertical-stretch: 1;
+            if MeshStudio.trellis: Rectangle {
+                horizontal-stretch: 1;
+                VerticalLayout {
+                    spacing: 10px;
+                    Text { text: UiLang.t("mesh_description"); color: Theme.ink; font-size: 16px; font-weight: 600; }
+                    TextArea { enabled: !MeshStudio.busy && !MeshStudio.pending; initial: MeshStudio.prompt; vertical-stretch: 1; font-size: 16px;
+                        edited(t) => { MeshStudio.prompt = t; } }
+                    Text { text: UiLang.t("mesh_example"); color: Theme.ink; font-size: 14px; font-weight: 600; }
+                    Text { text: "A small brass lantern with a curved handle, a wide base and a domed top.";
+                        color: Theme.dim; font-size: 14px; wrap: word-wrap; }
+                }
+            }
+            if !MeshStudio.trellis: VerticalLayout {
+                horizontal-stretch: 1; spacing: 10px;
+                HorizontalLayout { spacing: 10px; Angle { slot: 0; } Angle { slot: 1; } }
+                HorizontalLayout { spacing: 10px; Angle { slot: 2; } Angle { slot: 3; } }
+            }
+            Rectangle {
+                horizontal-stretch: 1; border-radius: 16px;
+                background: MeshStudio.preview.width > 0 ? #22212c : Theme.panel;
+                border-color: Theme.line; border-width: 1px;
+                if MeshStudio.preview.width > 0: Image { source: MeshStudio.preview; image-fit: contain;
+                    x: 8px; y: 8px; width: parent.width - 16px; height: parent.height - 16px; }
+                if MeshStudio.preview.width == 0: VerticalLayout {
+                    alignment: center; spacing: 14px; padding: 20px;
+                    HorizontalLayout { alignment: center;
+                        Icon { width: 48px; height: 48px; tint: MeshStudio.busy ? Theme.accent : Theme.dim;
+                            d: "M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10"; } }
+                    Text { text: MeshStudio.busy ? MeshStudio.status : !MeshStudio.trellis && MeshStudio.views[0].path == "" ? UiLang.t("mesh_empty") : UiLang.t("mesh_preview");
+                        color: Theme.ink; horizontal-alignment: center; wrap: word-wrap; }
+                    Text { text: UiLang.t("mesh_limits"); color: Theme.dim; font-size: 13px;
+                        horizontal-alignment: center; wrap: word-wrap; }
+                }
+            }
+        }
+        Text { color: MeshStudio.error == "" ? Theme.teal : Theme.red; font-size: 14px; wrap: word-wrap;
+            text: MeshStudio.error != "" ? MeshStudio.error : MeshStudio.busy ? MeshStudio.details :
+                !MeshStudio.ready && !MeshStudio.text-available && !MeshStudio.pending ? UiLang.t("mesh_no_engine") :
+                MeshStudio.status != "" ? MeshStudio.status + MeshStudio.details :
+                MeshStudio.trellis ? "TRELLIS  ·  CLIP" : UiLang.t("mesh_ready"); }
+        HorizontalLayout {
+            spacing: 10px;
+            if !MeshStudio.trellis: Text { text: UiLang.t("mesh_grid"); color: Theme.dim; vertical-alignment: center; }
+            if !MeshStudio.trellis: Button { text: "512"; enabled: !MeshStudio.busy && !MeshStudio.pending; kind: MeshStudio.high ? "plain" : "primary";
+                clicked => { MeshStudio.high = false; } }
+            if !MeshStudio.trellis: Button { text: "1024"; enabled: MeshStudio.high-available && !MeshStudio.busy && !MeshStudio.pending; kind: MeshStudio.high ? "primary" : "plain";
+                about: UiLang.t("mesh_memory"); clicked => { MeshStudio.high = true; } }
+            Text { text: UiLang.t("mesh_seed"); color: Theme.dim; vertical-alignment: center; }
+            ImField { width: 116px; value: MeshStudio.seed; hint: UiLang.t("mesh_random"); edit(t) => { MeshStudio.seed = t; } }
+            Rectangle { horizontal-stretch: 1; }
+            if MeshStudio.error != "" || !MeshStudio.ready || !MeshStudio.text-available: Button { text: UiLang.t("mesh_refresh"); kind: "plain"; enabled: !MeshStudio.pending;
+                clicked => { MeshStudio.request("state"); } }
+            Button { text: MeshStudio.stopping ? UiLang.t("mesh_stopping") : MeshStudio.busy ? UiLang.t("mesh_cancel") : UiLang.t("mesh_create");
+                kind: MeshStudio.busy ? "danger" : "primary";
+                enabled: !MeshStudio.stopping && !MeshStudio.pending && (MeshStudio.busy ||
+                    (MeshStudio.trellis ? MeshStudio.text-available && MeshStudio.prompt != "" :
+                    MeshStudio.ready && (!MeshStudio.high || MeshStudio.high-available) && MeshStudio.views[0].path != ""));
+                clicked => { MeshStudio.request(MeshStudio.busy ? "cancel" : "generate"); } }
+        }
+    }
+}

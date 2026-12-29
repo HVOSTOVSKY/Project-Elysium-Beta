@@ -1,0 +1,6 @@
+name = "rss"
+version = "0.1.0"
+description = "Read RSS and Atom feeds"
+provides = ["service:rss", "tool:rss_news"]
+permissions = ["net"]
+enabled = true

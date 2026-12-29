@@ -1,0 +1,7 @@
+name = "selfdev"
+version = "0.1.0"
+description = "Prepare and test proposed changes in an isolated branch"
+provides = ["tool:coding_practice", "hook:tool.pre", "tool:selfdev_read", "tool:selfdev_search", "tool:selfdev_write", "tool:selfdev_edit", "tool:selfdev_test", "tool:selfdev_check", "tool:selfdev_diff"]
+permissions = ["fs_write"]
+enabled = true
+requires = ['git', 'verify']

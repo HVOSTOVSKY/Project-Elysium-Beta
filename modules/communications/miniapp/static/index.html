@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en" data-pal="0">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>Elysium</title>
+<link rel="preload" href="/telegram/static/fonts/Onest-Regular.woff2?v=1" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/telegram/static/fonts/PlayfairDisplay-Medium.woff2?v=1" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/telegram/static/app.css?v=__V__">
+<link rel="stylesheet" href="/telegram/static/game.css?v=__V__">
+</head>
+<body>
+<div class="sky"></div>
+<canvas id="stars"></canvas>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="ringg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" style="stop-color:var(--accent)"/><stop offset="1" style="stop-color:var(--rose)"/>
+    </linearGradient>
+    <linearGradient id="markg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" style="stop-color:var(--accent)"/><stop offset="1" style="stop-color:var(--rose)"/>
+    </linearGradient>
+    <path id="asphodel" d="M16 2c2 6 2 8 0 14-2-6-2-8 0-14Zm0 28c-2-6-2-8 0-14 2 6 2 8 0 14ZM2 16c6-2 8-2 14 0-6 2-8 2-14 0Zm28 0c-6 2-8 2-14 0 6-2 8-2 14 0ZM6 6c5 2 7 4 10 10C10 13 8 11 6 6Zm20 20c-5-2-7-4-10-10 6 3 8 5 10 10ZM26 6c-2 5-4 7-10 10 3-6 5-8 10-10ZM6 26c2-5 4-7 10-10-3 6-5 8-10 10Z" style="fill:color-mix(in srgb, var(--accent) 12%, transparent);stroke:url(#markg);stroke-width:1.3"/>
+  </defs>
+</svg>
+<header class="top">
+  <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><use href="#asphodel"/></svg>
+  <h1 id="title">Elysium</h1>
+  <span id="status" class="chip dot" role="status" aria-live="polite">…</span>
+</header>
+<main id="main" tabindex="-1" aria-labelledby="title">
+  <div class="gate opening" role="status" aria-label="Opening Elysium">
+    <svg viewBox="-8 -8 48 48" aria-hidden="true">
+      <circle cx="16" cy="16" r="20" fill="none" stroke="url(#markg)" stroke-width=".35" opacity=".4"/>
+      <use class="bloom" href="#asphodel"/>
+      <g class="orbit" fill="var(--rose)">
+        <circle cx="16" cy="-4" r="1.2"/>
+        <circle cx="16" cy="36" r=".75" fill="var(--accent)"/>
+      </g>
+    </svg>
+    <div id="bootRetry" hidden data-startup="__BOOT__">
+      <p class="muted"></p>
+      <button type="button" class="btn" onclick="location.reload()"></button>
+    </div>
+  </div>
+</main>
+<aside id="playerDock" hidden><strong></strong><button class="btn small ghost" aria-label="×" onclick="closePlayer()">×</button><div></div></aside>
+<nav class="tabs" id="tabs" aria-label="Elysium" hidden></nav>
+<script>
+  // The SDK and locale scripts can stall before the first API request.
+  setTimeout(() => {
+    const notice = document.getElementById("bootRetry");
+    if (!notice) return;
+    const labels = JSON.parse(notice.dataset.startup);
+    const lang = (window.Telegram?.WebApp?.initDataUnsafe?.user?.language_code ||
+                  navigator.language || "en").toLowerCase().split(/[-_]/)[0];
+    const [message, retry] = Object.hasOwn(labels, lang) ? labels[lang] : labels.en;
+    notice.querySelector("p").textContent = message;
+    const button = notice.querySelector("button");
+    button.textContent = retry;
+    notice.hidden = false;
+    button.focus();
+  }, 15000);
+</script>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="/telegram/locales.js?v=__V__"></script>
+<script src="/telegram/static/game.js?v=__V__"></script>
+<script src="/telegram/static/imagine.js?v=__V__"></script>
+<script src="/telegram/static/imagine_bundles.js?v=__V__"></script>
+<script src="/telegram/static/music.js?v=__V__"></script>
+<script src="/telegram/static/creative.js?v=__V__"></script>
+<script src="/telegram/static/voice.js?v=__V__"></script>
+<script src="/telegram/static/app.js?v=__V__"></script>
+</body>
+</html>

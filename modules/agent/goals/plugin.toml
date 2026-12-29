@@ -1,0 +1,7 @@
+name = "goals"
+version = "0.1.0"
+description = "Track assignments, evidence, reviews and resumable steps"
+provides = ["tool:goal_start", "tool:goal_status", "hook:turn.end", "service:goals"]
+permissions = []
+enabled = true
+requires = ['verify']

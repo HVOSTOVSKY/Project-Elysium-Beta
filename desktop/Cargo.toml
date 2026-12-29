@@ -1,0 +1,25 @@
+# Native desktop client for the Elysium daemon.
+# Inference, GM, memory and tools run in the Python daemon on port 8770.
+# The client owns the UI, animations and native audio engine.
+[workspace]
+resolver = "3"
+members = ["app"]
+# The patched clipboard dependency is outside this workspace.
+exclude = ["vendor"]
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+
+# DSP tests allow 80 ms per second of audio. Both stretch tests
+# take 87–93 ms without optimization and pass with optimization.
+# Keep test assertions, overflow checks and time limits unchanged.
+# Avoid rebuilding dependencies.
+[profile.test.package.elysium-desktop]
+opt-level = 2
+
+# Slint's smithay-clipboard owns the first wl_data_device, so KWin
+# sends drops there. The vendored dnd.rs receives the files.
+# The window retrieves them through take_drops().
+[patch.crates-io]
+smithay-clipboard = { path = "vendor/smithay-clipboard" }

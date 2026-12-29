@@ -1,0 +1,6 @@
+name = "design"
+version = "0.1.0"
+description = "Create, edit and inspect visual projects and slide decks"
+provides = ["tool:design_brief", "tool:design_new", "tool:design_save", "tool:design_deck", "tool:design_look", "tool:design_list"]
+permissions = ["fs_write"]
+enabled = true

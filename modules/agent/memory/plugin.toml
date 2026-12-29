@@ -1,0 +1,6 @@
+name = "memory"
+version = "0.2.1"
+description = "Recall decisions, facts and past conversations"
+provides = ["tool:recall", "tool:remember", "tool:profile", "tool:memory_reflection", "tool:memory_patterns", "tool:memory_decisions", "hook:session.end"]
+permissions = []
+enabled = true

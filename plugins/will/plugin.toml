@@ -1,0 +1,6 @@
+name = "will"
+version = "0.1.0"
+description = "Manage initiative and follow-up decisions"
+provides = ["service:will", "hook:turn.start", "hook:creative.finished", "tool:avatar_act", "tool:avatar_pose", "tool:avatar_expression", "tool:avatar_gesture", "tool:avatar_gaze", "tool:avatar_mood_aura", "tool:avatar_scene_action"]
+permissions = ["net"]
+enabled = true

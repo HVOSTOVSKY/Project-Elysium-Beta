@@ -1,0 +1,90 @@
+export global Theme {
+    in-out property <int> pal: 0;
+    in-out property <bool> calm;
+    in-out property <float> clock;
+
+    property <[color]> bgs: [#0e0a1c, #160810, #051317, #0a1020, #f4eff7];
+    property <[color]> sky2s: [#1b1033, #2c0d1c, #082b33, #141f3d, #e9e0f1];
+    property <[color]> glow-as: [#7c4dff, #b3264e, #0fa3a3, #4a78ff, #c9b2ff];
+    property <[color]> glow-bs: [#e0709a, #ff7a59, #ff9e7a, #b79cff, #ffc1d3];
+    property <[color]> glow-cs: [#f0c27b, #ffcf9e, #8fe9d0, #bfe8ff, #ffe2b0];
+    out property <[color]> inks: [#f1ecf9, #fbeee9, #e9f8f5, #eef3ff, #2a2138];
+    out property <[color]> dims: [#d1c9e3, #ebcfcc, #c1e3dd, #cedaf3, #504365];
+    out property <[color]> faints: [#bcb2d2, #ddbab9, #acd2cd, #bac8e5, #645773];
+    out property <[color]> accents: [#c9a7ff, #ff9d86, #6fe3d0, #a9c4ff, #7a4fd0];
+    out property <[color]> on-accents: [#1a1030, #2a0d12, #04221f, #0c1630, #ffffff];
+    property <[color]> roses: [#f09bb9, #ffb3a1, #ffb299, #c8b5ff, #b0457c];
+    out property <[color]> golds: [#f0c27b, #ffd9a8, #f7d794, #c9ecff, #8e55c9];
+    out property <[color]> teals: [#9fb4ff, #ffc9a6, #6fe3d0, #9fe3ff, #4b62c4];
+    out property <[color]> reds: [#ff8a9e, #ff6b7d, #ff8a80, #ff9bb0, #c2355a];
+    property <[color]> stars: [#f1ecf9, #ffd9cc, #d9f5ef, #eef3ff, #a58ee0];
+    property <[color]> says: [#f6dbe9, #ffe0d6, #d9f5ef, #dfe8ff, #4a3a5e];
+    property <[color]> danger-bgs: [#4a2540, #5a1a2a, #3a2226, #2c2346, #f1d3e1];
+    property <[color]> danger-inks: [#f7c3d6, #ffc2b4, #ffc4b5, #d9c9ff, #8f2450];
+
+    out property <bool> light: pal == 4;
+    out property <color> bg: bgs[pal];
+    out property <color> sky2: sky2s[pal];
+    out property <color> glow-a: glow-as[pal];
+    out property <color> glow-b: glow-bs[pal];
+    out property <color> glow-c: glow-cs[pal];
+    out property <color> ink: inks[pal];
+    out property <color> dim: dims[pal];
+    out property <color> faint: faints[pal];
+    out property <color> accent: accents[pal];
+    out property <color> on-accent: on-accents[pal];
+    out property <color> rose: roses[pal];
+    out property <color> gold: golds[pal];
+    out property <color> teal: teals[pal];
+    out property <color> red: reds[pal];
+    out property <color> star: stars[pal];
+    out property <color> say: says[pal];
+    out property <color> danger-bg: danger-bgs[pal];
+    out property <color> danger-ink: danger-inks[pal];
+
+    out property <color> panel: light ? #ffffff99 : #ffffff0e;
+    out property <color> panel-2: light ? #ffffffbb : #ffffff14;
+    out property <color> panel-solid: light ? #fbf8fd : #1b1430;
+    out property <color> hover: light ? #7a4fd014 : #ffffff12;
+    out property <color> line: light ? #3c285a24 : #ffffff1c;
+    out property <color> line-2: light ? #3c285a44 : #ffffff36;
+    out property <color> shade: light ? #3c285a22 : #00000066;
+
+    out property <string> display-font: "Playfair Display";
+    out property <string> head-font: "Onest";
+    out property <string> logo-font: "Tenor Sans";
+    out property <string> prose-font: "PT Serif";
+    out property <string> ui-font: "Onest";
+    out property <string> mono-font: "DejaVu Sans Mono";
+
+    out property <length> r: 22px;
+    out property <length> r-sm: 14px;
+
+    out property <duration> fast: 140ms;
+    out property <duration> base: 300ms;
+    out property <duration> slow: 620ms;
+}
+
+export struct Pal {
+    key: string,
+    name: string,
+    a: color,
+    b: color,
+}
+
+
+export global ConsoleTheme {
+    property <int> slot: Theme.light ? 0 : Theme.pal;
+    out property <color> ink: Theme.inks[slot];
+    out property <color> dim: Theme.dims[slot];
+    out property <color> faint: Theme.faints[slot];
+    out property <color> accent: Theme.accents[slot];
+    out property <color> on-accent: Theme.on-accents[slot];
+    out property <color> gold: Theme.golds[slot];
+    out property <color> teal: Theme.teals[slot];
+    out property <color> red: Theme.reds[slot];
+    out property <color> line: #ffffff1c;
+    out property <color> line-2: #ffffff36;
+    out property <string> mono-font: Theme.mono-font;
+    out property <string> display-font: Theme.display-font;
+}
