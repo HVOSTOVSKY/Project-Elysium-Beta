@@ -271,14 +271,17 @@ def test_series_prepares_each_frame(studio, monkeypatch):
         {"prompt": "a beach", "negative": "rain"},
     ]
     monkeypatch.setattr(
-        image,
+        type(image),
         "draw_on_button",
-        lambda scope: seen.append(image.prepared_prompt(scope)) or "ok",
+        lambda request, scope: (
+            seen.append(request.prepared_prompt(scope)) or "файл: rendered.png"
+        ),
     )
     image.take_frame({"scope": "play", "prompt": "previous", "negative": "snow"})
     monkeypatch.setattr(image, "_runtime_problem", lambda: "")
     image.draw_frames("play", frames)
     assert seen == [("a lake", "fog"), ("a beach", "rain")]
+    assert image.prepared_prompt("play") == ("previous", "snow")
 
 
 def test_keep_quoted_tags_at_limit():

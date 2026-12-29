@@ -404,3 +404,93 @@ def test_krea_direction_survives_to_render(
     assert req.prompt.index(camera) < req.prompt.index(scene)
     assert ("distant wide view" in req.prompt) == (framing == "full_view")
     assert ("empty space" in req.prompt) == (framing == "full_view")
+
+
+@pytest.mark.parametrize("outcome", ["done", "error", "interrupted"])
+def test_batch_does_not_consume_a_prepared_chat_request(studio, monkeypatch, outcome):
+    import threading
+
+    image, comfy, _, renders = studio
+    scope = image._scope()
+    image.image_prompting("a fox", "Lake", loras="Print.st:0.6")
+    before = image.prepared_prompt(scope)
+    assert before[0] and not image.last_frame(scope)
+    monkeypatch.setattr(image, "_runtime_problem", lambda: "")
+    monkeypatch.setattr(image, "_models_service", lambda: None)
+    abort = threading.Event()
+    seen = []
+
+    def render(request, target):
+        seen.append(
+            (
+                request.prepared_prompt(target),
+                image.prepared_prompt(target),
+                getattr(image, "_held_loan", None),
+            )
+        )
+        if outcome == "error":
+            raise OSError("render interrupted")
+        if outcome == "interrupted":
+            abort.set()
+        return "файл: frame.png"
+
+    frames = [{"prompt": "a boat", "negative": "haze"}, {"prompt": "a bridge"}]
+    with monkeypatch.context() as rendering:
+        rendering.setattr(ImagegenPlugin, "draw_on_button", render)
+        if outcome == "error":
+            with pytest.raises(OSError, match="render interrupted"):
+                image.draw_frames(scope, frames, abort)
+        else:
+            left = image.draw_frames(scope, frames, abort)
+            assert left == (frames[1:] if outcome == "interrupted" else [])
+    expected = [("a boat", "haze")]
+    if outcome == "done":
+        expected.append(("a bridge", ""))
+    assert [entry[0] for entry in seen] == expected
+    assert all(entry[1:] == (before, None) for entry in seen)
+    assert image.prepared_prompt(scope) == before and not image.last_frame(scope)
+    comfy.imagine()
+    assert len(renders) == 1 and renders[0].loras == [("Print.st", 0.6)]
+
+
+@pytest.mark.parametrize("cancel", ["abort", "close", "reload", "active"])
+def test_frame_delivery_checks_the_original_batch_before_sending(
+    studio, monkeypatch, cancel
+):
+    import threading
+    from unittest.mock import Mock
+
+    image, _, _, _ = studio
+    scope = image._scope()
+    abort = threading.Event()
+    context = image.ctx
+    context.bus = Mock()
+    context.bus.emit.return_value = {"delivered": 1}
+    image.default_checkpoint = "Lake"
+    monkeypatch.setattr(image, "_runtime_problem", lambda: "")
+    monkeypatch.setattr(image, "_models_service", lambda: None)
+    monkeypatch.setattr(image, "_passport", lambda *args: None)
+    starts = []
+
+    def render(request, engine):
+        starts.append(request.prompt)
+        if cancel == "abort":
+            abort.set()
+        elif cancel == "close":
+            image._studio_stop.set()
+        elif cancel == "reload":
+            image.ctx = SimpleNamespace()
+        return {"ok": True, "path": "frame.png"}
+
+    monkeypatch.setattr(image, "_run_worker", render)
+    frames = [{"prompt": "a boat"}, {"prompt": "a bridge"}]
+    done = []
+    try:
+        left = image.draw_frames(scope, frames, abort, done)
+    finally:
+        image._studio_stop.clear()
+        image.ctx = context
+    assert len(starts) == (2 if cancel == "active" else 1)
+    sent = [c for c in context.bus.emit.call_args_list if c.args[0] == "media.ready"]
+    assert len(sent) == len(done) == (2 if cancel == "active" else 0)
+    assert left == ([] if cancel == "active" else frames)

@@ -386,19 +386,27 @@ class ImagegenPlugin(SelectionMixin, CatalogMixin):
         if problem := self._runtime_problem():
             self.log.warning("%s", problem)
             return left
+        ctx = getattr(self, "ctx", None)
+
+        def current():
+            return (getattr(self, "ctx", None) is ctx and not getattr(self, "_studio_closed", False)
+                    and (abort is None or not abort.is_set()))
+
+        request = self._art_request()
+        request._portrait_guard = current
         retry = []
         loan = VramLoan(self._models_service(),
                         log=lambda text: self.log.info("imagine: %s", text))
         with loan:
-            self._held_loan = loan
+            request._held_loan = loan
             try:
-                while left and not (abort is not None and abort.is_set()):
+                while left and current():
                     frame = left.pop(0)
                     if not str(frame.get("prompt") or "").strip():
                         self.log.warning("Skipped frame with an empty prompt")
                         continue
-                    self.take_frame({**frame, "scope": scope})
-                    done = self.draw_on_button(scope)
+                    request.take_frame({**frame, "scope": scope})
+                    done = request.draw_on_button(scope)
                     if not any(line.startswith("файл: ") and line[6:].strip()
                                for line in done.splitlines()):
                         retry.append(frame)
@@ -406,7 +414,7 @@ class ImagegenPlugin(SelectionMixin, CatalogMixin):
                     elif drawn is not None:
                         drawn.append((frame, done))
             finally:
-                self._held_loan = None
+                request._held_loan = None
         return retry + left
 
     def draw_refusal(self, scope: str = "") -> str | None:
