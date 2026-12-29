@@ -5,6 +5,7 @@ import json
 import logging
 import math
 import re
+import stat
 import threading
 import uuid
 from collections.abc import Callable
@@ -63,6 +64,13 @@ def _project(doc, key):
         doc["selected"] = -1
     return doc
 
+def _decode(raw: bytes, key: str) -> dict:
+    try:
+        return _project(json.loads(raw.decode("utf-8")), key)
+    except (OverflowError, RecursionError) as error:
+        raise ValueError("Повреждён проект") from error
+
+
 class Studio:
     def __init__(self, home, web=None):
         self.web = web
@@ -85,32 +93,74 @@ class Studio:
         self.cursor = None
         self.cancel = threading.Event()
         self.p = fresh()
-        last = self.base / "active"
-        if last.exists():
-            try:
-                self.p = self.load(last.read_text())
-            except (ValueError, OSError):
-                self.status = "Последний проект недоступен. Открой другой."
+        self._saved: bytes | None = None
+        self._marker_failed = False
+        try:
+            last = self._active_key()
+            if last is not None:
+                self.p, self._saved = self._read(last)
+        except (ValueError, OSError):
+            self.status = "Последний проект недоступен. Открой другой."
 
-    def load(self, key):
+    def _active_key(self):
+        path = self.base / "active"
+        try:
+            info = path.lstat()
+        except FileNotFoundError:
+            return None
+        if not stat.S_ISREG(info.st_mode):
+            raise ValueError("Недоступен указатель последнего проекта")
+        return path.read_bytes().decode("ascii", errors="replace") if info.st_size == 32 else ""
+
+    def _read(self, key):
         if not isinstance(key, str) or not re.fullmatch("[0-9a-f]{32}", key):
             raise ValueError("Выбери проект из папки video/projects")
         path = self.projects / (key + ".json")
-        if path.is_symlink():
+        if path.is_symlink() or path.parent.is_symlink():
             raise ValueError("Ссылка вместо проекта")
-        return _project(json.loads(path.read_text(encoding="utf-8")), key)
+        if not path.is_file():
+            raise ValueError("Файл проекта недоступен")
+        raw = path.read_bytes()
+        return _decode(raw, key), raw
+
+    def load(self, key):
+        return self._read(key)[0]
+
+    def _activate(self, key):
+        try:
+            if self._active_key() != key:
+                atomic_write(self.base / "active", key)
+        except (OSError, ValueError):
+            # The project itself is already durable. Retry the marker on the next edit.
+            self._marker_failed = True
+        else:
+            self._marker_failed = False
 
     def commit(self, p, remember=True):
         key = p.get("id") if isinstance(p, dict) else None
         if not isinstance(key, str) or not re.fullmatch("[0-9a-f]{32}", key):
             raise ValueError("Некорректный идентификатор монтажа")
         path = self.projects / (key + ".json")
-        raw = json.dumps(p, ensure_ascii=False, indent=2, allow_nan=False)
-        active = self.base / "active"
+        raw = json.dumps(p, ensure_ascii=False, indent=2, allow_nan=False).encode("utf-8")
         with write_guard(self.base):
+            if path.is_symlink() or path.parent.is_symlink():
+                raise ValueError("Запись по ссылке запрещена")
+            if path.exists() and not path.is_file():
+                raise ValueError("Файл проекта недоступен")
+            try:
+                current = path.read_bytes()
+            except FileNotFoundError:
+                current = None
+            if key == self.p["id"]:
+                conflict = current != self._saved
+            else:
+                # A sketch created outside this session can be adopted via commit(load(id)).
+                conflict = current is not None and _decode(current, key) != p
+            if conflict:
+                raise ValueError("Монтаж изменился на диске. Открой проект заново.")
             atomic_write(path, raw)
-            if not active.exists() or active.read_text(encoding="utf-8") != key:
-                atomic_write(active, key)
+            self._activate(key)
+        self._saved = raw
         if remember:
             self.history = (self.history + [self.p])[-40:]
         self.p = p
@@ -155,21 +205,20 @@ class Studio:
         for c in p["clips"]:
             c["pos"] /= scale
             c["span"] = c["duration"] / scale
-        projects = []
-        for f in sorted(
-            self.projects.glob("*.json"), key=lambda x: x.stat().st_mtime, reverse=True
-        ):
+        entries = []
+        for f in self.projects.glob("*.json"):
             try:
                 entry = self.load(f.stem)
-                projects.append(
-                    {
-                        "id": f.stem,
-                        "title": f"{entry['title']}  ·  {len(entry['clips'])} клип(ов)  ·  {f.stem[:6]}",
-                    }
-                )
+                stamp = f.stat().st_mtime_ns
             except (ValueError, KeyError, OSError):
                 continue
+            title = f"{entry['title']}  ·  {len(entry['clips'])} клип(ов)  ·  {f.stem[:6]}"
+            entries.append((stamp, {"id": f.stem, "title": title}))
+        entries.sort(key=lambda row: row[0], reverse=True)
+        projects = [item for _, item in entries]
         state.update(p, total=pos, play=self.play or None, projects=projects)
+        if self._marker_failed:
+            state["status"] += " · Автооткрытие проекта недоступно. Выбери его из списка."
         self.play = ""
         return state
 
@@ -293,7 +342,13 @@ class Studio:
                 self.history.pop()
                 self.status = "Последняя правка отменена"
             elif act in ("new", "open"):
-                self.commit(fresh() if act == "new" else self.load(d["id"]), False)
+                if act == "new":
+                    self.commit(fresh(), False)
+                else:
+                    with write_guard(self.base):
+                        project, raw = self._read(d["id"])
+                        self._activate(project["id"])
+                        self.p, self._saved = project, raw
                 self.history.clear()
                 self.status = "Проект открыт"
             else:
