@@ -378,6 +378,20 @@ async function run(page) {
   await turn(7);
   assert.equal(await field.inputValue(),"");
 
+  // The second client undoes a saved move while its response is lost in transit.
+  await page.route(sink,async route=>{
+    posts.push(route.request().postDataJSON());
+    const saved=await route.fetch();
+    assert.equal((await saved.json()).revision,8);
+    const restored=await commitOnServer({party:"quay",action:"turn_undo",revision:8});
+    assert.equal(restored.revision,9);
+    await route.abort("failed");
+  },{times:1});
+  await field.fill("  wait 5h  ");
+  await field.press("Enter");
+  await turn(9);
+  assert.equal(await field.inputValue(),"  wait 5h  ","undo in a different client discarded the draft");
+
   // Another client finishes just the narration. The turn number stays unchanged.
   await back();
   await open("ferry");
@@ -390,7 +404,7 @@ async function run(page) {
   await turn(2);
   assert.equal(await field.inputValue(),"My next move");
   assert.deepEqual(await field.evaluate(el=>[el===document.activeElement,el.selectionStart,el.selectionEnd]),[true,2,4]);
-  assert.equal(posts.length,12);
+  assert.equal(posts.length,13);
   assert.deepEqual(errors,[]);
 }
 (async () => {

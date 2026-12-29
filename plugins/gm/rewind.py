@@ -37,22 +37,41 @@ class Rewind:
             DELETE FROM gm_move_receipts WHERE scope=OLD.scope AND campaign=OLD.campaign;
             END""")
 
-    def move_revision(self, key, move_id):
+    def _move_receipt(self, key, move_id):
         if not isinstance(move_id, str) or not re.fullmatch(r"[0-9a-f]{32}", move_id):
             raise ValueError("invalid move id")
         if not isinstance(key, str) or not 0 < len(key) <= 64:
             raise ValueError("invalid party")
-        row = self.db.execute(
-            "SELECT revision FROM gm_move_receipts WHERE scope=? AND campaign=? AND move_id=?",
+        return self.db.execute(
+            """SELECT r.revision, c.world, j.turn IS NOT NULL
+               FROM gm_move_receipts r JOIN gm_campaign c USING(scope,campaign)
+               LEFT JOIN gm_journal j ON j.scope=r.scope AND j.campaign=r.campaign
+                                      AND j.turn=r.revision
+               WHERE r.scope=? AND r.campaign=? AND r.move_id=?""",
             (current_scope(), key, move_id),
         ).fetchone()
-        return row[0] if row else None
+
+    def move_revision(self, key, move_id):
+        """Confirm only moves that still belong to the current timeline."""
+        row = self._move_receipt(key, move_id)
+        if not row:
+            return None
+        revision, raw, archived = row
+        if archived:
+            return revision
+        state = json.loads(raw)
+        if state.get("mode") != "open" or any(
+            entry.get("turn") == revision for entry in state["history"]
+        ):
+            return revision
+        return None
 
     @contextmanager
     def submitting(self, key, move_id, created, revision):
         if type(revision) is not int or type(created) not in (float, int):
             raise ValueError("invalid move")
-        if self.move_revision(key, move_id) is not None:
+        # An undone submission is still a duplicate, even after a client refresh.
+        if self._move_receipt(key, move_id) is not None:
             raise ValueError("stale")
         state = self._read(key)
         if not state or state.get("created_at") != created or state["turn"] != revision:
