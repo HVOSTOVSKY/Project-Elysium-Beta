@@ -2,6 +2,7 @@
 import copy
 import logging
 import secrets
+import stat
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer, QUrl
@@ -64,6 +65,20 @@ QGraphicsView {background:#110f18;border:1px solid #382d46;border-radius:10px}
 QLabel#status {color:#dac6e7;padding:4px}
 QToolTip {background:#241e30;color:white}
 """
+
+
+def _latest_book(home: Path) -> Path | None:
+    latest = None
+    for folder in home.iterdir():
+        try:
+            if not stat.S_ISDIR(folder.stat(follow_symlinks=False).st_mode):
+                continue
+            info = (folder / "book.json").stat(follow_symlinks=False)
+        except OSError:
+            continue
+        if stat.S_ISREG(info.st_mode) and (latest is None or info.st_mtime_ns > latest[0]):
+            latest = info.st_mtime_ns, folder
+    return latest[1] if latest else None
 
 
 class Scene(QGraphicsScene):
@@ -147,13 +162,13 @@ class Editor(QMainWindow, Workshop):
         for key, fn in [("Ctrl+S", self.apply), ("Ctrl+Z", self.undo), ("Ctrl+Shift+Z", lambda: self.undo(True))]:
             QShortcut(QKeySequence(key), self, activated=lambda f=fn: self.guard(f) if not self.waiting else None)
         self.page = 0
-        files = sorted(self.home.glob("*/book.json"), key=lambda p: p.stat().st_mtime, reverse=True)
+        recent = _latest_book(self.home)
         self.db = Store(self.home / secrets.token_hex(7))
         self.book = board({"title": tr("Новая глава"), "panels": [{"shot": ""} for _ in range(3)]})
         self.selected = self.first()
         self.render()
-        if files:
-            self.guard(lambda: self.load(Store(files[0].parent)))
+        if recent is not None:
+            self.guard(lambda: self.load(Store(recent)))
         else:
             self.status.setText(tr("«Новая» — история по идее или сценарию. Можно сразу заполнить панель справа."))
         QTimer.singleShot(0, self.fit)
