@@ -66,7 +66,11 @@ Connect through the browser, desktop, Telegram, Discord or Matrix. The client, m
 
 ![Euterpe · Writing and producing music](docs/assets/euterpe.png)
 
-I named the DAW after Euterpe, the muse of music. Several tracks I made here have already been released. Start with a pattern, edit the notes and velocities in the piano roll, arrange sections, automate a filter and route tracks through the mixer. Ask Eliza to act as co-producer. “Keep my chords and kick. Write a second bass line in the spaces between them, on a separate track.” Listen to both versions before exporting.
+I named the DAW after Euterpe, the muse of music. I’ve released several tracks I wrote here.
+
+> [**▶ HVOSTOVSKY — COZY NIGHT** · Listen on YouTube](https://www.youtube.com/watch?v=kQREFBQ8rD0)<br>I wrote the entire track in Euterpe.
+
+Start with a pattern, edit the notes and velocities in the piano roll, arrange sections, automate a filter and route tracks through the mixer. Ask Eliza to act as co-producer. “Keep my chords and kick. Write a second bass line in the spaces between them, on a separate track.” Listen to both versions before exporting.
 
 **Forge** powers the rack and native renders. Its nine instruments range from wavetable and FM synthesis to physical models, drums, chiptune and samples. The banks contain 2,120 entries including 320 sample patches. Availability depends on local samples. Sirin runs independently and reports unsupported Serum settings, effects and missing assets on import. Check the report and listen before replacing a patch.
 
