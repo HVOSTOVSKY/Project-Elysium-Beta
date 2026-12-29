@@ -1677,13 +1677,7 @@ class ComfyPlugin(Plugin):
 
         report: dict[str, str] = {}
 
-        sampler_id = None
-        for nid, node in nodes.items():
-            inputs = node.get("inputs", {})
-            if "positive" in inputs and "negative" in inputs and any(
-                    k in inputs for k in ("latent_image", "latent", "samples")):
-                sampler_id = nid
-                break
+        sampler_id = self._sampler_id(nodes)
         if sampler_id is None:
             raise ValueError("в процессе не нашёлся семплер "
                              "(узел со входами positive/negative/latent)")
@@ -1748,6 +1742,22 @@ class ComfyPlugin(Plugin):
                     saver[key] = "8-bit"
                     report["битность"] = f"8-bit (узел {node_id})"
                     break
+
+        # A standard text-to-image workflow can set the canvas directly.
+        # Preserve reference latents, computed dimensions and inactive branches.
+        if all(type(n) is int and 128 <= n <= 4096 and n % 8 == 0 for n in (width, height)):
+            for slot in ("latent_image", "latent", "samples"):
+                if slot not in inputs:
+                    continue
+                key = self._static_source(nodes, inputs[slot])
+                source = nodes.get(key, {})
+                size = source.get("inputs") or {}
+                if (source.get("class_type") in {"EmptyLatentImage", "EmptySD3LatentImage"}
+                        and type(size.get("width")) is int and type(size.get("height")) is int):
+                    size.update(width=width, height=height)
+                    report["размер"] = f"{width}×{height} (узел {key})"
+                    return report
+                break
 
         size_nodes = self._find_nodes(nodes, "SDXLEmptyLatentSizePicker+")
         if size_nodes:

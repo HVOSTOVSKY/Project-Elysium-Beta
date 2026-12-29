@@ -812,3 +812,75 @@ def test_direct_render_uses_the_running_server_device(server, monkeypatch):
         stats.assert_called_once_with("/system_stats", timeout=4)
         assert ("выгружу модель" in plugin.comfy_status()) == bool(expected)
     assert plugin._run.call_count == 5
+
+
+@pytest.mark.parametrize("kind", ["EmptyLatentImage", "EmptySD3LatentImage"])
+@pytest.mark.parametrize("switched", [True, False])
+def test_explicit_canvas_size_follows_the_sampler(server, kind, switched):
+    plugin = server()
+    graph = {
+        "1": {"class_type": kind, "inputs": {"width": 256, "height": 256, "batch_size": 2}},
+        "2": {"class_type": "KSampler", "inputs": {
+            "positive": ["5", 0], "negative": ["6", 0], "latent_image": ["3" if switched else "1", 0],
+        }},
+        "3": {"class_type": "LazySwitchKJ", "inputs": {
+            "switch": True, "on_true": ["1", 0], "on_false": ["4", 0],
+        }},
+        "4": {"class_type": kind, "inputs": {"width": 640, "height": 640, "batch_size": 1}},
+    }
+    report = plugin._inject(graph, "boat", "", 7, "1:1", 256, 192)
+    assert graph["1"]["inputs"] == {"width": 256, "height": 192, "batch_size": 2}
+    assert graph["4"]["inputs"]["height"] == 640
+    assert "256×192" in report["размер"] and "предупреждение" not in report
+
+
+@pytest.mark.parametrize("width,height", [(0, 0), (0, 192), (256, 0), (256, 193), (256, 99999)])
+def test_canvas_keeps_workflow_dimensions_for_incomplete_or_invalid_size(server, width, height):
+    plugin = server()
+    graph = {
+        "1": {"class_type": "EmptyLatentImage", "inputs": {"width": 256, "height": 256}},
+        "2": {"class_type": "KSampler", "inputs": {
+            "positive": ["5", 0], "negative": ["6", 0], "latent_image": ["1", 0],
+        }},
+    }
+    plugin._inject(graph, "boat", "", 7, "1:1", width, height)
+    assert graph["1"]["inputs"] == {"width": 256, "height": 256}
+
+
+@pytest.mark.parametrize("kind,width", [
+    ("VAEEncode", 256), ("EmptyLatentImage", ["9", 0]), ("ThirdPartyNode", 256),
+])
+def test_canvas_never_replaces_a_reference_or_a_computed_size(server, kind, width):
+    plugin = server()
+    graph = {
+        "1": {"class_type": kind, "inputs": {"width": width, "height": 256}},
+        "2": {"class_type": "KSampler", "inputs": {
+            "positive": ["5", 0], "negative": ["6", 0], "latent_image": ["1", 0],
+        }},
+    }
+    report = plugin._inject(graph, "boat", "", 7, "1:1", 256, 192)
+    assert graph["1"]["inputs"] == {"width": width, "height": 256}
+    assert "предупреждение" in report
+
+
+def test_canvas_leaves_unrelated_picker_untouched(server, monkeypatch):
+    plugin = server()
+    graph = {
+        "0": {"class_type": "SDXLEmptyLatentSizePicker+", "inputs": {
+            "width_override": 0, "height_override": 0, "resolution": "preset",
+        }},
+        "1": {"class_type": "EmptyLatentImage", "inputs": {"width": 256, "height": 256}},
+        "2": {"class_type": "KSampler", "inputs": {
+            "positive": ["5", 0], "negative": ["6", 0], "latent_image": ["1", 0],
+        }},
+    }
+    picker = Mock(return_value=("preset", ""))
+    monkeypatch.setattr(plugin, "_pick_resolution", picker)
+    plugin._inject(graph, "boat", "", 7, "1:1", 256, 192)
+    assert graph["1"]["inputs"]["height"] == 192
+    assert graph["0"]["inputs"]["height_override"] == 0
+    picker.assert_not_called()
+    graph["2"]["inputs"]["latent_image"] = ["0", 0]
+    plugin._inject(graph, "boat", "", 7, "1:1", 256, 192)
+    assert graph["0"]["inputs"]["height_override"] == 192
+    picker.assert_called_once()
