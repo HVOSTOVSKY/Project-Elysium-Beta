@@ -58,10 +58,12 @@ def find_weight(roots: ModelRoots, kind: str, needle: str, *, prefix_only: bool 
     return match[-1] if match else ""
 
 
-def comfy_directory(section: dict, comfyui: dict | None = None) -> str:
+def comfy_directory(section: dict, comfyui: dict | None = None, *,
+                    home: str | Path | None = None) -> str:
     """Use explicit engine paths only. Model directories may contain untrusted files."""
     workdir = comfyui.get("workdir") if isinstance(comfyui, dict) else None
     for value in (section.get("comfy_root"), workdir):
         if isinstance(value, (str, Path)) and str(value).strip():
             return str(Path(value).expanduser())
-    return str(profile_home() / "engines" / "ComfyUI")
+    base = Path(home).expanduser() if home else profile_home()
+    return str(base / "engines" / "ComfyUI")

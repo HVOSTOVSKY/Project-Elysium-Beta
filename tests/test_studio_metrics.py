@@ -112,7 +112,7 @@ def test_single_model_root_matches_the_agent(tmp_path, monkeypatch):
     from modules.studio.imagegen.plugin import ImagegenPlugin
     from tools import ablate
 
-    monkeypatch.setattr(ablate, "HOME", tmp_path)
+    monkeypatch.setattr(ablate, "CONFIG_HOME", tmp_path)
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
     section = {"roots": "~/models", "comfy_root": "~/comfy"}
@@ -135,7 +135,7 @@ def test_imagine_reuses_configured_comfy_workdir(tmp_path, monkeypatch):
     from modules.studio.imagegen.worker import venv_python
     from tools import ablate
 
-    monkeypatch.setattr(ablate, "HOME", tmp_path)
+    monkeypatch.setattr(ablate, "CONFIG_HOME", tmp_path)
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
     monkeypatch.setenv("ELY_HOME", str(tmp_path / "profile"))

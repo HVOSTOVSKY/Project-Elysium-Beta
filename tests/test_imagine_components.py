@@ -227,3 +227,40 @@ def test_secondary_components_reach_real_worker(tmp_path, monkeypatch):
     text.unlink()
     result = studio._run_worker(request, engine)
     assert not result["ok"] and "нужен энкодер" in result["reason"], result
+
+
+def test_imagine_uses_profile_selected_by_config(tmp_path, monkeypatch):
+    from ely.kernel.config import Config
+
+    monkeypatch.setenv("ELY_HOME", str(tmp_path / "other"))
+    selected = tmp_path / "профиль 画像"
+    selected.mkdir()
+    config = selected / "ely.toml"
+    config.write_text('[imagegen]\nroots = ["models"]\n', encoding="utf-8")
+    cfg = Config.load(config)
+    assert cfg.paths.home == selected
+    plugin = object.__new__(ImagegenPlugin)
+    plugin.ctx = SimpleNamespace(cfg=cfg, home=selected)
+    assert plugin.comfy_root() == str(selected / "engines/ComfyUI")
+    cfg.comfyui["workdir"] = str(tmp_path / "custom")
+    assert plugin.comfy_root() == str(tmp_path / "custom")
+
+
+def test_comparison_reads_xdg_config_and_keeps_data_root(tmp_path, monkeypatch):
+    import runpy
+    import sys
+    from tools import ablate
+
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(sys, "path", sys.path.copy())
+    monkeypatch.delenv("ELY_HOME", raising=False)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "settings"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    settings = tmp_path / "settings/Elysium"
+    data = tmp_path / "data/Elysium"
+    settings.mkdir(parents=True)
+    data.mkdir(parents=True)
+    (data / "ely.toml").write_text('[imagegen]\nroots = ["stale"]\n')
+    (settings / "ely.toml").write_text('[imagegen]\nroots = ["models"]\n')
+    tool = runpy.run_path(ablate.__file__)
+    assert tool["config"]() == (str(data / "engines/ComfyUI"), "models")

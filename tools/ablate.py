@@ -13,10 +13,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "src")]
-from ely.paths import profile_home
+from ely.paths import resolve_paths
 from modules.studio.imagegen import ablate, paths
 
-HOME = profile_home()
+LAYOUT = resolve_paths()
+HOME = LAYOUT.data
+CONFIG_HOME = LAYOUT.config
 PANEL = "http://127.0.0.1:8770"
 
 
@@ -34,14 +36,14 @@ def run_folder(root, name):
 def config() -> tuple[str, str]:
     """Read the same engine and model paths as Imagine."""
     try:
-        config = tomllib.loads((HOME / "ely.toml").read_text(encoding="utf-8"))
+        config = tomllib.loads((CONFIG_HOME / "ely.toml").read_text(encoding="utf-8"))
     except (OSError, tomllib.TOMLDecodeError):
         config = {}
     section = config.get("imagegen", {})
     if not isinstance(section, dict):
         section = {}
     roots = paths.model_roots(section)
-    return paths.comfy_directory(section, config.get("comfyui")), roots[0] if roots else ""
+    return paths.comfy_directory(section, config.get("comfyui"), home=HOME), roots[0] if roots else ""
 
 
 def panel(path: str, data: dict | None = None, url: str = PANEL) -> dict:

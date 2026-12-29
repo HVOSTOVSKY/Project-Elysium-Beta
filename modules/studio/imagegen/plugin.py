@@ -529,14 +529,14 @@ class ImagegenPlugin(SelectionMixin, CatalogMixin):
             return default
 
     def _section(self) -> dict:
-
         cfg = getattr(getattr(self, "ctx", None), "cfg", None)
         return dict(getattr(cfg, "imagegen", None) or {})
 
     def comfy_root(self) -> str:
         from .paths import comfy_directory
         cfg = getattr(getattr(self, "ctx", None), "cfg", None)
-        return comfy_directory(self._section(), getattr(cfg, "comfyui", None))
+        home = getattr(getattr(cfg, "paths", None), "home", None)
+        return comfy_directory(self._section(), getattr(cfg, "comfyui", None), home=home)
 
     def ddrk_version(self) -> str:
         """Report the installed DDRK version for the menu if available."""
