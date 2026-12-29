@@ -301,3 +301,93 @@ Path(sys.argv[2]).write_text(json.dumps(task), encoding="utf-8")
     assert sent["loras"] == [["ink", 0.8]] and sent["hold"] == "character"
     assert request.model_path == "models/ink.safetensors"
     assert request.references[0] == "refs/front.png"
+
+
+@pytest.mark.parametrize("has_encoder", [False, True])
+def test_comics_training_finds_its_own_engine_and_all_libraries(tmp_path, monkeypatch, has_encoder):
+    from modules.studio.imagegen.comics import training
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("PYTHONPATH", raising=False)
+    home = tmp_path / "профиль"
+    refs = [home / "comics" / f"{i}.png" for i in range(3)]
+    refs[0].parent.mkdir(parents=True)
+    for ref in refs:
+        ref.touch()
+    first, second = tmp_path / "weights", tmp_path / "другой диск"
+    model = checkpoint(first / "diffusion_models/pen.safetensors", "model.diffusion_model.x")
+    checkpoint(first / "vae/qwenimagevae.safetensors", "decoder.x")
+    if has_encoder:
+        checkpoint(second / "clip/夜/qwen3VL4BAbliteratedComfyui_v10.safetensors", "layers.x")
+    comfy = tmp_path / "comfy"
+    venv.EnvBuilder(with_pip=False).create(comfy / "venv")
+    # Stop precisely at the heavyweight boundary, after resolving the actual components.
+    for name in ("torch", "numpy"):
+        (comfy / f"{name}.py").write_text(
+            'import sys\nassert "ely.core.quiet" in sys.modules\nraise RuntimeError("training backend reached")'
+        )
+    source = SimpleNamespace(kind="diffusion_models", base="Krea 2", path=str(model.relative_to(tmp_path)))
+    engine = Engine(str(comfy), [first.name, second.name], home / "out")
+    studio = SimpleNamespace(ctx=SimpleNamespace(home=home), _engine=lambda: engine,
+                             _entry_of=lambda name: source, registry=Registry(home / "registry.json"))
+    with pytest.raises(ValueError, match="train.log"):
+        training.train(studio, dict(model="pen", caption="ink", refs=refs, steps=1))
+    log, = (home / "comics/training").glob("*/train.log")
+    message = log.read_text(encoding="utf-8")
+    expected = "training backend reached" if has_encoder else "нужен энкодер"
+    assert expected in message.strip().splitlines()[-1], message
+    assert not studio.registry.entries and not list(first.rglob("Comics-*"))
+
+
+@pytest.mark.parametrize("case", ["new", "save_error", "missing_library", "duplicates", "empty"])
+def test_comic_adapter_is_registered_only_after_saving(tmp_path, monkeypatch, case):
+    from pathlib import Path
+    from modules.studio.imagegen.comics import training
+
+    home = tmp_path / "profile"
+    refs = [home / "comics" / f"{n}.png" for n in range(3)]
+    refs[0].parent.mkdir(parents=True)
+    for path in refs:
+        path.touch()
+    library = tmp_path / "adapters"
+    if case != "missing_library":
+        library.mkdir()
+    if case == "save_error":
+        (library / "loras").mkdir()
+    engine = Engine(str(tmp_path), [str(library)], home / "out")
+    source = SimpleNamespace(kind="diffusion_models", base="Krea 2", path=str(tmp_path / "model"))
+    registry = Registry(home / "registry.json")
+    studio = SimpleNamespace(ctx=SimpleNamespace(home=home), _engine=lambda: engine,
+                             _entry_of=lambda name: source, registry=registry)
+    data = dict(model="pen", caption="ink, drawing", refs=refs, steps=1)
+
+    def complete(command, *, cwd, **kwargs):
+        assert case not in {"missing_library", "duplicates"}
+        if case == "empty":
+            (cwd / "weights").touch()
+        else:
+            checkpoint(cwd / "weights", "lora.weight")
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(training.subprocess, "run", complete)
+    if case == "new":
+        destination, _ = training.train(studio, data)
+        assert Path(destination).parent == library / "loras"
+        restored = Registry(registry.path)
+        restored.load()
+        entry, = restored.entries
+        assert entry.path == destination and entry.triggers == ["ink"]
+        assert Path(entry.path).stat().st_size > 0
+    else:
+        if case == "duplicates":
+            data["refs"] = refs * 9
+        if case == "save_error":
+            def full_disk():
+                raise OSError("disk full")
+            monkeypatch.setattr(registry, "save", full_disk)
+        with pytest.raises(OSError if case == "save_error" else ValueError):
+            training.train(studio, data)
+        assert not registry.entries and not registry.path.exists()
+        assert not list(library.rglob("Comics-*"))
+        if case == "save_error":
+            assert any((home / "comics/training").glob("*/weights"))
