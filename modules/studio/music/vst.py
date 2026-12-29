@@ -7,12 +7,15 @@ import logging
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import threading
 import wave
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import TYPE_CHECKING
+
+from ely.studio.runtime import interpreter
 
 if TYPE_CHECKING:
     from .faust import Instruments
@@ -51,15 +54,41 @@ def _wait_editor(proc: subprocess.Popen) -> None:
     if code:
         logging.getLogger(__name__).warning("Редактор VST завершился с кодом %s", code)
 
+def _system_roots() -> list[Path]:
+    """Use the platform folders in the desktop DAW browser, in the same order."""
+    if sys.platform == "win32":
+        roots = []
+        for key, suffix in (("CommonProgramFiles", "VST3"), ("LOCALAPPDATA", "Programs/Common/VST3")):
+            folder = os.environ.get(key)
+            if folder and Path(folder).is_absolute():
+                roots.append(Path(folder) / suffix)
+        return roots
+    if sys.platform == "darwin":
+        return [Path.home() / "Library/Audio/Plug-Ins/VST3", Path("/Library/Audio/Plug-Ins/VST3")]
+    return [Path.home() / ".vst3", Path("/usr/lib/vst3"), Path("/usr/local/lib/vst3")]
+
+def _bundles(root: Path) -> Iterator[Path]:
+    """Treat a VST3 directory as one instrument, including on case-sensitive volumes."""
+    if not root.is_dir():
+        return
+    for directory, folders, files in os.walk(root):
+        for name in folders + files:
+            if name.startswith(".") or not name.lower().endswith(".vst3"):
+                continue
+            path = Path(directory) / name
+            if path.is_file() or path.is_dir():
+                yield path
+        folders[:] = [name for name in folders
+                      if not name.startswith(".") and not name.lower().endswith(".vst3")]
+
 class VstRack:
     def __init__(self, home: Path):
         self.home = Path(home)
         self.ely: Instruments | None = None
-        self.python = self.home / "venvs" / "daw" / "bin" / "python"
+        self.python = interpreter(self.home / "venvs" / "daw")
         self.states = self.home / "music" / "vst-states"
         self.cache = self.home / "music" / "cache" / "vst"
-        self.roots = [self.home / "music" / "vst", Path.home() / ".vst3",
-                      Path("/usr/lib/vst3"), Path("/usr/local/lib/vst3")]
+        self.roots = [self.home / "music" / "vst", *_system_roots()]
 
         extra = self.home / "music" / "vst-folders.json"
         try:
@@ -70,16 +99,13 @@ class VstRack:
             self.roots.extend(Path(x) for x in listed if isinstance(x, str) and x)
 
     def ready(self) -> bool:
-        return self.python.exists()
+        return self.python.is_file() and os.access(self.python, os.X_OK)
 
     def plugins(self) -> dict[str, Path]:
         found: dict[str, Path] = {}
-        for root in self.roots:
-            if not root.exists():
-                continue
-            for path in sorted(root.rglob("*.vst3")):
-                if path.suffix.lower() == ".vst3" and (path.is_dir() or path.is_file()):
-                    found.setdefault(path.stem, path)
+        for root in dict.fromkeys(self.roots):
+            for path in sorted(_bundles(root)):
+                found.setdefault(path.stem, path)
         return found
 
     def find(self, name: str) -> tuple[str, Path]:
