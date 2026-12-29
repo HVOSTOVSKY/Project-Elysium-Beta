@@ -14,9 +14,12 @@ from .ace import AceError
 
 
 class CoverSetup:
-    def __init__(self) -> None:
-        self.folder = Path(os.environ.get(
-            "ELY_SHEETSAGE2", profile_home() / "engines" / "sheetsage2"))
+    def __init__(self, home: Path | None = None) -> None:
+        configured = os.environ.get("ELY_SHEETSAGE2")
+        if configured:
+            self.folder = Path(configured).expanduser()
+        else:
+            self.folder = (home or profile_home()) / "engines/sheetsage2"
 
     def ensure(self, transport) -> None:
         state = transport.call("GET", "/api/cover")
@@ -30,7 +33,7 @@ class CoverSetup:
         if not audio.is_file():
             raise AceError("Для CPU-транскрибации нужен исходный аудиофайл")
         configured = os.environ.get("ELY_ACEMUSIC_RUNNER")
-        candidates = [Path(configured)] if configured else sorted(
+        candidates = [Path(configured).expanduser()] if configured else sorted(
             (Path.home() / ".local/share/acemusic/runtime").glob(
                 "*/venv/lib/python*/site-packages/acemusic/cover/sheetsage2_runner.py"),
             key=lambda path: path.stat().st_mtime_ns, reverse=True)
@@ -95,7 +98,7 @@ def _check_midi(path: Path) -> None:
     except (ValueError, OSError, struct.error, IndexError, ZeroDivisionError) as error:
         raise AceError(f"Не удалось прочитать MIDI с записи: {error}") from error
 
-def audio_midi(folder: Path, ident: str, audio: Path) -> Path:
+def audio_midi(folder: Path, ident: str, audio: Path, *, home: Path | None = None) -> Path:
     """Store the audible master's transcription separately from the ACE plan."""
     import tempfile
     if not audio.is_file():
@@ -105,7 +108,7 @@ def audio_midi(folder: Path, ident: str, audio: Path) -> Path:
     if result.is_file():
         _check_midi(result)
         return result
-    setup = CoverSetup()
+    setup = CoverSetup(home)
     if not interpreter(setup.folder / ".venv").is_file():
         setup._install()
     folder.mkdir(parents=True, exist_ok=True)
@@ -117,11 +120,11 @@ def audio_midi(folder: Path, ident: str, audio: Path) -> Path:
         out.rename(target)
     return result
 
-def recording_score(folder: Path, ident: str, master: Path) -> dict:
+def recording_score(folder: Path, ident: str, master: Path, *, home: Path | None = None) -> dict:
     """Reuse analysis of the rendered master, excluding the model's draft score."""
     report = folder / f"{ident}-audio" / "ace-result.json"
     if not report.is_file():
-        audio_midi(folder, ident, master)
+        audio_midi(folder, ident, master, home=home)
     try:
         result = json.loads(report.read_text("utf-8"))
     except (OSError, ValueError) as error:

@@ -369,7 +369,7 @@ class AceGenerator:
     def _transcribe(self, session: str, audio: Path | None = None,
                     out: Path | None = None) -> dict:
         from .cover import CoverSetup
-        setup = CoverSetup()
+        setup = CoverSetup(self.home)
         setup.ensure(self.transport)
         try:
             return self.transport.call("POST", f"/api/sessions/{session}/score",
@@ -400,7 +400,8 @@ class AceGenerator:
             if audio:
                 from .cover import audio_midi
                 with heavy_job(self.home, "MIDI с записи"):
-                    path = audio_midi(self.folder, ident, Path(self.get(ident)["file"]))
+                    path = audio_midi(self.folder, ident, Path(self.get(ident)["file"]),
+                                      home=self.home)
                 self._update(ident, audio_midi=str(path))
             else:
                 self.export_midi(ident)
@@ -501,7 +502,8 @@ class AceGenerator:
                 if cover and cover.get("from_audio"):
                     from .cover import recording_score
                     self._update(ident, status="running", phase="score")
-                    recording = recording_score(self.folder, cover["source"], Path(cover["file"]))
+                    recording = recording_score(self.folder, cover["source"], Path(cover["file"]),
+                                                home=self.home)
                     self._check_cancelled(ident)
                 with VramLoan(self.models, lambda text: self.log.info("%s", text), required=True):
                     try:

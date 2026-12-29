@@ -9,17 +9,14 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from ely.paths import profile_home
-
 NAMES = ("vocals", "drums", "bass", "other")
 
 class StemSeparator:
     def __init__(self, home: Path, log: Any, binary: Path | None = None) -> None:
         self.home = Path(home)
         self.log = log
-        found = shutil.which("demucs")
-        self.binary = binary or Path(os.environ.get(
-            "ELY_DEMUCS", found or profile_home() / "engines" / "demucs" / "bin" / "demucs"))
+        command = binary or os.environ.get("ELY_DEMUCS") or shutil.which("demucs")
+        self.binary = Path(command).expanduser() if command else self.home / "engines/demucs/bin/demucs"
 
     def available(self) -> bool:
         return self.binary.is_file() and os.access(self.binary, os.X_OK)

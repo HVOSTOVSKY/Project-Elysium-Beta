@@ -314,6 +314,34 @@ def test_midi_falls_back_to_cpu_transcription_on_cuda_oom(tmp_path: Path, monkey
     assert job["score"].startswith("X:1")
 
 
+@pytest.mark.parametrize("action", ["score", "midi", "cover"])
+def test_transcription_uses_selected_profile(tmp_path: Path, monkeypatch, action) -> None:
+    from modules.studio.music.ace import AceError
+    from modules.studio.music.cover import CoverSetup
+
+    home = tmp_path / "selected"
+    monkeypatch.setenv("ELY_HOME", str(tmp_path / "other"))
+    monkeypatch.delenv("ELY_SHEETSAGE2", raising=False)
+    engine, _, _, transport = generator(home)
+    source = engine.start({"caption": "Synthwave", "abc": False}, background=False)
+    transport.cover_ready = False
+    seen = []
+
+    def intercept(setup):
+        seen.append(setup.folder)
+        raise AceError("stopped before installation")
+
+    monkeypatch.setattr(CoverSetup, "_install", intercept)
+    if action == "score":
+        with pytest.raises(AceError, match="stopped before installation"):
+            engine.export_midi(source["id"])
+    elif action == "midi":
+        engine._run_midi(source["id"], audio=True)
+    else:
+        engine.cover(source["id"], "Jazz", options={"from_audio": True}, background=False)
+    assert seen == [home / "engines/sheetsage2"]
+
+
 def test_cover_setup_is_registered_before_transcription(tmp_path: Path, monkeypatch) -> None:
     import subprocess
 
