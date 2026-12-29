@@ -7,12 +7,16 @@ import re
 import shutil
 import subprocess
 import time
+import wave
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from time import time_ns
 from typing import Any
 
 import numpy as np
 
 from ely.core.music_root import music_path
+from ely.core.studio_store import write_guard
 from ely.kernel import Context, Manifest, Plugin, tool
 
 from . import hearing, midi, notation, theory
@@ -135,42 +139,98 @@ class MusicPlugin(PanelMixin, Plugin):
         return banks[0] if banks else None
 
     def render_files(self, piece: Piece, engine: str = "") -> dict:
-
         project = piece
         piece = project.song()
+        self.shelf.path(piece.id)
         out = music_path(self.home, "renders")
         out.mkdir(parents=True, exist_ok=True)
-        stamp = time.strftime("%Y%m%d-%H%M%S")
-        wav = music_path(self.home, f"renders/{piece.id}-{stamp}.wav")
-        mp3 = music_path(self.home, f"renders/{piece.id}-{stamp}.mp3")
+        with TemporaryDirectory(dir=out, prefix=".render-") as scratch:
+            wav = Path(scratch) / "audio.wav"
+            audio, rate, used = self._render_audio(project, piece, engine, wav)
+            mp3 = self._encode_preview(piece, wav)
+            wav, mp3 = self._publish_preview(piece.id, wav, mp3)
+        return {"wav": wav, "mp3": mp3, "audio": audio, "rate": rate,
+                "engine": used, "piece": piece}
+
+    def _render_audio(self, project: Piece, piece: Piece, engine: str, wav: Path):
         from . import native
         from .synth import RATE, read_wav
 
-        audio, rate, used = None, RATE, ""
         if not engine and not any(t.instrument == VST and t.notes and not t.mute
                                   for t in piece.tracks):
             if binary := native.executable(self.home):
                 try:
                     native.render(binary, project, self.home, wav)
+                    if wav.is_symlink() or not wav.is_file():
+                        raise ValueError("Expected a regular WAV file")
+                    with wave.open(str(wav), "rb") as stream:
+                        frames = stream.getnframes()
+                        if (not frames or not stream.getframerate() or stream.getsampwidth() != 2
+                                or stream.getnchannels() > 2):
+                            raise ValueError("Expected nonempty 16-bit mono or stereo PCM")
                     audio, rate = read_wav(wav, stereo=True)
-                    used = "движок студии"
-                except (OSError, ValueError, subprocess.SubprocessError) as fault:
+                    if len(audio) != frames:
+                        raise ValueError("Incomplete WAV data")
+                    return audio, rate, "движок студии"
+                except (OSError, EOFError, ValueError, wave.Error, subprocess.SubprocessError) as fault:
                     self.log.warning("Рендер десктопа недоступен: %s", fault)
-        if audio is None:
-            audio, used = self._render_legacy(piece, engine, wav, stamp)
-            write_wav(wav, audio)
-        if shutil.which("ffmpeg"):
-            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(wav),
-                            "-metadata", f"title={piece.title}",
-                            "-metadata", f"artist={piece.author}",
-                            "-b:a", "192k", str(mp3)], capture_output=True, timeout=120)
+                    wav.unlink(missing_ok=True)
 
-        olds = sorted(out.glob(f"{piece.id}-*.wav"))[:-3]
-        for old in olds:
-            old.unlink(missing_ok=True)
-            old.with_suffix(".mp3").unlink(missing_ok=True)
-        return {"wav": wav, "mp3": mp3 if mp3.exists() else None,
-                "audio": audio, "rate": rate, "engine": used, "piece": piece}
+        audio, used = self._render_legacy(piece, engine, wav, time.strftime("%Y%m%d-%H%M%S"))
+        if not len(audio):
+            raise ValueError("Синтезатор не вернул звук")
+        write_wav(wav, audio)
+        return audio, RATE, used
+
+    def _encode_preview(self, piece: Piece, wav: Path) -> Path | None:
+        if not (encoder := shutil.which("ffmpeg")):
+            return None
+        mp3 = wav.with_suffix(".mp3")
+        try:
+            result = subprocess.run(
+                [encoder, "-y", "-loglevel", "error", "-i", str(wav),
+                 "-metadata", f"title={piece.title}", "-metadata", f"artist={piece.author}",
+                 "-b:a", "192k", str(mp3)], capture_output=True, timeout=120,
+            )
+            if result.returncode == 0 and not mp3.is_symlink() and mp3.is_file() and mp3.stat().st_size:
+                return mp3
+            self.log.warning("Нет готового MP3, сохранён WAV (FFmpeg %s)", result.returncode)
+        except (OSError, subprocess.SubprocessError) as fault:
+            self.log.warning("MP3 недоступен, сохранён WAV: %s", fault)
+        return None
+
+    def _publish_preview(self, ident: str, wav: Path, mp3: Path | None) -> tuple[Path, Path | None]:
+        """Rotate only completed previews carrying this score's exact marker."""
+        out = music_path(self.home, "renders")
+        if out != wav.parent.parent:
+            raise ValueError("Папка рендеров изменилась")
+        own = re.compile(re.escape(ident) + r"-[0-9]{8}-[0-9]{6}_r([0-9]{19})\.wav")
+        with write_guard(out):
+            previous = sorted(
+                (int(match[1]), path) for path in out.iterdir()
+                if (match := own.fullmatch(path.name)) and not path.is_symlink() and path.is_file()
+            )
+            serial = max(time_ns(), previous[-1][0] + 1 if previous else 0)
+            stamp = time.strftime("%Y%m%d-%H%M%S")
+            target = out / f"{ident}-{stamp}_r{serial:019d}.wav"
+            encoded = target.with_suffix(".mp3")
+            if any(p.is_symlink() or p.exists() for p in (target, encoded)):
+                raise ValueError("Имя рендера уже занято")
+            wav.replace(target)
+            if mp3 is not None:
+                try:
+                    mp3.replace(encoded)
+                except OSError as fault:
+                    self.log.warning("Не удалось сохранить MP3: %s", fault)
+                    mp3 = None
+            for _, old in previous[:-2]:
+                try:
+                    for path in (old.with_suffix(".mp3"), old):
+                        if not path.is_symlink():
+                            path.unlink(missing_ok=True)
+                except OSError as fault:
+                    self.log.warning("Не удалось удалить старый рендер: %s", fault)
+        return target, encoded if mp3 is not None else None
 
     def _render_legacy(self, piece: Piece, engine: str, wav: Path, stamp: str):
         from .piece import OWN

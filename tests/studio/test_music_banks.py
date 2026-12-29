@@ -76,3 +76,52 @@ def test_bank_export_uses_the_tree_with_the_instruments(tmp_path):
         result = subprocess.run([*args, str(source / "exports")], cwd=tools, capture_output=True)
         assert result.returncode != 0 and b"Faust" in result.stderr
         assert not (source / "exports").exists()
+
+
+def test_soundfont_timeout_uses_synth_and_keeps_partial_wav_private(tmp_path, monkeypatch):
+    import logging
+    import subprocess
+
+    from modules.studio.music.piece import Note, Piece, Track
+    from modules.studio.music.plugin import MusicPlugin
+
+    def stall(args, **kw):
+        Path(args[args.index("-F") + 1]).write_bytes(b"partial")
+        raise subprocess.TimeoutExpired(args, kw["timeout"])
+
+    music = MusicPlugin()
+    music.library = music.vst = None
+    music.log = logging.getLogger("test")
+    music.soundfont = lambda _: tmp_path / "GeneralUser.sf2"
+    monkeypatch.setattr(subprocess, "run", stall)
+    piece = Piece("dawn", "Заря", tracks=[Track("Тема", notes=[Note(60, 0, 1)])])
+    audio, engine = music._render_legacy(piece, "", tmp_path / "preview.wav", "now")
+    assert engine == "встроенный синт" and abs(audio).max() > 0
+    assert not list(tmp_path.iterdir())
+
+
+def test_soundfont_rejects_a_truncated_stream_after_successful_exit(tmp_path, monkeypatch):
+    import subprocess
+    import wave
+
+    from modules.studio.music.piece import Note, Piece, Track
+    from modules.studio.music.soundfont import render_bank
+
+    def render(args, **kw):
+        assert kw["env"]["SDL_AUDIODRIVER"] == "dummy"
+        assert kw["env"]["ALSA_CONFIG_PATH"] == "/dev/null"
+        path = Path(args[args.index("-F") + 1])
+        with wave.open(str(path), "wb") as stream:
+            stream.setparams((2, 2, 44100, 0, "NONE", ""))
+            stream.writeframes(b"\0\x40\0\xc0" * 44100)
+        if truncate:
+            path.write_bytes(path.read_bytes()[:-4])
+
+    monkeypatch.setattr(subprocess, "run", render)
+    piece = Piece("dawn", "Заря", tracks=[Track("Тема", notes=[Note(60, 0, 1)])])
+    bank = tmp_path / "bank.sf2"
+    truncate = True
+    assert render_bank(piece, bank, tmp_path) is None
+    truncate = False
+    assert render_bank(piece, bank, tmp_path).shape == (44100, 2)
+    assert not list(tmp_path.iterdir())
