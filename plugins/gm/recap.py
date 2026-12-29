@@ -71,14 +71,17 @@ def visible(game, key, state, actor=""):
 
 def before_move(game, key, turn, actor):
     """Retry the same transition after a restart without copying prose into saves."""
+    # Undo gives the snapshot a fresh revision but preserves the move's journal ID
+    # and timestamp. Measure the gap against the move immediately preceding it.
     row = game.db.execute(
         """SELECT s.world FROM gm_campaign c
            JOIN gm_snapshots s USING(scope,campaign,revision)
-           JOIN gm_activity a USING(scope,campaign,revision)
+           JOIN gm_activity a ON a.scope=c.scope AND a.campaign=c.campaign
+             AND a.revision=COALESCE(json_extract(c.world,'$.history[#-1].turn'),c.revision)
            WHERE c.scope=? AND c.campaign=? AND c.revision=?
              AND json_extract(c.world,'$.pending_scene.turn')=c.revision
              AND a.ts - (SELECT NULLIF(p.ts,0) FROM gm_activity p
-                  WHERE p.scope=c.scope AND p.campaign=c.campaign AND p.revision<c.revision
+                  WHERE p.scope=c.scope AND p.campaign=c.campaign AND p.revision<a.revision
                   ORDER BY p.revision DESC LIMIT 1)>=?""",
         (current_scope(), key, turn, BREAK),
     ).fetchone()

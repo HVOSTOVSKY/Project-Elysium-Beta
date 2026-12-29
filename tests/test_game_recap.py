@@ -136,3 +136,43 @@ def test_private_events_and_effects(tmp_path, monkeypatch):
             assert "Midnight at the lighthouse" in body
             assert "Hidden compass" not in body and "Notes for the director" not in body
             assert body.count(effect) == (1 if hero == "Kai" else 0)
+
+
+@pytest.mark.parametrize("long_break", [True, False])
+def test_retry_after_rewind_uses_the_original_move_time(tmp_path, monkeypatch, long_break):
+    cfg = prepare(tmp_path, monkeypatch, "gm local_web")
+    with closing(App(cfg)) as app:
+        gm = pair(app)._gm()
+        gm.gm_scene("pier", "Light the beacon")
+        act(gm, "wait 1m")
+        gm.gm_mode("pier", "narrated")
+        pause(gm, 10801 if long_break else 15)
+        app.llm.chat_json = Mock(return_value={})
+        pending = act(gm, "wait 5m")
+        assert pending.get("scene_retry")
+        request = json.loads(app.llm.chat_json.call_args.args[0][-1]["content"])
+        assert ("after_break" in request) == long_break
+        history = gm._read("pier")["history"]
+        for _ in range(3):
+            moved = act(gm, "wait 12m")
+        gm.rewind("pier", moved["revision"], steps=3)
+
+    with closing(App(cfg)) as app:
+        gm = app.registry.plugins["gm"].instance
+        saved = gm._read("pier")
+        assert saved["history"] == history
+        assert saved["turn"] > moved["revision"]
+        app.llm.chat_json = Mock(return_value={"narration": "A gull cries."})
+        stale = gm.retry_narration("pier", pending["revision"])
+        assert json.loads(stale)["error"] == "stale"
+        app.llm.chat_json.assert_not_called()
+        reply = json.loads(gm.retry_narration("pier", saved["turn"]))
+        assert reply["narration"] == "A gull cries."
+        retry = json.loads(app.llm.chat_json.call_args.args[0][-1]["content"])
+        assert retry.get("after_break") == request.get("after_break")
+        history[-1]["text"] = reply["narration"]
+        assert gm._read("pier")["history"] == history
+        act(gm, "wait 1m")
+        assert "after_break" not in json.loads(
+            app.llm.chat_json.call_args.args[0][-1]["content"]
+        )
