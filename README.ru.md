@@ -10,7 +10,7 @@
 
 **В центре Project Elysium — Элиза. Я задумал её как цифровую подругу со своим характером, мнением и памятью. Элизиум — её дом.**
 
-[Установка и первый разговор](#install) · [Руководство](docs/guide.ru.md) · [Известные ограничения и проблемы](#limits)
+[Установка и первый разговор](#install) · [Руководство](docs/guide.ru.md) · [Элизиум в комиксах (PDF)](docs/elysium-comics.ru.pdf) · [Известные ограничения и проблемы](#limits)
 
 <img src="docs/assets/sticker-hello.png" width="92" align="right" alt="">
 
