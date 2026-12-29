@@ -749,3 +749,66 @@ def test_replaced_pid_file_cancels_stop_and_closes_handle(server, monkeypatch):
             os.fstat(handle)
     finally:
         os.close(writer)
+
+
+@pytest.mark.parametrize("launch,uses_cpu", [
+    ("argv", True), ("command", True), ("cpu-vae", False), ("comment", False),
+    ("separator", False), ("argument", False), ("other", False),
+])
+def test_direct_cpu_launch_keeps_the_chat_model(server, monkeypatch, tmp_path, launch, uses_cpu):
+    plugin = drawing(server, monkeypatch, workdir=str(tmp_path))
+    (tmp_path / "main.py").write_text("pass")
+    (tmp_path / "other.py").write_text("pass")
+    plugin.command = {
+        "argv": [sys.executable, "-u", "./main.py", "--cpu", "--port", "8188"],
+        "command": f'exec "{sys.executable}" -B main.py --cpu',
+        "cpu-vae": [sys.executable, "main.py", "--cpu-vae"],
+        "comment": f'"{sys.executable}" main.py # --cpu',
+        "separator": [sys.executable, "main.py", "--", "--cpu"],
+        "argument": [sys.executable, "main.py", "--output-directory", "cache/--cpu"],
+        "other": [sys.executable, "other.py", "--cpu"],
+    }[launch]
+    if isinstance(plugin.command, str) and os.name != "posix":
+        pytest.skip("POSIX shell command")
+    models = Mock(current="chat")
+    models.estimate.return_value = 0
+    models.swap_to.return_value = True, "", 1
+    monkeypatch.setattr(plugin, "_models", lambda: models)
+    monkeypatch.setattr(plugin, "start_comfy", Mock(return_value=(True, "")))
+    monkeypatch.setattr(plugin, "_wait_vram", Mock(return_value=True))
+    status = plugin.comfy_status()
+    plugin._imagine_locked("cloud", "", 1, "1:1")
+    plugin.start_comfy.assert_called_once()
+    plugin._run.assert_called_once()
+    assert models.release_vram.call_count == int(not uses_cpu)
+    assert models.swap_to.call_count == int(not uses_cpu)
+    assert plugin._wait_vram.call_count == int(not uses_cpu)
+    assert ("выгружу модель" in status) == (not uses_cpu)
+
+
+def test_direct_render_uses_the_running_server_device(server, monkeypatch):
+    plugin = drawing(server, monkeypatch)
+    plugin.command = [sys.executable, "main.py", "--cpu"]
+    monkeypatch.setattr(plugin, "_probe", ComfyPlugin._probe.__get__(plugin))
+    stats = Mock()
+    monkeypatch.setattr(plugin, "_get", stats)
+    models = Mock(current="chat")
+    models.estimate.return_value = 0
+    models.swap_to.return_value = True, "", 1
+    monkeypatch.setattr(plugin, "_models", lambda: models)
+    monkeypatch.setattr(plugin, "_wait_vram", Mock(return_value=True))
+    for device in ("cuda", "cpu", None, "cpu", "cuda"):
+        plugin.last_error_at = 0  # Simulate separate jobs beyond the failed-draw cooldown.
+        models.reset_mock()
+        plugin._wait_vram.reset_mock()
+        stats.reset_mock()
+        stats.return_value = ({"system": {}, "devices": [{"type": device}]}
+                              if device else {"system": {"comfyui_version": "legacy"}})
+        plugin._imagine_locked("cloud", "", 1, "1:1")
+        expected = int(device != "cpu")
+        assert models.release_vram.call_count == expected
+        assert models.swap_to.call_count == expected
+        assert plugin._wait_vram.call_count == expected
+        stats.assert_called_once_with("/system_stats", timeout=4)
+        assert ("выгружу модель" in plugin.comfy_status()) == bool(expected)
+    assert plugin._run.call_count == 5

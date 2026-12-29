@@ -79,6 +79,7 @@ class ComfyPlugin(Plugin):
         raw = getattr(ctx.cfg, "comfyui", None) or {}
         self.url = str(raw.get("url", "http://127.0.0.1:8188")).rstrip("/")
         self._lifecycle = threading.RLock()
+        self._device = threading.local()
         self.workdir = os.path.expanduser(str(raw.get("workdir") or ""))
         base = Path(self.workdir) if self.workdir else Path.home() / "ComfyUI"
         self.workflow_path = Path(raw.get("workflow") or ctx.cfg.paths.home / "comfy-workflow.json").expanduser()
@@ -167,7 +168,11 @@ class ComfyPlugin(Plugin):
             return "offline"
         if not isinstance(data, dict) or not isinstance(data.get("system"), dict):
             return "invalid"
-        if isinstance(data.get("devices"), list):
+        # Health checks in another thread must not change the current draw's decision.
+        devices = data.get("devices")
+        primary = devices[0] if isinstance(devices, list) and devices else None
+        self._device.cpu = isinstance(primary, dict) and primary.get("type") == "cpu"
+        if isinstance(devices, list):
             return "online"
         if "devices" not in data and data["system"].get("comfyui_version"):
             return "online"
@@ -227,6 +232,33 @@ class ComfyPlugin(Plugin):
             return None
         return args
 
+    @staticmethod
+    def _script_index(args: list[str]) -> int:
+        index = 0 if Path(args[0]).name == "main.py" else 1
+        while index < len(args) and args[index] in {"-u", "-B", "-s", "-I", "-E", "-O"}:
+            index += 1
+        return index
+
+    def _cpu_launch(self) -> bool:
+        """Check only script options, not interpreter flags or shell comments."""
+        args = self._launch_argv()
+        if not args or not args[0] or not all(isinstance(arg, str) and "\x00" not in arg for arg in args):
+            return False
+        index = self._script_index(args)
+        if index >= len(args) or Path(args[index]).name != "main.py":
+            return False
+        for arg in args[index + 1:]:
+            if arg == "--" or (isinstance(self.command, str) and arg.startswith("#")):
+                break
+            if arg == "--cpu":
+                return True
+        return False
+
+    def _release_for_draw(self, running: bool) -> bool:
+        if running:
+            return self.free_vram and not getattr(self._device, "cpu", False)
+        return self.free_vram and not self._cpu_launch()
+
     def _launch_problem(self) -> str:
         """Validate local paths before a model is asked to release its memory."""
         base = Path(self.workdir or ".")
@@ -243,9 +275,7 @@ class ComfyPlugin(Plugin):
                     return f"[comfyui] argv — нет исполняемого файла: {path}"
             elif not shutil.which(executable):
                 return f"[comfyui] argv — команда не найдена: {executable}"
-            index = 1
-            while index < len(args) and args[index] in {"-u", "-B", "-s", "-I", "-E", "-O"}:
-                index += 1
+            index = self._script_index(args)
             if index < len(args) and args[index].endswith(".py"):
                 script = base / args[index]
                 if not script.is_file():
@@ -514,7 +544,8 @@ class ComfyPlugin(Plugin):
 
     @tool("Check ComfyUI availability and current state.")
     def comfy_status(self) -> str:
-        lines = [f"{self.health()[1]} ({self.url})"]
+        state = self._health_state()
+        lines = [f"{self._status_text(state)} ({self.url})"]
         if self.workflow_path.exists():
             try:
                 nodes = self._load_workflow()
@@ -526,7 +557,7 @@ class ComfyPlugin(Plugin):
         else:
             lines.append(f"нет файла процесса: {self.workflow_path}\n"
                          f"экспортируй его в ComfyUI: Workflow → Export (API)")
-        if self.free_vram and (models := self._models()):
+        if self._release_for_draw(state == "online") and (models := self._models()):
             back = models.estimate(models.current or "fast")
             lines.append(f"перед генерацией выгружу модель, обратно подниму "
                          f"примерно за {int(back // 60)} мин" if back
@@ -1293,7 +1324,7 @@ class ComfyPlugin(Plugin):
                     f"Поправь имена в {self.workflow_path} или переэкспортируй "
                     f"процесс из ComfyUI.")
 
-        models = self._models()
+        models = self._models() if self._release_for_draw(running) else None
 
         profile = ""
         if models:
@@ -1313,7 +1344,7 @@ class ComfyPlugin(Plugin):
 
         try:
 
-            if self.free_vram and models and models.alive():
+            if models and models.alive():
                 eta = (f" Подъём обратно обычно занимает около "
                        f"{max(1, int(back / 60))} мин." if back else "")
                 self._progress(
