@@ -83,6 +83,9 @@ if task.get("dynamic_vram", False):
     except Exception as error:
         answer["trace"].append(f"динамическая видеопамять не поднялась: {error}")
 try:
+    if task.get("cpu"):
+        from comfy.cli_args import args
+        args.cpu = True
     from _ely_imagegen.engine import Engine, Request
     engine = Engine(comfy_root=task["comfy_root"],
                     models_root=task["models_root"],
@@ -94,7 +97,7 @@ try:
                   seconds=result.seconds, trace=list(result.trace))
     try:
         import torch
-        if torch.cuda.is_available():
+        if not task.get("cpu") and torch.cuda.is_available():
             answer["peak_vram"] = round(
                 torch.cuda.max_memory_allocated() / 2**30, 2)
     except Exception as error:
@@ -190,9 +193,12 @@ def _remember_failure(model_path: str, path: Path) -> None:
         _log.warning("нехватка VRAM не записана: %s", error)
 
 def run_worker(request, comfy_root: str, models_root: ModelRoots, out_dir: str,
-               app_root: str, log: Callable[[str], None] | None = None) -> dict:
+               app_root: str, log: Callable[[str], None] | None = None, *,
+               cpu: bool = False) -> dict:
     """Generate in a separate process and return its response."""
     say = log or (lambda text: None)
+    if cpu:
+        return _run_once(request, comfy_root, models_root, out_dir, app_root, say, False, cpu=True)
     model_path = str(getattr(request, "model_path", "") or "")
     dynamic = wants_dynamic_vram(model_path) and not dynamic_failed(model_path, out_dir)
     answer = _run_once(request, comfy_root, models_root, out_dir, app_root,
@@ -232,7 +238,7 @@ def _worker_request(request) -> dict:
 
 def _run_once(request, comfy_root: str, models_root: ModelRoots, out_dir: str,
               app_root: str, say: Callable[[str], None],
-              dynamic: bool) -> dict:
+              dynamic: bool, *, cpu: bool = False) -> dict:
     """Handle one worker invocation."""
     import ely
 
@@ -250,14 +256,19 @@ def _run_once(request, comfy_root: str, models_root: ModelRoots, out_dir: str,
             "core_root": str(Path(ely.__file__).resolve().parents[1]),
             "plugin_root": str(Path(__file__).resolve().parent),
             "request": _worker_request(request),
-            "dynamic_vram": dynamic,
+            "dynamic_vram": dynamic and not cpu,
+            "cpu": cpu,
         }, ensure_ascii=False, default=str), encoding="utf-8")
 
         env = dict(os.environ)
 
         env.pop("PYTHONPATH", None)
 
-        env.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
+        if cpu:
+            # CUDA memory probes in dependencies can initialize a context even for a CPU job.
+            env["CUDA_VISIBLE_DEVICES"] = ""
+        else:
+            env.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
         say(f"запускаю генерацию отдельным процессом: {python}")
         try:
             done = subprocess.run(

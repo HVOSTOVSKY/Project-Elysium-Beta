@@ -121,7 +121,8 @@ def submit(studio, data):
             # The engine may be on a drive disconnected while the job waited.
             if problem := studio._runtime_problem():
                 raise ValueError(problem)
-            loan = VramLoan(studio._models_service(), required=True)
+            models = studio._models_service(training=True) if training else studio._models_service()
+            loan = VramLoan(models, required=True)
 
             home = getattr(getattr(studio, "ctx", None), "home", None)
             reserve = heavy_job(home, "Imagine Comics") if home and not training else nullcontext()
@@ -144,8 +145,8 @@ def submit(studio, data):
                         with studio._jobs_lock:
                             row = studio._jobs[job]
                             row["paths"] = [*row["paths"], path]
-                            row["text"] = "Возвращаю языковую модель" if (
-                                training or len(row["paths"]) == len(frames) or stop.is_set()) else ""
+                            last = training or len(row["paths"]) == len(frames) or stop.is_set()
+                            row["text"] = "Возвращаю языковую модель" if last and loan.taken else ""
                 finally:
                     IN_BATCH.reset(token)
                     local_art.reset(art)

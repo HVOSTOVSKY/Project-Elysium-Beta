@@ -1,6 +1,7 @@
 """Share paths across Imagine and comparison tools."""
 
 import os
+import shlex
 from pathlib import Path
 
 from ely.paths import profile_home
@@ -80,3 +81,41 @@ def comfy_directory(section: dict, comfyui: dict | None = None, *,
             return str(Path(value).expanduser())
     base = Path(home).expanduser() if home else profile_home()
     return str(base / "engines" / "ComfyUI")
+
+
+def cpu_requested(comfyui: dict | None, root: str) -> bool:
+    """Read the device flag of this ComfyUI installation without running its launcher."""
+    if not isinstance(comfyui, dict):
+        return False
+    args = comfyui.get("argv") or comfyui.get("command")
+    if isinstance(args, str):
+        if os.name != "posix" or any(char in args for char in "|;&<>$\x60*?~\n"):
+            return False
+        try:
+            args = shlex.split(args, comments=True)
+        except ValueError:
+            return False
+        if args[:1] == ["exec"]:
+            args = args[1:]
+    if not isinstance(args, list) or not all(isinstance(s, str) and "\0" not in s for s in args):
+        return False
+    if "--cpu" not in args or not args[0] or "=" in args[0]:
+        return False
+    # Restrict the match to script arguments, not interpreter flags or another command.
+    index = 0 if Path(args[0]).name == "main.py" else 1
+    while index < len(args) and args[index] in ("-u", "-s", "-B", "-I", "-E", "-O"):
+        index += 1
+    if index >= len(args) or Path(args[index]).name != "main.py":
+        return False
+    options = args[index + 1:]
+    if "--" in options:
+        options = options[:options.index("--")]
+    if "--cpu" not in options:
+        return False
+    try:
+        selected = Path(root).expanduser().resolve()
+        workdir = Path(comfyui.get("workdir") or selected).expanduser().resolve()
+        script = Path(args[index]).expanduser()
+        return workdir == selected and (workdir / script).resolve() == (selected / "main.py").resolve()
+    except (OSError, RuntimeError, TypeError, ValueError):
+        return False

@@ -499,19 +499,29 @@ class ImagegenPlugin(SelectionMixin, CatalogMixin):
         from .paths import model_roots
         return model_roots(self._section())
 
-    def _models_service(self):
+    def _cpu_requested(self, root: str = "") -> bool:
+        from .paths import cpu_requested
 
+        cfg = getattr(getattr(self, "ctx", None), "cfg", None)
+        return cpu_requested(getattr(cfg, "comfyui", None), root or self.comfy_root())
+
+    def _models_service(self, *, training: bool = False):
+        """Only GPU rendering and the separate trainer need to borrow VRAM."""
+        if not training and self._cpu_requested():
+            return None
         app = self.app
         return app.registry.services.get("models") if app else None
 
     def _llama_holds(self, models) -> float:
         """Count anonymous RSS only. MemAvailable already includes reclaimable mapped weights."""
 
+        if models is None:
+            return 0.0
         pid = getattr(getattr(models, "proc", None), "pid", 0) or 0
         if not pid:
 
             pid = _chat_llama_pid()
-        if models is None or not (getattr(models, "current", "") or pid):
+        if not (getattr(models, "current", "") or pid):
             return 0.0
         anon = 0.0
         try:
@@ -868,8 +878,6 @@ class ImagegenPlugin(SelectionMixin, CatalogMixin):
         if not verdict:
             return f"не берусь: {verdict.reason}"
 
-        models = self._models_service()
-
         held_loan = IN_BATCH.get() or getattr(self, "_held_loan", None)
         loan = nullcontext() if held_loan else VramLoan(
             models, log=lambda text: self.log.info("imagine: %s", text))
@@ -1024,7 +1032,7 @@ class ImagegenPlugin(SelectionMixin, CatalogMixin):
 
         from .worker import run_worker
         return run_worker(
-            request, comfy_root=engine.comfy_root,
+            request, comfy_root=engine.comfy_root, cpu=self._cpu_requested(engine.comfy_root),
             models_root=getattr(engine, "model_roots", engine.models_root),
             out_dir=str(engine.out_dir),
             app_root=str(Path(__file__).resolve().parents[2]),
