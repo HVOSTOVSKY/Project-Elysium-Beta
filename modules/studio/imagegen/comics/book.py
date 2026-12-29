@@ -3,9 +3,11 @@ import hashlib
 import json
 import secrets
 import shutil
+import tempfile
 from pathlib import Path
 
 from ely.core.heavy import open_lock, try_lock
+from ely.core.studio_store import atomic_write
 
 STYLES = {
     "Манга": "Japanese monochrome manga, crisp black ink, white paper, screentones, dramatic lighting",
@@ -90,20 +92,31 @@ class Store:
     def keep(self, path):
         from PIL import Image
         path = Path(path)
-        with Image.open(path) as im:
-            if im.format not in ("PNG", "JPEG", "WEBP") or im.width * im.height > 50000000:
-                raise ValueError("Нужна картинка PNG, JPEG или WebP до 50 Мп")
-            suffix = im.format.lower()
-            im.verify()
         with path.open("rb") as stream:
-            key = hashlib.file_digest(stream, "sha256").hexdigest()[:32]
-        rel = f"assets/{key}.{suffix}"
-        dest = self.asset(rel)
+            with Image.open(stream) as im:
+                if im.format not in ("PNG", "JPEG", "WEBP") or im.width * im.height > 50000000:
+                    raise ValueError("Нужна картинка PNG, JPEG или WebP до 50 Мп")
+                suffix = im.format.lower()
+                im.verify()
+            stream.seek(0)
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        rel = f"assets/{digest[:32]}.{suffix}"
+        dest = self.root / rel
+        if dest.is_symlink() or dest.parent.is_symlink():
+            raise ValueError("Запись по ссылке запрещена")
         dest.parent.mkdir(exist_ok=True, parents=True)
-        if not dest.exists():
-            tmp = dest.with_suffix("." + secrets.token_hex(5))
-            shutil.copyfile(path, tmp)
-            tmp.replace(dest)
+        if dest.exists():
+            with dest.open("rb") as saved:
+                if hashlib.file_digest(saved, "sha256").hexdigest() != digest:
+                    raise ValueError(f"Копия изображения изменена. Проверь {rel}")
+        else:
+            with tempfile.TemporaryDirectory(dir=dest.parent, prefix=".import-") as folder:
+                tmp = Path(folder) / "image"
+                shutil.copyfile(path, tmp)
+                with tmp.open("rb") as saved:
+                    if hashlib.file_digest(saved, "sha256").hexdigest() != digest:
+                        raise ValueError("Изображение изменилось во время импорта")
+                tmp.replace(dest)
         return rel
 
     def read(self, path=None):
@@ -121,16 +134,16 @@ class Store:
         self.root.mkdir(parents=True, exist_ok=True)
         with open_lock(self.root / ".lock") as lock:
             try_lock(lock, wait=True)
+            if self.path.is_symlink():
+                raise ValueError("Запись по ссылке запрещена")
             rev = self.read()["rev"] if self.path.exists() else 0
             if rev != b["rev"]:
                 raise ValueError("Проект изменён в другом окне. Открой последнюю версию")
+            content = json.dumps(b | {"rev": rev + 1}, ensure_ascii=False, indent=1)
             if rev:
-                folder = self.asset("history")
-                folder.mkdir(exist_ok=True)
-                shutil.copyfile(self.path, self.asset(f"history/{rev:08}.json"))
-            tmp = self.root / (".writing-" + secrets.token_hex(8))
-            tmp.write_text(json.dumps(b | {"rev": rev + 1}, ensure_ascii=False, indent=1), encoding="utf-8")
-            tmp.replace(self.path)
+                backup = self.root / "history" / f"{rev:08}.json"
+                atomic_write(backup, self.path.read_bytes())
+            atomic_write(self.path, content)
             b["rev"] = rev + 1
 
 
