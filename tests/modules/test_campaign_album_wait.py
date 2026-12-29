@@ -1,0 +1,175 @@
+"""Manual album actions must not render a scene before its narration is saved."""
+
+import json
+import time
+from types import SimpleNamespace
+
+import pytest
+from test_campaign_resume import begin, open_party
+
+SAIL = "A blue sail rises above the pier."
+
+
+def narrate(*args, **kwargs):
+    return {"narration": SAIL}
+
+
+def attach(gm, tmp_path, monkeypatch, jobs, during=None):
+    def draw(scope, frames, cancelled, done):
+        if during:
+            during()
+        for frame in frames:
+            if cancelled():
+                break
+            jobs.append(frame)
+            out = tmp_path / "imagegen" / "out" / f"{frame['id']}.png"
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_bytes(b"test frame")
+            done.append((frame, str(out)))
+
+    gm.ctx.home = tmp_path
+    studio = SimpleNamespace(draw_album=draw)
+    monkeypatch.setattr(gm, "_studio", lambda: studio)
+    monkeypatch.setattr(gm, "_allowed", lambda scope: True)
+    monkeypatch.setattr(gm, "_wake_album", lambda: None)
+
+
+def pending(gm, mode="now"):
+    begin(gm)
+    gm._save_album("bay", {"mode": mode})
+    gm.gm_act("bay", "look", 1)
+    saved = gm._album("bay")
+    assert saved["waiting_turn"] == 2 and "due" not in saved
+    return next(f for f in saved["queue"] if not f["who"])
+
+
+@pytest.mark.parametrize("action", ["portrait", "keyart_draw", "keyart"])
+def test_portrait_can_be_drawn_while_scene_waits_across_restart(
+    tmp_path, monkeypatch, action
+):
+    jobs = []
+    with open_party(tmp_path) as (gm, _):
+        attach(gm, tmp_path, monkeypatch, jobs)
+        original = pending(gm, "idle" if action == "keyart" else "now")
+        assert "result" in gm.album_action("bay", action, 2, "")
+        gm._draw_batch("bay")
+        gm._draw_batch("bay")
+        assert [job["who"] for job in jobs] == ["Iris"]
+        waiting = gm._album("bay")
+        assert waiting["waiting_turn"] == 2 and waiting["queue"] == [original]
+        assert "due" not in waiting and "lease" not in waiting
+        assert "error" in gm.album_action("bay", "keyart_draw", 2, "")
+        assert gm._album("bay") == waiting
+
+    with open_party(tmp_path, narrate) as (gm, web):
+        attach(gm, tmp_path, monkeypatch, jobs)
+        result = web.game_act(
+            {"party": "bay", "action": "retry_narration", "revision": 2}
+        )
+        assert result["revision"] == 2 and result["narration"] == SAIL
+        assert "waiting_turn" not in gm._album("bay")
+        gm._draw_batch("bay")
+        gm._draw_batch("bay")
+        assert len(jobs) == 2 and not gm._album("bay")["queue"]
+        scene = jobs[1]
+        assert (scene["id"], scene["seed"]) == (original["id"], original["seed"])
+        assert SAIL in scene["prompt"] and SAIL not in jobs[0]["prompt"]
+        assert scene["reference"].endswith(jobs[0]["id"] + ".png")
+
+
+def test_scene_button_does_not_replace_the_pending_frame(tmp_path, monkeypatch):
+    jobs = []
+    with open_party(tmp_path) as (gm, _):
+        attach(gm, tmp_path, monkeypatch, jobs)
+        pending(gm)
+        before = gm._album("bay")
+        result = gm.album_action("bay", "scene_frame", 2, "")
+        gm._draw_batch("bay")
+        assert not jobs
+        assert result == {"error": gm.lines["album"]["busy"]}
+        assert gm._album("bay") == before
+
+
+def test_narration_arriving_during_portrait_keeps_the_render_lease(
+    tmp_path, monkeypatch
+):
+    jobs, observed = [], []
+    with open_party(tmp_path) as (gm, _):
+
+        def during():
+            before = gm._album("bay")
+            result = json.loads(gm.retry_narration("bay", 2))
+            observed.append((before, gm._album("bay"), result))
+
+        attach(gm, tmp_path, monkeypatch, jobs, during)
+        original = pending(gm)
+        gm.ctx.llm = SimpleNamespace(chat_json=narrate)
+        gm.album_action("bay", "portrait", 2, "")
+        gm._draw_batch("bay")
+        [(before, after, result)] = observed
+        assert result["narration"] == SAIL
+        assert (
+            after["lease"] == before["lease"]
+            and after["due"] == before["due"] > time.time()
+        )
+        assert [job["who"] for job in jobs] == ["Iris"]
+        attach(gm, tmp_path, monkeypatch, jobs)
+        gm._draw_batch("bay")
+        assert len(jobs) == 2 and jobs[1]["id"] == original["id"]
+        assert SAIL in jobs[1]["prompt"]
+        assert not gm._album("bay")["queue"]
+
+
+def test_turning_off_removes_only_the_unfinished_scene(tmp_path, monkeypatch):
+    jobs = []
+    with open_party(tmp_path) as (gm, _):
+        attach(gm, tmp_path, monkeypatch, jobs)
+        pending(gm)
+        gm.album_action("bay", "keyart", 2, "")
+        assert gm._album("bay")["mode"] == "off"
+        gm.album_action("bay", "keyart", 2, "")
+        gm.album_action("bay", "keyart", 2, "")
+        gm._draw_batch("bay")
+        assert [job["who"] for job in jobs] == ["Iris"]
+        assert "error" in gm.album_action("bay", "scene_frame", 2, "")
+        gm.ctx.llm = SimpleNamespace(chat_json=narrate)
+        assert json.loads(gm.retry_narration("bay", 2))["narration"] == SAIL
+        assert not gm._album("bay")["queue"]
+        assert "result" in gm.album_action("bay", "scene_frame", 2, "")
+        gm._draw_batch("bay")
+        assert len(jobs) == 2 and SAIL in jobs[1]["prompt"]
+
+
+def test_retry_narration_does_not_restart_a_failed_portrait(tmp_path, monkeypatch):
+    jobs = []
+    with open_party(tmp_path) as (gm, _):
+        attach(gm, tmp_path, monkeypatch, jobs)
+        pending(gm)
+        gm.album_action("bay", "portrait", 2, "")
+        gm._studio().draw_album = lambda *args: None
+        gm._draw_batch("bay")
+        assert gm._album("bay")["failed"]
+        gm.ctx.llm = SimpleNamespace(chat_json=narrate)
+        assert json.loads(gm.retry_narration("bay", 2))["narration"] == SAIL
+        saved = gm._album("bay")
+        assert saved["failed"] and "due" not in saved
+        assert SAIL in next(f for f in saved["queue"] if not f["who"])["prompt"]
+        attach(gm, tmp_path, monkeypatch, jobs)
+        gm.album_action("bay", "keyart_draw", 2, "")
+        gm._draw_batch("bay")
+        assert len(jobs) == 2 and not gm._album("bay")["queue"]
+
+
+def test_expired_lease_cannot_dispatch_a_waiting_scene(tmp_path, monkeypatch):
+    jobs = []
+    with open_party(tmp_path) as (gm, _):
+        attach(gm, tmp_path, monkeypatch, jobs)
+        original = pending(gm)
+        data = gm._album("bay")
+        data.update(queue=[original], lease="stale", due=1)
+        gm.db.execute("UPDATE gm_album SET data=?, due=1", (json.dumps(data),))
+        gm._draw_batch("bay")
+        saved = gm._album("bay")
+        assert not jobs and saved["queue"] == [original]
+        assert "due" not in saved and "lease" not in saved and not saved.get("failed")
+        assert saved["waiting_turn"] == 2

@@ -17,6 +17,18 @@ IDLE_SECONDS = 600
 MODES = ("off", "idle", "now")
 
 
+def _ready_frames(data):
+    """Keep the provisional scene out of portrait and manual batches."""
+    waiting = data.get("waiting_turn")
+    only = data.get("only")
+    return [
+        frame
+        for frame in data.get("queue", ())
+        if (not only or frame["id"] == only)
+        and (waiting is None or frame["who"] or frame["turn"] != waiting)
+    ]
+
+
 class Album:
     def setup_album(self):
         self._album_lock = threading.Lock()
@@ -82,7 +94,7 @@ class Album:
         return json.loads(row[0]) if row else {}
 
     def _save_album(self, key, data):
-        due = data.get("due") if data.get("queue") else None
+        due = data.get("due") if _ready_frames(data) else None
         if due is None:
             data.pop("due", None)
         self.db.execute(
@@ -150,21 +162,28 @@ class Album:
             data.pop("failed", None)
             data.pop("lease", None)
             data.pop("only", None)
-            data.pop("waiting_turn", None)
             result = "busy"
             if action == "keyart":
                 result = data["mode"] = MODES[(MODES.index(mode) + 1) % len(MODES)]
                 data.pop("due", None)
-                if result != "off":
+                if result == "off":
+                    if "waiting_turn" in data:
+                        data["queue"] = _ready_frames(data)
+                        data.pop("waiting_turn")
+                else:
                     data["due"] = time.time() + (
                         IDLE_SECONDS if result == "idle" else 0
                     )
             elif action in ("portrait", "scene_frame"):
+                if action == "scene_frame" and state.get("pending_scene"):
+                    return {"error": self.lines["album"]["busy"]}
                 name = (who or state["name"]) if action == "portrait" else ""
                 keyart.enqueue(data, state, name)
                 data["only"] = data["queue"][-1]["id"]
                 data["due"] = time.time()
             elif action == "keyart_draw" and data.get("queue"):
+                if not _ready_frames(data):
+                    return {"error": self.lines["album"]["busy"]}
                 data["due"] = time.time()
             else:
                 return {"error": "empty"}
@@ -217,7 +236,8 @@ class Album:
                 except (KeyError, TypeError, ValueError, AttributeError):
                     data["failed"] = True
                 else:
-                    data["due"] = time.time() + (IDLE_SECONDS if data["mode"] == "idle" else 0)
+                    if not data.get("lease") and not data.get("failed"):
+                        data["due"] = time.time() + (IDLE_SECONDS if data["mode"] == "idle" else 0)
         self._save_album(key, data)
 
     def _wake_album(self) -> bool:
@@ -288,11 +308,13 @@ class Album:
                 data["failed"] = True
                 self._save_album(key, data)
                 return
-            frames = [
-                f
-                for f in data["queue"]
-                if not data.get("only") or f["id"] == data["only"]
-            ]
+            frames = _ready_frames(data)
+            if not frames:
+                data.pop("lease", None)
+                data.pop("only", None)
+                data.pop("due", None)
+                self._save_album(key, data)
+                return
             data.update(lease=lease, due=time.time() + 3600)
             self._save_album(key, data)
 
