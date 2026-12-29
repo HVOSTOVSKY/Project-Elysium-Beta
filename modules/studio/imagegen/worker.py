@@ -263,6 +263,8 @@ def _run_once(request, comfy_root: str, models_root: ModelRoots, out_dir: str,
         env = dict(os.environ)
 
         env.pop("PYTHONPATH", None)
+        # Keep the log protocol independent of the launching terminal and native libraries.
+        env["PYTHONIOENCODING"] = "utf-8:backslashreplace"
 
         if cpu:
             # CUDA memory probes in dependencies can initialize a context even for a CPU job.
@@ -273,7 +275,8 @@ def _run_once(request, comfy_root: str, models_root: ModelRoots, out_dir: str,
         try:
             done = subprocess.run(
                 [python, str(code_path), str(task_path), str(out_path)],
-                capture_output=True, text=True, timeout=WORKER_TIMEOUT,
+                capture_output=True, encoding="utf-8", errors="replace",
+                timeout=WORKER_TIMEOUT,
                 env=env, cwd=comfy_root)
         except subprocess.TimeoutExpired:
             return {"ok": False, "reason": f"генерация не уложилась в "
@@ -290,11 +293,19 @@ def _run_once(request, comfy_root: str, models_root: ModelRoots, out_dir: str,
 
         try:
             answer = json.loads(out_path.read_text(encoding="utf-8"))
-        except (json.JSONDecodeError, OSError) as error:
+        except (ValueError, RecursionError, OSError) as error:
             return {"ok": False,
                     "reason": f"ответ рабочего процесса не читается ({error}). "
                               f"Похоже, его убили посреди записи."}
-        if not isinstance(answer, dict):
-            return {"ok": False,
-                    "reason": "рабочий процесс ответил не словарём"}
+        if not isinstance(answer, dict) or not isinstance(answer.get("ok"), bool):
+            return {"ok": False, "reason": "в ответе рабочего процесса нет признака успеха"}
+        for key in ("reason", "path"):
+            if not isinstance(answer.get(key, ""), str):
+                return {"ok": False, "reason": f"неверное поле {key} в ответе рабочего процесса"}
+        if not isinstance(answer.get("trace", []), list):
+            return {"ok": False, "reason": "неверный журнал рабочего процесса"}
+        for key in ("seconds", "peak_vram"):
+            value = answer.get(key, 0)
+            if type(value) not in (float, int) or not 0 <= value <= sys.float_info.max:
+                return {"ok": False, "reason": f"неверное поле {key} в ответе рабочего процесса"}
         return answer
