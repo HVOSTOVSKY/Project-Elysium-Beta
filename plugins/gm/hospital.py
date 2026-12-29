@@ -136,6 +136,10 @@ def injury_clock(state, old, minutes, verb, infection):
     if not minutes:
         return
     boundary = state["hour"] // 6 > old["hour"] // 6
+    # The current move is the fourth only after three retained moves since injury.
+    # Undo advances the revision but removes moves from this history.
+    history = old["history"]
+    third_previous_turn = history[-3]["turn"] if len(history) >= 3 else None
     for hero in (state, *state.get("heroes", {}).values()):
         if hero.get("dead") or hero.get("ward"):
             continue
@@ -144,7 +148,11 @@ def injury_clock(state, old, minutes, verb, infection):
         if before.get("ward") or (current and verb in {"hospital", "admit"}):
             continue
         if boundary and infection and not (current and verb == "eat"):
-            if hero.get("wounds") and state["turn"] - hero["wounds"][0] >= 4:
+            if (
+                hero.get("wounds")
+                and third_previous_turn is not None
+                and hero["wounds"][0] < third_previous_turn
+            ):
                 hero["illness"] = min(3, hero.get("illness", 0) + 1)
             hero["hp"] -= hero.get("illness", 0)
         if before.get("bleed") and hero.get("bleed"):

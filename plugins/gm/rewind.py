@@ -15,6 +15,21 @@ _PENDING_MOVE = ContextVar("gm_pending_move", default=None)
 KEEP_RECEIPTS = 64
 
 
+def _restore_context(state, boundary, target):
+    """Rebind only live decisions. Past events and journal turns keep their IDs."""
+    if state.get("vacancies") == boundary:
+        state["vacancies"] = target
+    for key in ("study_card", "study_exit"):
+        marker = state.get(key)
+        if isinstance(marker, list) and marker and marker[0] == boundary:
+            marker[0] = target
+    for actor in (state, *state.get("heroes", {}).values()):
+        for key in ("habit_context", "_work_event"):
+            context = actor.get(key)
+            if isinstance(context, dict) and context.get("turn") == boundary:
+                context["turn"] = target
+
+
 class Rewind:
     def setup_rewind(self):
         self.db.execute("""CREATE TABLE IF NOT EXISTS gm_snapshots(
@@ -177,10 +192,8 @@ class Rewind:
             selected, state, last = chain[steps - 1]
             boundary = state["turn"]
             before = state if replacement is not None else None
-            for actor in (state, *state.get("heroes", {}).values()):
-                context = actor.get("habit_context")
-                if context and context["turn"] == boundary:
-                    context["turn"] = revision if replacement is not None else revision + 1
+            target = revision if replacement is not None else revision + 1
+            _restore_context(state, boundary, target)
             pending = state.pop("pending_scene", None)
             state["turn"] = revision
             state["ledger"]["ходов"] = revision
