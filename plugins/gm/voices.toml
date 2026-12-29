@@ -1773,6 +1773,7 @@ cancelled = "已取消"
 "pinned" = "已固定"
 
 [ru.album]
+unreadable = "Не удалось прочитать альбом. Можно продолжать игру. Данные альбома сохранены без изменений."
 preview = "Для предпросмотра установите Pillow в окружение Элизиума."
 title = "Альбом партии"
 draw = "Нарисовать"
@@ -1787,6 +1788,7 @@ busy = "Рисую кадры…"
 failed = "Не всё удалось нарисовать. Повторите попытку в альбоме."
 
 [en.album]
+unreadable = "The album could not be read. You can keep playing. The album data is unchanged."
 preview = "Image previews require Pillow in the Elysium environment."
 title = "Party album"
 draw = "Draw"
@@ -1801,6 +1803,7 @@ busy = "Drawing frames…"
 failed = "Some frames failed. Retry from the album."
 
 [ja.album]
+unreadable = "アルバムを読み込めません。ゲームは続けられます。アルバムのデータは変更されていません。"
 preview = "画像のプレビューには Elysium の環境に Pillow が必要です。"
 title = "パーティーアルバム"
 draw = "描く"
@@ -1815,6 +1818,7 @@ busy = "描画中…"
 failed = "描画できなかった画像があります。アルバムから再試行してください。"
 
 [zh.album]
+unreadable = "无法读取相册。你可以继续游戏，相册数据保持不变。"
 preview = "预览图片需要在 Elysium 环境中安装 Pillow。"
 title = "队伍相册"
 draw = "绘制"

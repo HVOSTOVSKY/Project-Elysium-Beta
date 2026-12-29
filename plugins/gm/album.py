@@ -17,6 +17,37 @@ IDLE_SECONDS = 600
 MODES = ("off", "idle", "now")
 
 
+def _read_album(raw):
+    """Distinguish missing artwork from a record that must not be overwritten."""
+    try:
+        data = json.loads(raw)
+    except (ValueError, TypeError, RecursionError):
+        return None
+    if data == {}:
+        return data
+    if not isinstance(data, dict) or data.get("mode") not in MODES:
+        return None
+    for field in ("last", "waiting_turn"):
+        if field in data and type(data[field]) is not int:
+            return None
+    due = data.get("due", 0)
+    if type(due) not in (float, int) or not 0 <= due <= 253402300799:
+        return None
+    for group in ("queue", "deferred_scenes", "drawn"):
+        frames = data.get(group, [])
+        if not isinstance(frames, list):
+            return None
+        extra = ("file",) if group == "drawn" else ("anchor", "prompt")
+        for frame in frames:
+            if not isinstance(frame, dict) or not isinstance(frame.get("identity"), list):
+                return None
+            if type(frame.get("turn")) is not int or type(frame.get("seed")) is not int:
+                return None
+            if not all(isinstance(frame.get(k), str) for k in ("id", "who", "place", *extra)):
+                return None
+    return data
+
+
 def _hold_scene(data, state, *, finishing=False):
     """Older failed batches could store the pending scene without its marker."""
     if not state or not (finishing or state.get("pending_scene")):
@@ -65,7 +96,7 @@ class Album:
                         "UPDATE gm_album SET due=due WHERE scope=? AND campaign=?", (scope, key)
                     )
                     data = self._album(key)
-                    if data.get("lease") == lease:
+                    if data and data.get("lease") == lease:
                         data.pop("lease")
                         data.pop("only", None)
                         data.pop("due", None)
@@ -99,7 +130,7 @@ class Album:
             "SELECT data FROM gm_album WHERE scope=? AND campaign=?",
             (current_scope(), key),
         ).fetchone()
-        return json.loads(row[0]) if row else {}
+        return _read_album(row[0]) if row else {}
 
     def _save_album(self, key, data):
         due = data.get("due") if _ready_frames(data) else None
@@ -120,7 +151,8 @@ class Album:
             or not self._studio()
         ):
             return None
-        data = self._album(key)
+        record = self._album(key)
+        data = record or {}
         labels = self.lines["album"]
         unavailable = data.get("due") is not None and self._wake_album() is False
         busy = not unavailable and (
@@ -140,7 +172,7 @@ class Album:
                 )
             },
             "mode": labels[data.get("mode", "off")],
-            "status": labels.get(status, ""),
+            "status": labels["unreadable"] if record is None else labels.get(status, ""),
             "busy": busy,
             "queue": len(data.get("queue", [])),
             "frames": keyart.gallery(data, Path(self.ctx.home) / "imagegen" / "out"),
@@ -164,6 +196,8 @@ class Album:
             if not isinstance(who, str) or who and who not in keyart.actors(state):
                 return {"error": "invalid"}
             data = self._album(key)
+            if data is None:
+                return {"error": self.lines["album"]["unreadable"]}
             _hold_scene(data, state)
             mode = data.setdefault("mode", "off")
             if action != "keyart" and data.get("lease"):
@@ -263,6 +297,8 @@ class Album:
     def finish_capture(self, key, state):
         """Release the pending scene only after the matching narration was saved."""
         data = self._album(key)
+        if not data:
+            return
         _hold_scene(data, state, finishing=True)
         if data.get("waiting_turn") != state["turn"]:
             return
@@ -345,6 +381,10 @@ class Album:
             if not changed.rowcount:
                 return
             data = self._album(key)
+            if data is None:
+                # Commit the cleared due time without changing the unreadable payload.
+                log.warning("Skipped unreadable campaign album")
+                return
             studio = self._studio()
             state = self._read(key) if studio and self._allowed(scope) else None
             if not state:
@@ -370,7 +410,7 @@ class Album:
                 or self.ctx is not ctx
                 or self._studio() is not studio
                 or not self._allowed(scope)
-                or self._album(key).get("lease") != lease
+                or (self._album(key) or {}).get("lease") != lease
             )
 
         done = []
@@ -388,7 +428,7 @@ class Album:
                 "UPDATE gm_album SET due=due WHERE scope=? AND campaign=?", (scope, key)
             )
             data = self._album(key)
-            if data.get("lease") != lease:
+            if not data or data.get("lease") != lease:
                 return
             data.pop("lease")
             data.pop("only", None)

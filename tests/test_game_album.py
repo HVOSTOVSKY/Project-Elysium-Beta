@@ -463,3 +463,66 @@ def test_shutdown_does_not_unlock_a_newer_workers_claim(tmp_path, monkeypatch):
             gm._save_album("port", other)
     with closing(App(cfg)) as reopened:
         assert client(reopened)._gm()._album("port") == other
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        '{"mode":"idle","queue":[',
+        '[]',
+        '{"mode":"missing"}',
+        '{"mode":"idle","queue":[null]}',
+        '{"mode":"now","drawn":[{"file":"invalid"}]}',
+        '{"mode":"idle","last":"unknown","due":"tomorrow"}',
+    ],
+)
+def test_unreadable_album_preserves_play_and_original_record(tmp_path, monkeypatch, raw):
+    cfg = prepare(tmp_path, monkeypatch, "local_web gm comfyui imagegen")
+    with closing(App(cfg)) as app:
+        web = start(app)
+        gm = web._gm()
+        monkeypatch.setattr(gm, "_wake_album", lambda: True)
+        gm.db.execute("INSERT INTO gm_album VALUES(?,?,?,1)", (current_scope(), "port", raw))
+        view = web.game_state("port")
+        assert view["album"]["status"] == gm.lines["album"]["unreadable"]
+        assert not view["album"]["busy"] and not view["album"]["frames"]
+        assert act(web, "portrait", hero="Jo").get("error")
+        assert act(web, "keyart").get("error")
+        assert "error" not in act(web, "hero_add", name="Kai")
+        assert web.game_state("port")["revision"] == 1
+        assert "error" not in act(web, "turn_undo")
+        gm._draw_batch("port")
+        row = gm.db.execute(
+            "SELECT data,due FROM gm_album WHERE scope=? AND campaign=?",
+            (current_scope(), "port"),
+        ).fetchone()
+        assert tuple(row) == (raw, None)
+    with closing(App(cfg)) as app:
+        web = client(app)
+        assert web.game_state("port")["hero"]["name"] == "Jo"
+        assert "error" not in act(web, "hero_add", name="Kai")
+
+
+def test_bad_album_job_does_not_starve_a_second_party(tmp_path, monkeypatch):
+    cfg = prepare(tmp_path, monkeypatch, "local_web gm comfyui imagegen")
+    with closing(App(cfg)) as app:
+        web = start(app)
+        gm = web._gm()
+        gm.gm_create("lake", "Lake", "North", "Lin")
+        studio = app.registry.plugins["imagegen"].instance
+        called = threading.Event()
+        seen = []
+
+        def record(scope, frames, cancelled, done):
+            seen.extend(frame["who"] for frame in frames)
+            called.set()
+
+        monkeypatch.setattr(studio, "draw_album", record)
+        gm.db.execute("INSERT INTO gm_album VALUES(?,?,?,1)", (current_scope(), "port", "{"))
+        assert "result" in gm.album_action("lake", "portrait", 0, "Lin")
+        assert called.wait(5)
+        assert seen == ["Lin"]
+        assert tuple(gm.db.execute(
+            "SELECT data,due FROM gm_album WHERE scope=? AND campaign=?",
+            (current_scope(), "port"),
+        ).fetchone()) == ("{", None)
