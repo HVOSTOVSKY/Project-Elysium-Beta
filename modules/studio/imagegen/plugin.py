@@ -525,21 +525,35 @@ class ImagegenPlugin(SelectionMixin, CatalogMixin):
         return anon + max(0.0, auto.shmem_gb() - SHMEM_BASE_GB)
 
     def last_drawn(self, scope: str) -> str:
+        """Recover the latest chat image for this scope, excluding local renders."""
+        from stat import S_ISREG
 
-        path = getattr(self, "_last_drawn", {}).get(scope, "")
-        if path and Path(path).exists():
-            return path
-        import json
-        out = self.dir / "out"
-        passports = sorted(out.glob("imagine-*.json"), key=lambda p: p.stat().st_mtime,
-                           reverse=True)[:60] if out.exists() else []
-        for passport in passports:
+        def regular(path: Path) -> bool:
             try:
-                data = json.loads(passport.read_text(encoding="utf-8"))
+                info = path.lstat()
+                return S_ISREG(info.st_mode) and info.st_size > 0
             except (OSError, ValueError):
+                return False
+
+        cached = getattr(self, "_last_drawn", {}).get(scope, "")
+        if cached and regular(Path(cached)):
+            return cached
+
+        candidates = []
+        for sidecar in self._out().glob("imagine-*.json"):
+            try:
+                info = sidecar.lstat()
+            except OSError:
                 continue
-            if data.get("scope") == scope and Path(str(data.get("path") or "")).exists():
-                return str(data["path"])
+            if S_ISREG(info.st_mode):
+                candidates.append((info.st_mtime_ns, sidecar))
+        for _, sidecar in sorted(candidates, reverse=True):
+            data = self._passport_of(sidecar)
+            if data.get("scope") != scope or data.get("local_only"):
+                continue
+            picture = sidecar.with_suffix(".png")
+            if data.get("path") == str(picture) and regular(picture):
+                return str(picture)
         return ""
 
     def _setting(self, key: str, default: str) -> str:
@@ -898,20 +912,28 @@ class ImagegenPlugin(SelectionMixin, CatalogMixin):
             seconds = float(answer.get("seconds") or 0)
             trace = list(answer.get("trace") or [])
         result = _Done()
-        self._passport(request, recipe, answer)
-        if local_art.get():
-            return f"файл: {result.path}"
-        if self.ctx is not ctx or getattr(self, "_studio_closed", False):
+        from .engine import MEDIA_DELIVERY_WAIT
+        local = local_art.get()
+        guarded = self._portrait_guard
+        stopped = self.ctx is not ctx or self._studio_closed
+        if local or stopped:
+            self._passport(request, recipe, {**answer, "local_only": True})
+            if local:
+                return f"файл: {result.path}"
             return "Плагин Imagine остановлен. Рисунок сохранён без отправки."
 
-        if self._portrait_guard and not self._portrait_guard():
-            return ""
-        from .engine import MEDIA_DELIVERY_WAIT
-        event = ctx.bus.emit("media.ready", paths=[result.path],
-                                  source="imagine",
-
-                                  scope=self._scope(),
-                                  hook_timeout=MEDIA_DELIVERY_WAIT)
+        if guarded is None:
+            self._passport(request, recipe, answer)
+        visible = False
+        try:
+            if self.ctx is not ctx or self._studio_closed or (guarded and not guarded()):
+                return ""
+            event = ctx.bus.emit("media.ready", paths=[result.path], source="imagine",
+                                 scope=self._scope(), hook_timeout=MEDIA_DELIVERY_WAIT)
+            visible = True
+        finally:
+            if guarded is not None:
+                self._passport(request, recipe, answer if visible else {**answer, "local_only": True})
         if self._portrait_receipts is not None:
             self._portrait_receipts.extend(event.get("receipts", []))
             return ""
@@ -964,6 +986,8 @@ class ImagegenPlugin(SelectionMixin, CatalogMixin):
                 "request": req, "seconds": float(answer.get("seconds") or 0),
                 "peak_vram": float(answer.get("peak_vram") or 0),
                 "trace": list(answer.get("trace") or [])[-60:]}
+        if answer.get("local_only"):
+            data["local_only"] = True
         try:
             payload = json.dumps(data, ensure_ascii=False, indent=1, default=str)
             with Path(path).with_suffix(".json").open("x", encoding="utf-8") as stream:

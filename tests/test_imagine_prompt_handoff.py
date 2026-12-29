@@ -469,7 +469,7 @@ def test_frame_delivery_checks_the_original_batch_before_sending(
     image.default_checkpoint = "Lake"
     monkeypatch.setattr(image, "_runtime_problem", lambda: "")
     monkeypatch.setattr(image, "_models_service", lambda: None)
-    monkeypatch.setattr(image, "_passport", lambda *args: None)
+    image._out().mkdir(parents=True, exist_ok=True)
     starts = []
 
     def render(request, engine):
@@ -480,7 +480,9 @@ def test_frame_delivery_checks_the_original_batch_before_sending(
             image._studio_stop.set()
         elif cancel == "reload":
             image.ctx = SimpleNamespace()
-        return {"ok": True, "path": "frame.png"}
+        path = image._out() / f"imagine-{len(starts)}.png"
+        path.write_bytes(b"rendered")
+        return {"ok": True, "path": str(path)}
 
     monkeypatch.setattr(image, "_run_worker", render)
     frames = [{"prompt": "a boat"}, {"prompt": "a bridge"}]
@@ -494,3 +496,94 @@ def test_frame_delivery_checks_the_original_batch_before_sending(
     sent = [c for c in context.bus.emit.call_args_list if c.args[0] == "media.ready"]
     assert len(sent) == len(done) == (2 if cancel == "active" else 0)
     assert left == ([] if cancel == "active" else frames)
+    cold = ImagegenPlugin()
+    cold.dir = image.dir
+    assert len(list(image._out().glob("*.json"))) == len(starts)
+    expected = str(image._out() / "imagine-2.png") if cancel == "active" else ""
+    assert cold.last_drawn(scope) == expected
+
+
+def test_album_render_is_not_a_chat_edit_target_after_restart(studio, monkeypatch):
+    from pathlib import Path
+
+    from ely.core.creative import local_art
+
+    image, comfy, _, _ = studio
+    scope = image._scope()
+    image.default_checkpoint = "Lake"
+    monkeypatch.setattr(image, "_runtime_problem", lambda: "")
+    monkeypatch.setattr(image, "_models_service", lambda: None)
+    root = image._out()
+    root.mkdir(parents=True, exist_ok=True)
+    chat = root / "imagine-1.png"
+    chat.write_bytes(b"chat")
+    chat.with_suffix(".json").write_text(json.dumps({"scope": scope, "path": str(chat)}))
+    album = root / "imagine-2.png"
+
+    def render(request, engine):
+        assert local_art.get()
+        album.write_bytes(b"album")
+        return {"ok": True, "path": str(album)}
+
+    monkeypatch.setattr(image, "_run_worker", render)
+    done = []
+    frame = {"prompt": "a boat in the harbor", "who": "Iris", "anchor": "Iris"}
+    image.draw_album(scope, [frame], lambda: False, done)
+    assert done == [(frame, str(album))]
+    assert image._passport_of(album)["request"]["prompt"]
+    cold = ImagegenPlugin()
+    cold.dir = image.dir
+    monkeypatch.setattr(comfy, "_imagegen", lambda: cold)
+    assert Path(comfy._last_image()) == chat
+
+
+@pytest.mark.parametrize("case", [
+    "other_dialogues", "invalid_json_type", "missing_path", "different_picture",
+    "directory", "broken_link", "redirected_image", "redirected_metadata",
+])
+def test_last_image_restores_only_its_own_intact_picture(studio, case):
+    import os
+
+    image, comfy, _, _ = studio
+    scope = image._scope()
+    root = image._out()
+    root.mkdir(parents=True, exist_ok=True)
+
+    def pair(n, owner):
+        pic = root / f"imagine-{n}.png"
+        pic.write_bytes(b"render")
+        meta = pic.with_suffix(".json")
+        meta.write_text(json.dumps({"scope": owner, "path": str(pic)}))
+        os.utime(meta, (n, n))
+        return pic, meta
+
+    old, _ = pair(1, scope)
+    if case == "other_dialogues":
+        for i in range(2, 67):
+            pair(i, "different")
+    else:
+        pic, meta = pair(2, scope)
+        other = root.parent / "different.png"
+        other.write_bytes(b"other")
+        if case == "invalid_json_type":
+            meta.write_text("[]")
+        if case == "missing_path":
+            meta.write_text(json.dumps({"scope": scope}))
+        if case == "different_picture":
+            meta.write_text(json.dumps({"scope": scope, "path": str(other)}))
+        if case == "directory":
+            pic.unlink()
+            pic.mkdir()
+        if case in ("broken_link", "redirected_image", "redirected_metadata"):
+            try:
+                if case == "redirected_image":
+                    pic.unlink()
+                    pic.symlink_to(other)
+                else:
+                    moved = meta.rename(root.parent / "different.json")
+                    if case == "broken_link":
+                        moved.unlink()
+                    meta.symlink_to(moved)
+            except OSError:
+                pytest.skip("symlinks unavailable")
+    assert comfy._last_image() == str(old)
