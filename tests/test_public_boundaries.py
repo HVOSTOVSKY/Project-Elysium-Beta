@@ -12,7 +12,8 @@ import pytest
 from tools.package_modules import package
 
 ROOT = Path(__file__).resolve().parents[1]
-IDENTITY_HEADERS = {
+BINARY_HEADERS = {
+    "docs/elysium-comics.ru.pdf": b"%PDF-",
     "resources/eliza/avatar/eliza.vrm": b"glTF\x02\0\0\0",
     "plugins/tts/voices/eliza-anime/anime_5_studio_24k.wav": b"RIFF",
     "plugins/tts/voices/zonos/eliza-studio.embedding.npy": b"\x93NUMPY",
@@ -86,7 +87,7 @@ def test_public_sources():
             continue
         if path.suffix in {".png", ".ttf"}:
             continue
-        if header := IDENTITY_HEADERS.get(rel.as_posix()):
+        if header := BINARY_HEADERS.get(rel.as_posix()):
             data = path.read_bytes()
             assert data.startswith(header), rel
             # Keep ASCII paths and credentials visible to the same checks below.
@@ -106,6 +107,7 @@ def test_readme_assets_and_links(lang):
     links = set(re.findall(r'\]\(([^)]+)\)|(?:href|src)="([^"]+)"', text))
     targets = {md or html for md, html in links}
     assert assets <= targets and "docs/assets/banner-elysium.png" in assets
+    assert "docs/elysium-comics.ru.pdf" in targets
     for url in targets:
         if url.startswith("https://"):
             continue
@@ -200,4 +202,31 @@ def test_bundle_rejects_extra_state_and_links(tmp_path):
     except OSError:
         return
     with pytest.raises(ValueError, match="Link"):
+        inventory(tmp_path)
+
+
+def test_bundle_accepts_only_the_reviewed_comic(tmp_path):
+    from tools.release_bundle import DIRECTORIES, ROOT_FILES, inventory
+
+    for name in ROOT_FILES:
+        (tmp_path / name).touch()
+    for name in DIRECTORIES:
+        folder = tmp_path / name
+        folder.mkdir()
+        (folder / "README.md").touch()
+    guide = Path("docs/elysium-comics.ru.pdf")
+    pdf = tmp_path / guide
+    pdf.write_bytes((ROOT / guide).read_bytes())
+    assert guide in inventory(tmp_path)
+    other = pdf.with_name("other.pdf")
+    pdf.rename(other)
+    with pytest.raises(ValueError, match="Unexpected file type"):
+        inventory(tmp_path)
+    other.rename(pdf)
+    for bad in (b"not a pdf", b"%PDF-1.4\ntruncated"):
+        pdf.write_bytes(bad)
+        with pytest.raises(ValueError, match="Invalid PDF"):
+            inventory(tmp_path)
+    pdf.write_bytes(b"%PDF-1.4\n" + b"ghp" + b"_" + b"a" * 32 + b"\n%%EOF\n")
+    with pytest.raises(ValueError, match="credential"):
         inventory(tmp_path)

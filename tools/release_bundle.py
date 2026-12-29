@@ -28,6 +28,7 @@ ROOT_FILES = frozenset(
 SUFFIXES = frozenset(
     [".md", ".ps1", ".py", ".sh", ".toml", ".lock", ".json", ".mjs", ".ini", ".txt", ".rs", ".ttf", ".cjs", ".dsp", ".lib", ".css", ".js", ".html", ".woff2", ".png", ".LICENSE", ".svg", ".orig", ".slint", ".tsv", ".yml"]
 )
+COMIC_GUIDE = Path("docs/elysium-comics.ru.pdf")
 LOCAL = re.compile(rb"/(?:home|mnt|Users)/|[a-z]:[\\/]+Users[\\/]+", re.I)
 SECRET = re.compile(
     rb"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----|\b\d{8,12}:[\w-]{32,}|\bgh[pour]_[a-zA-Z0-9]{27,}"
@@ -78,6 +79,7 @@ def inventory(root):
             continue
         if not path.is_file() or (
             path.name not in {"LICENSE", ".gitignore"} and path.suffix not in SUFFIXES
+            and rel != COMIC_GUIDE
             and not (rel.parts[:2] == ("plugins", "tts") and Path(*rel.parts[2:]).as_posix() in VOICE_FILES)
             and rel.as_posix() not in {
                 "resources/eliza/avatar/eliza.vrm",
@@ -96,7 +98,12 @@ def inventory(root):
         ):
             raise ValueError(f"Ambiguous archive path: {rel}")
         seen.add(key)
-        check_content(path.read_bytes(), rel)
+        data = path.read_bytes()
+        check_content(data, rel)
+        if rel == COMIC_GUIDE and not (
+            data.startswith(b"%PDF-") and data.rstrip().endswith(b"%%EOF")
+        ):
+            raise ValueError(f"Invalid PDF: {rel}")
         files.append(rel)
     if not (ROOT_FILES | DIRECTORIES).issubset({p.parts[0] for p in files}):
         raise ValueError("Incomplete export")
