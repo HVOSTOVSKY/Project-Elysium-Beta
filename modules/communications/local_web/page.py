@@ -181,6 +181,7 @@ button:focus-visible,.composer .hint button:focus-visible,.chips button:focus-vi
 <main><div id="banner" role="alert"></div><div id="announcer" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div><div id="view"></div></main>
 <script>
 const browser=null;
+const localChatKey=null;
 const ROLE="__ROLE__", ADMIN=(ROLE==="admin");
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -192,6 +193,11 @@ async function api(path,body){
   if(body && path.startsWith("/api/chat/")) body={...body,revision:chatRevision};
   const opt=body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{};
   let r;
+  if(localChatKey){
+    opt.headers={...opt.headers,"X-Elysium-Chat":localChatKey};
+    opt.redirect="error";
+    opt.credentials="omit";
+  }
   try{ r=await fetch(path,opt); }
   catch(e){ throw new Error("@panel_offline@"); }
   if(!r.ok){
@@ -206,7 +212,7 @@ function fail(e){ const b=$("#banner"); b.textContent=e.message||String(e);
 function clearFail(){ $("#banner").textContent=""; }
 function announce(text){ const live=$("#announcer"); if(live) live.textContent=String(text||""); }
 async function stopWork(force){
-  try{ await api("/api/control",{action:force?"forcestop":"stop"}); }catch(e){ fail(e); }
+  try{ await api(localChatKey?"/api/chat/stop":"/api/control",{action:force?"forcestop":"stop"}); }catch(e){ fail(e); }
 }
 
 let statusPending=false;

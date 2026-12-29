@@ -141,6 +141,7 @@ class LocalWebPlugin(AttachMixin, GameMixin, GardenMixin, WorkshopMixin, VoiceSt
         self.enabled = bool(raw.get("enabled", False))
         self.host = "127.0.0.1"
         self.port = int(raw.get("port", 0))
+        self._configured_port = self.port
         import secrets
         self.access_key = secrets.token_urlsafe(32)
         self.role = str(raw.get("role", "admin"))
@@ -236,11 +237,15 @@ class LocalWebPlugin(AttachMixin, GameMixin, GardenMixin, WorkshopMixin, VoiceSt
     def start(self) -> None:
         if not self.enabled:
             return
+        from .browser_access import BrowserAccess
         from .overlay_hints import OverlayHints
         plugin = self
+        browser = BrowserAccess(self.port) if self.port and self.port == self._configured_port else None
         hints = self.overlay_hints = OverlayHints(self)
 
         class Handler(http.server.BaseHTTPRequestHandler):
+            browser_chat = False
+
             def log_message(self, fmt, *args):
                 plugin.log.log(_access_log_level(fmt, args), "webui: " + fmt, *args)
 
@@ -274,6 +279,9 @@ class LocalWebPlugin(AttachMixin, GameMixin, GardenMixin, WorkshopMixin, VoiceSt
                 import secrets
                 header, key = grant or ("X-Elysium-Key", plugin.access_key)
                 if not secrets.compare_digest(self.headers.get(header, "").encode(), key.encode()):
+                    if grant is None and browser and plugin.role == "admin" and browser.allows(self):
+                        self.browser_chat = True
+                        return False
                     self.send(403, {"error": "Access denied"})
                     return True
                 if host not in ours:
@@ -331,9 +339,16 @@ class LocalWebPlugin(AttachMixin, GameMixin, GardenMixin, WorkshopMixin, VoiceSt
                     return None
                 path = urllib.parse.urlsplit(self.path)
                 if path.path == "/":
-                    return self.send(200, localized_page(profile_locale(plugin.ctx.cfg)).replace("__ROLE__", plugin.role)
-                                     .replace("__GAMEV__", GAME_VERSION),
-                                     "text/html")
+                    page = (
+                        localized_page(profile_locale(plugin.ctx.cfg))
+                        .replace("__ROLE__", plugin.role)
+                        .replace("__GAMEV__", GAME_VERSION)
+                    )
+                    if self.browser_chat and browser:
+                        return browser.page(self, page)
+                    return self.send(200, page, "text/html")
+                if self.browser_chat and path.path == "/api/status":
+                    return self.send(200, {"runtime": plugin.chat_runtime()})
                 if path.path == "/avatar/model.vrm":
 
                     got = plugin.avatar_model()
@@ -455,8 +470,14 @@ class LocalWebPlugin(AttachMixin, GameMixin, GardenMixin, WorkshopMixin, VoiceSt
                     self.end_headers()
                     return self.wfile.write(body)
                 if path.path.startswith("/img/"):
-                    got = plugin.image_bytes(urllib.parse.unquote(
-                        path.path[len("/img/"):]))
+                    name = urllib.parse.unquote(path.path[len("/img/"):])
+                    if self.browser_chat:
+                        scope = plugin.owner_scope()
+                        with plugin._jobs_lock:
+                            if not any(job.get("_chat_scope") == scope and name in job.get("images", ())
+                                       for job in plugin._jobs.values()):
+                                return self.send(404, {"error": "not found"})
+                    got = plugin.image_bytes(name)
                     if got is None:
                         return self.send(404, {"error": "нет такой картинки"})
                     body, kind = got
@@ -522,6 +543,15 @@ class LocalWebPlugin(AttachMixin, GameMixin, GardenMixin, WorkshopMixin, VoiceSt
                     if type(data.get("on")) is not bool:
                         return self.send(400, {"error": "Expected boolean"})
                     chat_routes[path] = lambda d: plugin.set_unified(d["on"])
+                if self.browser_chat and path == "/api/chat/stop":
+                    def stop_chat(request):
+                        if request.get("action") != "stop":
+                            raise ValueError("Invalid chat action")
+                        agent = plugin._agent
+                        if agent and agent.busy and agent.scope == plugin.owner_scope():
+                            agent.force_stop()
+                        return {"ok": True}
+                    chat_routes[path] = stop_chat
                 if path in chat_routes:
                     try:
                         with plugin._settings_lock:
