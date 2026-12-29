@@ -10,7 +10,7 @@
 
 **Eliza 是 Project Elysium 的核心。我希望她成为一位有自己的性格、想法和记忆的数字朋友。Elysium 就是她的家。**
 
-[安装与第一次对话](#install) · [使用手册](docs/guide.zh.md) · [已知问题与平台限制](#limits)
+[安装与第一次对话](#install) · [使用手册](docs/guide.zh.md) · [Elysium 漫画指南（俄语 PDF）](docs/elysium-comics.ru.pdf) · [已知问题与平台限制](#limits)
 
 <img src="docs/assets/sticker-hello.png" width="92" align="right" alt="">
 
