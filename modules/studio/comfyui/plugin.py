@@ -559,8 +559,8 @@ class ComfyPlugin(Plugin):
             return ("для правки нужно указание: что именно поменять. "
                     "Коротко и повелительно, по-английски — "
                     "imagine(edit=True, prompt=\"remove the background\").")
-        if not prompt.strip():
-
+        prepared = not prompt.strip()
+        if prepared:
             plugin = self._imagegen()
             ready = getattr(plugin, "prepared_prompt", None)
             if callable(ready):
@@ -588,8 +588,10 @@ class ComfyPlugin(Plugin):
             negative = negative or frame["negative"]
             if not width and not height:
                 width, height = frame["width"], frame["height"]
+        # Imagine resolves its own prepared model. Keep the workflow default for fallback.
+        render_model = "" if prepared and not wanted else model
         redirected = self._maybe_imagine(prompt, negative, seed, aspect,
-                                        model, sampler, width, height, steps,
+                                        render_model, sampler, width, height, steps,
                                         from_last_image, denoise, edit, mask,
                                         hold, hold_strength)
         if redirected is not None:

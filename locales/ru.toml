@@ -2295,6 +2295,7 @@ failed = "ComfyUI не запустился или неожиданно заве
 disabled = "Плагин ComfyUI отключён."
 
 [imagine_report]
+assets_changed = "Модель или набор LoRA изменились. Перед отрисовкой заново вызови image_prompting."
 comfy_incomplete = "ComfyUI не найден или установлен не полностью в {root}. Проверь [imagegen].comfy_root, [comfyui].workdir и окружение Python. Не найдено или недоступно для запуска — {missing}."
 model = "Модель"
 steps = "{count} шагов"

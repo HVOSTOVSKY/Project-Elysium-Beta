@@ -9,11 +9,12 @@ import time
 from collections.abc import Callable
 from contextlib import nullcontext
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from ely.core import quiet
 from ely.core.creative import local_art
 from ely.core.refusal import CHILD_ART, minor_in_art
+from ely.core.scope import current_role, current_session
 from ely.i18n import pack, profile_locale
 from ely.kernel import Context, Manifest, Risk, hook, tool
 
@@ -24,7 +25,7 @@ from .selection import SelectionMixin
 _log = logging.getLogger("ely.imagegen.plugin")
 
 from .check import check_prompt
-from .choose import catalogue, flow_shift_for, plan
+from .choose import Recipe, catalogue, flow_shift_for, plan
 from .prompting import EXAMPLES, add_triggers, assemble, effective_style, parse_slots
 from .registry import Registry
 
@@ -71,6 +72,22 @@ def gain(before: str, after: str) -> float:
 
 GAIN_FLOOR = 0.25
 from .catalog import CatalogMixin
+
+
+class _PromptRecipe(NamedTuple):
+    """In-memory preparation key. Keep the source request at index 3 for portraits."""
+
+    model_path: str
+    assets: tuple[tuple[str, float, str], ...]
+    triggers: tuple[str, ...]
+    asked: str
+    owner: tuple[str, str]
+    names: tuple[str, ...]
+    formatting: tuple[str, float, str, str, str]
+
+    @staticmethod
+    def layers(recipe: Recipe) -> tuple[tuple[str, float, str], ...]:
+        return tuple((name, weight, recipe.files[name]) for name, weight in recipe.loras)
 
 
 class ImagegenPlugin(SelectionMixin, CatalogMixin):
@@ -250,6 +267,7 @@ class ImagegenPlugin(SelectionMixin, CatalogMixin):
             "mask": str(ev.get("mask") or ""),
         }
 
+        getattr(self, "_prompted_recipes", {}).pop(scope, None)
         self._prompted[scope] = (time.time(), prompt, "GM frame", "")
         self._prompted_negative[scope] = self._frames[scope]["negative"]
         self._prompt_tried[scope] = time.time()
@@ -567,20 +585,29 @@ class ImagegenPlugin(SelectionMixin, CatalogMixin):
             self.log.info("Imagine: keeping %s for editing (%s)", chosen.name, problem)
         return not problem
 
+    def _forget_preparation(self, scope: str) -> None:
+        self._prompted.pop(scope, None)
+        self._prompted_negative.pop(scope, None)
+        getattr(self, "_prompted_recipes", {}).pop(scope, None)
+        self._prompt_fallback.discard(scope)
+
+    def _prepared_entry(self, scope: str, ttl: float = PROMPTING_TTL) -> tuple | None:
+        entry = self._prompted.get(scope)
+        if not entry or time.time() - entry[0] >= ttl:
+            return None
+        saved = getattr(self, "_prompted_recipes", {}).get(scope)
+        if isinstance(saved, _PromptRecipe) and saved.owner != (current_session(), current_role()):
+            return None
+        return entry
+
     def _prompted_model(self) -> str:
-        target = self._scope()
-        entry = self._prompted.get(target)
-        if entry and time.time() - entry[0] < PROMPTING_TTL:
-            return str(entry[3])
-        return ""
+        entry = self._prepared_entry(self._scope())
+        return str(entry[3]) if entry else ""
 
     def prepared_prompt(self, scope: str = "") -> tuple[str, str]:
-
-        entry = self._prompted.get(scope or self._scope())
-        if entry and time.time() - entry[0] < PROMPTING_TTL:
-            return str(entry[1]), str(self._prompted_negative.get(
-                scope or self._scope(), ""))
-        return "", ""
+        target = scope or self._scope()
+        entry = self._prepared_entry(target)
+        return (str(entry[1]), str(self._prompted_negative.get(target, ""))) if entry else ("", "")
 
     @tool("Render through Imagine with a registered model and compatible LoRAs. Specify references "
           "and their roles for edits, a mask for local changes and denoise for the degree of "
@@ -678,13 +705,23 @@ class ImagegenPlugin(SelectionMixin, CatalogMixin):
 
         allow = not (frame and frame.get("source") == "album") and self._allow_nsfw(scope)
 
+        from .studio import EXACT_LORAS, EXACT_MODEL
+
         model_name, _overridden = self._chosen_model(model, prompt)
-        if not model.strip() and not self.human_named_model(scope) and not self._active_chat_bundle():
+        prepared = None
+        if (not frame and not edit and not EXACT_MODEL.get()
+                and not self._active_chat_bundle() and self.prepared_prompt(scope)[0] == prompt):
+            chosen = self._setting("draw_model", "").strip().lower()
             remembered = self._prompted_model()
-            if remembered:
-                self.log.info("imagine без модели: беру «%s» из подготовки "
-                              "промпта", remembered)
+            if (remembered and not model.strip() and not self.human_named_model(scope)
+                    and chosen in ("", "авто", "auto")):
                 model_name = remembered
+            if remembered and not loras.strip() and not EXACT_LORAS.get():
+                saved = getattr(self, "_prompted_recipes", {}).get(scope)
+                if isinstance(saved, _PromptRecipe):
+                    target = self._entry_of(model_name)
+                    if model_name == remembered or (target and target.path == saved.model_path):
+                        prepared = saved
 
         gm_frame = bool(frame and frame.get("source") in ("gm", "album"))
         from . import qwen21
@@ -695,9 +732,17 @@ class ImagegenPlugin(SelectionMixin, CatalogMixin):
                 width = height = 1024
         elif references and len(references) > 1:
             return "Для нескольких фото нужна доступная Qwen Image 2.1"
+        elif prepared is not None:
+            names = list(prepared.names)
         else:
             names = self._selected_loras(model_name, loras, gm_frame, prompt, allow)
         recipe = plan(self.registry, model_name, names, allow_nsfw=allow)
+        if prepared is not None and (
+                recipe.model_path != prepared.model_path
+                or _PromptRecipe.layers(recipe) != prepared.assets
+                or tuple(recipe.triggers) != prepared.triggers):
+            self._forget_preparation(scope)
+            return pack(_report_locale(self))["imagine_report"]["assets_changed"]
         if edit:
             recipe, error = self._edit_recipe(recipe, model_name, allow)
             if error:
@@ -984,9 +1029,8 @@ class ImagegenPlugin(SelectionMixin, CatalogMixin):
 
     def prompting_done(self, scope: str = "", description: str = "", ttl: float = PROMPTING_TTL) -> bool:
         """Check whether this conversation has a recent prompt for the requested scene."""
-        entry = self._prompted.get(scope or self._scope())
-        return bool(entry and time.time() - entry[0] < ttl
-                    and self._same_task(entry[2], description))
+        entry = self._prepared_entry(scope or self._scope(), ttl)
+        return bool(entry and self._same_task(entry[2], description))
 
     def _scope(self) -> str:
         from ely.core.scope import current_scope
@@ -1032,20 +1076,8 @@ class ImagegenPlugin(SelectionMixin, CatalogMixin):
         recipe = plan(self.registry, name, names, allow_nsfw=allow)
         human_ask = intent.human_words(self.asked_text(scope))
 
-        signature = (recipe.model_path, tuple(recipe.loras), tuple(recipe.triggers),
-                     human_ask, negative.strip(), recipe.base, recipe.cfg)
-        cached_recipes = getattr(self, "_prompted_recipes", {})
-        previous = self._prompted.get(scope, (0.0, "", "", ""))
-        if (previous[1] and scope not in self._prompt_fallback
-                and time.time() - previous[0] < PROMPTING_TTL
-                and cached_recipes.get(scope) == signature
-
-                and previous[2].strip() == description.strip()):
-            return (labels["ready"].format(model=previous[3])
-                    + " Call imagine() without arguments "
-                    f"to use the saved prompt and negative prompt.\n\n{previous[1]}")
-
         if not recipe.model:
+            self._forget_preparation(scope)
             catalog = catalogue(self.registry,
                                 allow_nsfw=self._allow_nsfw(scope))
             return ("\n".join(recipe.warnings) + "\n\n" + labels["available"] + "\n" + catalog)
@@ -1058,6 +1090,21 @@ class ImagegenPlugin(SelectionMixin, CatalogMixin):
         quality = caption_quality(style, recipe.base, entry.prompt_sample if entry else "")
         if recipe.base in ("MOSS Image", "Anima"):
             style = "natural"
+        signature = _PromptRecipe(
+            recipe.model_path, _PromptRecipe.layers(recipe), tuple(recipe.triggers),
+            human_ask, (current_session(), current_role()), tuple(names),
+            (recipe.base, recipe.cfg, style, quality, negative.strip()),
+        )
+        cached_recipes = getattr(self, "_prompted_recipes", {})
+        previous = self._prompted.get(scope, (0.0, "", "", ""))
+        if (previous[1] and scope not in self._prompt_fallback
+                and time.time() - previous[0] < PROMPTING_TTL
+                and cached_recipes.get(scope) == signature
+                and previous[2].strip() == description.strip()):
+            return (labels["ready"].format(model=previous[3])
+                    + " Call imagine() without arguments "
+                    f"to use the saved prompt and negative prompt.\n\n{previous[1]}")
+
         triggers = list(recipe.triggers)
 
         prompt, auto_negative, verdict = self._compose(

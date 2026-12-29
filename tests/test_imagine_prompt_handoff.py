@@ -1,0 +1,406 @@
+"""Check the actual render request after preparation, without running a GPU."""
+
+import json
+import logging
+from types import SimpleNamespace
+
+import pytest
+
+from ely.core.store import Store
+from modules.studio.comfyui.plugin import ComfyPlugin
+from modules.studio.imagegen.engine import Engine
+from modules.studio.imagegen.plugin import ImagegenPlugin
+from modules.studio.imagegen.registry import Entry
+
+
+@pytest.fixture
+def studio(tmp_path, monkeypatch):
+    root = tmp_path / "models"
+    root.mkdir()
+    store = Store(tmp_path / "store.db")
+    image = ImagegenPlugin()
+    cfg = SimpleNamespace(
+        paths=SimpleNamespace(home=tmp_path),
+        locale="en",
+        imagegen={"roots": [str(root)], "backend": "imagine"},
+    )
+    messages, renders = [], []
+
+    def chat(request, **kwargs):
+        messages.append(request)
+        return SimpleNamespace(
+            content=json.dumps(
+                {
+                    "subject": "A red fox sits to the left of a lamp. A blue cup is to its right.",
+                    "negative": "noise",
+                }
+            )
+        )
+
+    ctx = SimpleNamespace(
+        home=tmp_path,
+        cfg=cfg,
+        log=logging.getLogger("imagegen"),
+        store=store,
+        llm=SimpleNamespace(chat=chat),
+    )
+    image.setup(ctx)
+    for name, kind, triggers in (
+        ("Lake", "checkpoints", []),
+        ("Brook", "checkpoints", []),
+        ("Brush.st", "loras", ["ink_style"]),
+        ("Print.st", "loras", ["pixel_style"]),
+    ):
+        path = root / name
+        path.touch()
+        image.registry.entries.append(
+            Entry(
+                str(path),
+                name,
+                kind,
+                base="MOSS Image",
+                steps=12,
+                cfg=3,
+                sha256=name,
+                triggers=triggers,
+                prompt_style="danbooru",
+            )
+        )
+
+    def capture(request, engine):
+        renders.append(request)
+        return {"ok": False, "reason": "captured", "trace": []}
+
+    monkeypatch.setattr(image, "draw_refusal", lambda *args: "")
+    monkeypatch.setattr(image, "_llama_holds", lambda models: 0)
+    monkeypatch.setattr(image, "_run_worker", capture)
+    monkeypatch.setattr(Engine, "check", lambda *a, **kw: True)
+    comfy = ComfyPlugin()
+    comfy.ctx, comfy.log = ctx, ctx.log
+    monkeypatch.setattr(comfy, "_imagegen", lambda: image)
+    monkeypatch.setattr(comfy, "_draw_backend", lambda: "imagine")
+    try:
+        yield image, comfy, messages, renders
+    finally:
+        image.teardown()
+        store.db.close()
+
+
+@pytest.mark.parametrize("via_chat", [False, True])
+def test_prepared_weights_reach_the_worker(studio, via_chat):
+    image, comfy, calls, renders = studio
+    report = image.image_prompting(
+        "a fox and a lamp", "Lake", loras="Print.st:0.6, Brush.st:0.3"
+    )
+    assert "pixel_style" in report and "ink_style" in report
+    assert "Print.st (0.6), Brush.st (0.3)" in calls[0][1]["content"]
+    assert "Print.st" not in calls[0][0]["content"]
+    result = comfy.imagine() if via_chat else image.imagine_draw()
+    assert len(renders) == 1, result
+    assert renders[0].model_path.endswith("Lake")
+    assert renders[0].loras == [("Print.st", 0.6), ("Brush.st", 0.3)]
+    assert list(renders[0].lora_files) == ["Print.st", "Brush.st"]
+
+
+def test_failed_followup_does_not_reuse_last_scene(studio):
+    image, _, _, renders = studio
+    image.image_prompting("a fox", "Lake")
+    assert image.prepared_prompt()[0]
+    image.image_prompting("a lighthouse", "NoSuchModel")
+    assert image.prepared_prompt() == ("", "")
+    assert not image.prompting_done()
+    image.imagine_draw()
+    assert not renders
+
+
+def test_checkpoint_prefix_refreshes_without_waiting_for_cache_expiry(studio):
+    image, _, calls, _ = studio
+    for entry in image.registry.entries:
+        entry.base = "Anima"
+    model = image.registry.entries[0]
+    model.prompt_sample = "masterpiece, best quality, score_7, a sunset"
+    image.image_prompting("a lamp", "Lake")
+    first = image.prepared_prompt()[0]
+    model.prompt_sample = "masterpiece, best quality, score_9, another example"
+    image.image_prompting("a lamp", "Lake")
+    second = image.prepared_prompt()[0]
+    assert "score_7" in first and "score_9" in second and "score_7" not in second
+    assert len(calls) == 2
+
+
+def test_explicit_choices_and_new_chat_bundle_override_preparation(studio):
+    image, comfy, _, renders = studio
+    image.image_prompting("a lamp", "Lake", loras="Print.st:0.65")
+    image.imagine_draw(loras="Brush.st:0.45")
+    assert renders[-1].loras == [("Brush.st", 0.45)]
+    image.imagine_draw(model="Brook")
+    assert renders[-1].model_path.endswith("Brook") and not renders[-1].loras
+    image._bundle_store().set("Lake", [{"name": "Brush.st", "weight": 0.25}])
+    comfy.imagine()
+    assert renders[-1].loras == [("Brush.st", 0.25)]
+    image._bundle_store().set("Lake", [])
+    comfy.imagine()
+    assert not renders[-1].loras
+
+
+def test_changed_menu_has_priority_over_old_model(studio):
+    image, _, _, renders = studio
+    image.image_prompting("a lamp", "Lake", loras="Print.st:0.6")
+    image.store.set_user_setting("global", "draw_model", "Brook")
+    image.imagine_draw()
+    assert renders[-1].model_path.endswith("Brook") and not renders[-1].loras
+    image.imagine_draw("a fresh scene")
+    assert renders[-1].model_path.endswith("Brook") and not renders[-1].loras
+
+
+@pytest.mark.parametrize("change", ["removed", "replaced", "triggers"])
+def test_changed_assets_require_repreparation(studio, tmp_path, change):
+    image, comfy, _, renders = studio
+    image.image_prompting("a lamp", "Lake", loras="Print.st:0.6")
+    layer = image.registry.entries[-1]
+    if change == "removed":
+        (tmp_path / "models/Print.st").unlink()
+    elif change == "replaced":
+        new = tmp_path / "replacement.st"
+        new.touch()
+        layer.path = str(new)
+    else:
+        layer.triggers = ["new_style"]
+    result = comfy.imagine()
+    assert "image_prompting" in result and not renders
+    assert not image.prepared_prompt()[0]
+
+
+def test_preparation_is_not_reused_after_a_game_frame(studio):
+    image, _, _, renders = studio
+    image.image_prompting("a lamp", "Lake", loras="Print.st:0.6")
+    image.take_frame(
+        {"scope": image._scope(), "prompt": "a lighthouse", "source": "gm"}
+    )
+    image.imagine_draw(model="Lake")
+    assert renders and "lighthouse" in renders[-1].prompt
+    assert not renders[-1].loras
+
+
+@pytest.mark.parametrize("change", ["role", "session", "scope"])
+def test_request_stays_with_the_conversation_and_role(studio, change):
+    from ely.core import scope
+
+    image, _, calls, renders = studio
+    image.image_prompting("a lamp", "Lake", loras="Print.st:0.6")
+    original = image.prepared_prompt()
+    assert original[0]
+    bind, reset, value = {
+        "scope": (scope.set_scope, scope.reset_scope, "telegram:7"),
+        "role": (scope.set_role, scope.reset_role, "guest"),
+        "session": (scope.set_session, scope.reset_session, "new conversation"),
+    }[change]
+    token = bind(value)
+    try:
+        assert not image.prompting_done()
+        assert image.prepared_prompt() == ("", "")
+        image.imagine_draw()
+        assert not renders
+    finally:
+        reset(token)
+    assert image.prepared_prompt() == original
+    assert len(calls) == 1
+
+
+def test_no_implicit_default_override_after_explicit_preparation(studio):
+    image, comfy, _, renders = studio
+    image.default_checkpoint = "Brook"
+    image.image_prompting("a lamp", "Lake", loras="Print.st:0.6")
+    comfy.imagine()
+    assert renders[-1].model_path.endswith("Lake")
+    assert renders[-1].loras == [("Print.st", 0.6)]
+
+
+def test_explicitly_empty_studio_selection_disables_automatic_loras(studio):
+    image, _, _, renders = studio
+    image.image_prompting("a lamp", "Lake", loras="Print.st:0.6")
+    image._draw_in(image._scope(), "admin", model="Lake", loras="")
+    assert renders and renders[-1].loras == []
+
+
+def test_reference_lesson_supplies_real_image_parts_as_data(
+    studio, monkeypatch, tmp_path
+):
+    import time
+
+    from modules.studio.imagegen import art
+
+    image, _, _, _ = studio
+    image.registry.entries[0].model_id = 42
+    caption = "A fox by a reading lamp, woodblock print"
+    feed = {
+        "items": [
+            {
+                "id": 3,
+                "nsfwLevel": "None",
+                "url": "https://example.invalid/original=true/a.jpeg",
+                "meta": {"id": 3, "meta": {"prompt": caption, "steps": 8}},
+            }
+        ]
+    }
+    calls = []
+
+    def fetch(url, dest):
+        dest.write_bytes(b"source")
+        return True
+
+    def respond(messages, schema, **kw):
+        calls.append(messages)
+        if "score" in schema["properties"]:
+            return {"score": 4, "note": "clean silhouette"}
+        return {
+            "technique": "Separate shapes with ink",
+            "how": "Light the scene from behind",
+            "example": caption,
+            "when": "engraving",
+            "adapt": "a heron, woodblock print",
+        }
+
+    output = tmp_path / "trial.png"
+    output.write_bytes(b"result")
+    monkeypatch.setattr(art.api, "get", lambda *args, **kw: feed)
+    monkeypatch.setattr(art.api, "fetch_image", fetch)
+    monkeypatch.setattr(image, "study_draw", lambda *args: str(output))
+    image.ctx.llm.chat_json = respond
+    lesson = art.study(image, draw=True, vision=True, deadline=time.monotonic() + 60)
+    assert lesson["ok"] and lesson["saw"] and lesson["drew"]
+    assert image.techniques.all()[0]["tries"][0]["score"] == 4
+    assert len(calls) == 2
+    for count, (system, user) in enumerate(calls, start=1):
+        assert system["role"] == "system" and caption not in system["content"]
+        assert user["role"] == "user"
+        images = [
+            part["image_url"]["url"]
+            for part in user["content"]
+            if part["type"] == "image_url"
+        ]
+        assert len(set(images)) == count
+        assert all(url.startswith("data:image/") for url in images)
+
+
+def test_moss_selection_order_and_prompt_cache(studio):
+    image, _, calls, _ = studio
+    bundle = image._bundle_store()
+    bundle.set(
+        "Lake",
+        [{"name": "Print.st", "weight": 0.6}, {"name": "Brush.st", "weight": 0.3}],
+    )
+    for _ in range(2):
+        image.image_prompting("a fox and a lamp")
+    assert len(calls) == 1
+    prompt = image.prepared_prompt()[0]
+    assert prompt.index("pixel_style") < prompt.index("ink_style")
+    assert "left of a lamp" in prompt and "cup is to its right" in prompt
+    bundle.set("Lake", [{"name": "Brush.st", "weight": 0.8}])
+    image.image_prompting("a fox and a lamp")
+    assert len(calls) == 2 and "Brush.st (0.8)" in calls[-1][1]["content"]
+    bundle.set("Lake", [])
+    image.image_prompting("a fox and a lamp")
+    assert len(calls) == 3
+    assert all(
+        tag not in image.prepared_prompt()[0] for tag in ("pixel_style", "ink_style")
+    )
+    for system, user in calls:
+        assert system["role"] == "system" and user["role"] == "user"
+        assert (
+            "Brush.st" not in system["content"] and "umbrella" not in system["content"]
+        )
+
+
+@pytest.mark.parametrize(
+    "sample,prefix",
+    [
+        (
+            "masterpiece, best quality, score_9, score_8, score_7, year 2025",
+            "masterpiece, best quality, score_9, score_8, score_7",
+        ),
+        (
+            "masterpiece, best quality, hires, score_9, score_8, landscape",
+            "masterpiece, best quality, hires, score_9, score_8",
+        ),
+        ("landscape, score_9", "masterpiece, best quality, score_7"),
+    ],
+)
+def test_anima_quality_and_spatial_relations_survive_to_render(studio, sample, prefix):
+    image, comfy, calls, renders = studio
+    for entry in image.registry.entries:
+        entry.base = "Anima"
+    model = image.registry.entries[0]
+    model.prompt_style, model.prompt_sample = "pony", sample
+    image.image_prompting(
+        "a fox and a lamp", "Lake", loras="Print.st:0.6, Brush.st:0.3"
+    )
+    assert sample not in calls[0][0]["content"]
+    prepared = image.prepared_prompt()[0]
+    assert prepared.startswith(prefix + ", pixel_style, ink_style, ")
+    assert "left of a lamp" in prepared and "cup is to its right" in prepared
+    assert "_up" not in prepared and "landscape" not in prepared
+    comfy.imagine()
+    assert renders[0].prompt == prepared
+
+
+@pytest.mark.parametrize(
+    "locale,ask",
+    [
+        ("en", "A lamp and a blue cup"),
+        ("ru", "Лампа и синяя чашка"),
+        ("ja", "ランプと青いカップ"),
+        ("zh", "一盏灯和一个蓝色杯子"),
+    ],
+)
+@pytest.mark.parametrize(
+    "framing, camera, scene",
+    [
+        ("full_view", "Eye-level view.", "A red fox left of a blue cup."),
+        (
+            "requested_crop",
+            "Extreme close-up of the handle.",
+            "A blue cup with a white rim.",
+        ),
+        (
+            "unspecified",
+            "Side view.",
+            "Two adults in front of a crowd in a busy square.",
+        ),
+    ],
+)
+def test_krea_direction_survives_to_render(
+    studio, monkeypatch, locale, ask, framing, camera, scene
+):
+    image, comfy, calls, renders = studio
+    image.ctx.cfg.locale = locale
+    model = image.registry.entries[0]
+    model.base, model.prompt_style, model.cfg = "Krea 2", "natural", 1.0
+    example = "violet-magenta rim lighting"
+
+    def chat(messages, **kwargs):
+        calls.append(messages)
+        return SimpleNamespace(
+            content=json.dumps(
+                {
+                    "subject": scene,
+                    "camera": camera,
+                    "framing": framing,
+                    "negative": "blur",
+                }
+            )
+        )
+
+    image.ctx.llm.chat = chat
+    monkeypatch.setattr(image, "learned", lambda *args: example)
+    image.image_prompting(ask, "Lake")
+    system, user = calls[0]
+    assert ask in user["content"] and example in user["content"]
+    assert example not in system["content"] and "umbrella" not in system["content"]
+    assert "clear space" in system["content"] and "Keep crowds" in system["content"]
+    comfy.imagine()
+    req = renders[0]
+    assert not req.negative and example not in req.prompt
+    assert req.prompt.index(camera) < req.prompt.index(scene)
+    assert ("distant wide view" in req.prompt) == (framing == "full_view")
+    assert ("empty space" in req.prompt) == (framing == "full_view")

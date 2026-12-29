@@ -2295,6 +2295,7 @@ failed = "ComfyUI の起動に失敗したか、予期せず終了しました�
 disabled = "ComfyUI プラグインは無効です。"
 
 [imagine_report]
+assets_changed = "モデルまたは LoRA が変更されました。生成前に image_prompting をもう一度実行してください。"
 comfy_incomplete = "{root} に ComfyUI が見つからないか、構成が不完全です。[imagegen].comfy_root、[comfyui].workdir と Python 環境を確認してください。見つからないか実行できないファイルは {missing} です。"
 model = "モデル"
 steps = "ステップ数 · {count}"

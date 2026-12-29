@@ -2295,6 +2295,7 @@ failed = "ComfyUI failed to start or exited unexpectedly. Check comfyui.log."
 disabled = "The ComfyUI plugin is disabled."
 
 [imagine_report]
+assets_changed = "The model or LoRAs changed. Run image_prompting again before drawing."
 comfy_incomplete = "ComfyUI is missing or incomplete at {root}. Check [imagegen].comfy_root, [comfyui].workdir and the Python environment ({missing})."
 model = "Model"
 steps = "Steps · {count}"

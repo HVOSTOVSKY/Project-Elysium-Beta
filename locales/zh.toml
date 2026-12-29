@@ -2295,6 +2295,7 @@ failed = "ComfyUI 启动失败或意外退出。请查看 comfyui.log。"
 disabled = "ComfyUI 插件已停用。"
 
 [imagine_report]
+assets_changed = "模型或 LoRA 已变更。请在生成前重新调用 image_prompting。"
 comfy_incomplete = "在 {root} 找不到完整的 ComfyUI。请检查 [imagegen].comfy_root、[comfyui].workdir 及 Python 环境。缺失或无法运行的文件为 {missing}。"
 model = "模型"
 steps = "步数 · {count}"
