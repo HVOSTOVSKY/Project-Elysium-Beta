@@ -1,0 +1,147 @@
+"""Keep the live table usable when an older rollback record is damaged."""
+
+import json
+from unittest.mock import Mock
+
+import pytest
+from test_campaign_album_wait import SAIL, attach, pending
+from test_campaign_resume import begin, open_party
+
+from ely.core.scope import current_scope
+
+
+def damage(gm, revision, raw):
+    assert (
+        gm.db.execute(
+            "UPDATE gm_snapshots SET world=? WHERE scope=? AND campaign=? AND revision=?",
+            (raw, current_scope(), "bay", revision),
+        ).rowcount
+        == 1
+    )
+    gm.db.commit()
+
+
+def records(gm):
+    return [
+        tuple(row)
+        for row in gm.db.execute(
+            "SELECT revision,world FROM gm_snapshots WHERE scope=? AND campaign=? ORDER BY revision",
+            (current_scope(), "bay"),
+        )
+    ]
+
+
+def play(gm):
+    gm.gm_create("bay", "Quay", "Pilot", "Iris")
+    for i in range(4):
+        assert json.loads(gm.gm_act("bay", "wait 1m", i))["revision"] == i + 1
+
+
+@pytest.mark.parametrize("raw", ["{", "null", "[]", b"\xff", "[" * 2000])
+def test_only_the_contiguous_recent_points_survive(tmp_path, raw):
+    with open_party(tmp_path) as (gm, _):
+        play(gm)
+        damage(gm, 2, raw)
+        original = gm._read("bay")
+        saved = records(gm)
+    with open_party(tmp_path) as (gm, web):
+        panel = web.game_state("bay")
+        assert [p["revision"] for p in panel["snapshots"]] == [4, 3]
+        assert panel["can_undo"]
+        with pytest.raises(ValueError, match="no matching snapshot"):
+            gm.rewind("bay", 4, steps=3)
+        assert records(gm) == saved and gm._read("bay") == original
+        gm.rewind("bay", 4, steps=2)
+        assert gm._read("bay")["history"] == original["history"][:2]
+        assert not web.game_state("bay")["can_undo"]
+        assert json.loads(gm.gm_act("bay", "look", 5))["revision"] == 6
+        assert [p["revision"] for p in gm.snapshots("bay", 6)] == [6]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"turn": True},
+        {"turn": 4},
+        {"turn": -1},
+        {"location": None},
+        {"hour": "bad"},
+        {"minute": "bad"},
+        {"history": [{"turn": 1234}]},
+        {"bag": []},
+        {"title": 2},
+        {"turn": 1},
+        {"history": [{"action": None}]},
+        {"npcs": [0]},
+        {"history": [7]},
+        {"ledger": []},
+        {"heroes": {"Kai": None}},
+        {"mode": "classic"},
+        {"seed": "other"},
+        {"created_at": 1},
+    ],
+)
+def test_restore_and_rewrite_cannot_replace_the_live_world(tmp_path, change):
+    with open_party(tmp_path) as (gm, web):
+        play(gm)
+        prior = json.loads(records(gm)[-1][1])
+        damage(gm, 4, json.dumps(prior | change))
+        original = gm._read_snapshot("bay")
+        saved = records(gm)
+        for replacement in (None, "look"):
+            with pytest.raises(ValueError, match="no matching snapshot"):
+                gm.rewind("bay", 4, replacement)
+            assert gm._read_snapshot("bay") == original and records(gm) == saved
+        assert not web.game_state("bay")["can_undo"]
+
+
+def test_bad_point_does_not_abort_a_pending_album_turn(tmp_path, monkeypatch):
+    with open_party(tmp_path) as (gm, _):
+        attach(gm, tmp_path, monkeypatch, [])
+        draft = pending(gm, "idle")
+        damage(gm, 1, "{")
+        assert json.loads(gm.gm_note("bay", "Map"))["revision"] == 3
+        gm.rewind("bay", 3)
+        assert draft["id"] in {frame["id"] for frame in gm._album("bay")["queue"]}
+
+
+@pytest.mark.parametrize("raw", ["{", "null", "foreign", "valid"])
+def test_retry_uses_only_the_same_partys_valid_recap(tmp_path, raw):
+    with open_party(tmp_path) as (gm, _):
+        begin(gm)
+        assert json.loads(gm.gm_act("bay", "wait 1m", 1))["revision"] == 2
+        assert gm.db.execute(
+            "UPDATE gm_activity SET ts=1 WHERE campaign='bay'"
+        ).rowcount
+        assert json.loads(gm.gm_act("bay", "look", 2))["scene_retry"]
+        if raw == "foreign":
+            prior = json.loads(records(gm)[-1][1])
+            raw = json.dumps(prior | {"created_at": 1, "title": "Other table"})
+        if raw != "valid":
+            damage(gm, 3, raw)
+        original = gm._read("bay")["history"]
+    chat = Mock(return_value={"narration": SAIL})
+    with open_party(tmp_path, chat) as (gm, _):
+        assert json.loads(gm.retry_narration("bay", 3))["narration"] == SAIL
+        prompt = json.loads(chat.call_args.args[0][-1]["content"])
+        assert ("after_break" in prompt) == (raw == "valid")
+        assert len(gm._read("bay")["history"]) == len(original)
+        assert gm._read("bay")["turn"] == 3
+
+
+def test_failed_projection_leaves_the_live_world_and_undo_list_intact(
+    tmp_path, monkeypatch
+):
+    from plugins.gm import campaigns
+
+    def unavailable(*args, **kwargs):
+        raise ValueError("unreadable party")
+
+    with open_party(tmp_path) as (gm, _):
+        play(gm)
+        original = gm._read_snapshot("bay")
+        saved = records(gm)
+        monkeypatch.setattr(campaigns, "view", unavailable)
+        with pytest.raises(ValueError, match="unreadable party"):
+            gm.rewind("bay", 4)
+        assert gm._read_snapshot("bay") == original and records(gm) == saved

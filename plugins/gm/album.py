@@ -253,7 +253,7 @@ class Album:
             row[0]
             for row in self.db.execute(
                 """SELECT json_extract(world,'$.pending_scene.turn') FROM gm_snapshots
-                   WHERE scope=? AND campaign=?""",
+                   WHERE scope=? AND campaign=? AND json_valid(world)""",
                 (current_scope(), key),
             )
         }

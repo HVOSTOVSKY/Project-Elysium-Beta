@@ -15,6 +15,45 @@ _PENDING_MOVE = ContextVar("gm_pending_move", default=None)
 KEEP_RECEIPTS = 64
 
 
+def read_point(raw, current):
+    """Read one predecessor without crossing a campaign lifetime or a broken link."""
+    try:
+        state = json.loads(raw)
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(state, dict) or state.get("mode") != "open":
+        return None
+    if any(state.get(k) != current.get(k) for k in ("seed", "created_at")):
+        return None
+    turn = state.get("turn")
+    if type(turn) is not int or not 0 <= turn < current["turn"]:
+        return None
+    if type(state.get("hour")) is not int or type(state.get("minute", 0)) is not int:
+        return None
+    if not all(isinstance(state.get(k), dict) for k in ("ledger", "bag")):
+        return None
+    if not isinstance(state.get("title", ""), str):
+        return None
+    if not all(isinstance(state.get(k), str) for k in ("world", "name", "location")):
+        return None
+    for key in ("heroes", "npcs"):
+        group = state.get(key, {})
+        if not isinstance(group, dict) or not all(
+            isinstance(v, dict) for v in group.values()
+        ):
+            return None
+    history = state.get("history")
+    if not isinstance(history, list) or not all(
+        isinstance(entry, dict)
+        and isinstance(entry.get("action"), str)
+        and type(entry.get("turn", 0)) is int
+        and 0 <= entry.get("turn", 0) <= turn
+        for entry in history
+    ):
+        return None
+    return state
+
+
 def _restore_context(state, boundary, target):
     """Rebind only live decisions. Past events and journal turns keep their IDs."""
     if state.get("vacancies") == boundary:
@@ -149,13 +188,15 @@ class Rewind:
     def _chain(self, key, current):
         revision = current["turn"]
         for row in self.db.execute(
-            """SELECT revision,world FROM gm_snapshots
+            """SELECT revision,CAST(world AS BLOB) FROM gm_snapshots
                 WHERE scope=? AND campaign=? ORDER BY revision DESC LIMIT ?""",
             (current_scope(), key, KEEP_SAVES),
         ):
             if row[0] != revision:
                 break
-            prior = json.loads(row[1])
+            prior = read_point(row[1], current)
+            if prior is None:
+                break
             last = current["history"][-1] if current["history"] else {}
             yield revision, prior, last
             revision, current = prior["turn"], prior
@@ -251,6 +292,7 @@ class Rewind:
                     selected if replacement is not None else boundary,
                 ),
             )
+            result = campaigns.view(state, lines=self.lines)
         if current.get("notes") != state.get("notes"):
             self._party_facts(key, state, force=True)
-        return campaigns.view(state, lines=self.lines)
+        return result

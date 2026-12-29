@@ -7,6 +7,7 @@ from ely.core.scope import current_scope
 
 from . import actors, chronicle, craft, effects
 from .campaigns import Party
+from .rewind import read_point
 
 BREAK = 3 * 60 * 60
 
@@ -74,7 +75,7 @@ def before_move(game, key, turn, actor):
     # Undo gives the snapshot a fresh revision but preserves the move's journal ID
     # and timestamp. Measure the gap against the move immediately preceding it.
     row = game.db.execute(
-        """SELECT s.world FROM gm_campaign c
+        """SELECT CAST(s.world AS BLOB), c.world FROM gm_campaign c
            JOIN gm_snapshots s USING(scope,campaign,revision)
            JOIN gm_activity a ON a.scope=c.scope AND a.campaign=c.campaign
              AND a.revision=COALESCE(json_extract(c.world,'$.history[#-1].turn'),c.revision)
@@ -85,4 +86,7 @@ def before_move(game, key, turn, actor):
                   ORDER BY p.revision DESC LIMIT 1)>=?""",
         (current_scope(), key, turn, BREAK),
     ).fetchone()
-    return summarize(game, json.loads(row[0]), actor) if row else []
+    if not row:
+        return []
+    prior = read_point(row[0], json.loads(row[1]))
+    return summarize(game, prior, actor) if prior else []
