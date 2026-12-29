@@ -1,6 +1,7 @@
 """Page older player-visible turns without growing the active world document."""
 
 import json
+from itertools import islice
 
 from ely.core.scope import current_scope
 
@@ -53,6 +54,42 @@ def restore(db, key, state):
     )
 
 
+def _archive(db, scope, key, before):
+    """Page by stored keys so a broken entry cannot move the cursor or hide older rows."""
+    while True:
+        batch = db.execute(
+            """SELECT turn, CAST(entry AS BLOB) FROM gm_journal
+               WHERE scope=? AND campaign=? AND turn>0 AND turn<? AND typeof(turn)='integer'
+               ORDER BY turn DESC LIMIT ?""",
+            (scope, key, before, PAGE_SIZE + 1),
+        ).fetchall()
+        for turn, raw in batch:
+            before = turn
+            try:
+                row = json.loads(raw)
+            except (ValueError, RecursionError):
+                continue
+            if (
+                not isinstance(row, dict)
+                or type(row.get("turn")) is not int
+                or row["turn"] != turn
+            ):
+                continue
+            if not all(isinstance(row.get(k), str) for k in ("action", "text")):
+                continue
+            if (
+                not isinstance(row.get("actor", ""), str)
+                or type(row.get("minute", 0)) is not int
+            ):
+                continue
+            if row["action"] == "gm_note" and "minute" not in row:
+                continue
+            row.pop("caption", None)
+            yield row
+        if len(batch) <= PAGE_SIZE:
+            return
+
+
 def page(gm, key, before, revision):
     if (
         type(before) is not int
@@ -84,14 +121,8 @@ def page(gm, key, before, revision):
         ]
         if len(rows) <= PAGE_SIZE:
             cutoff = min(before, rows[-1]["turn"]) if rows else before
-            rows.extend(
-                json.loads(item[0])
-                for item in gm.db.execute(
-                    """SELECT entry FROM gm_journal WHERE scope=? AND campaign=? AND turn<?
-                   ORDER BY turn DESC LIMIT ?""",
-                    (scope, key, cutoff, PAGE_SIZE + 1 - len(rows)),
-                ).fetchall()
-            )
+            older = _archive(gm.db, scope, key, cutoff)
+            rows.extend(islice(older, PAGE_SIZE + 1 - len(rows)))
     labels = gm.lines["panel"]["timeline"]
     entries = []
     for row in rows[:PAGE_SIZE]:
