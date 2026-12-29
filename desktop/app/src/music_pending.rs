@@ -100,6 +100,14 @@ pub fn put(dir: &Path, id: &str, piece: &Value) -> std::io::Result<()> {
     let body = serde_json::to_vec(&json!({ "id": id, "at": at, "piece": piece }))
         .map_err(std::io::Error::other)?;
     let path = file(dir, id);
+    if path.try_exists()? {
+        if !path.is_file() {
+            return Err(std::io::Error::other("Invalid recovery file"));
+        }
+        if !get(dir, id).is_some_and(|previous| same_base(&previous, piece)) {
+            archive(&path)?;
+        }
+    }
     crate::atomic_file::write(&path, &body)
 }
 
@@ -121,6 +129,39 @@ pub fn get(dir: &Path, id: &str) -> Option<Value> {
     (stored == id).then_some(piece)
 }
 
+fn archive(path: &Path) -> std::io::Result<()> {
+    let mut backup = path.with_extension("rejected.json");
+    let mut n = 1;
+    while backup.try_exists()? || backup.is_symlink() {
+        backup = path.with_extension(format!("{n}.rejected.json"));
+        n += 1;
+    }
+    std::fs::rename(path, backup)
+}
+
+// Old projects can lack stamps. A missing stamp must not match a known one.
+pub fn same_base(a: &Value, b: &Value) -> bool {
+    a["id"].is_string()
+        && a["id"] == b["id"]
+        && ["created", "updated"]
+            .iter()
+            .all(|&key| match (a.get(key), b.get(key)) {
+                (None, None) => true,
+                (Some(x), Some(y)) => x
+                    .as_f64()
+                    .zip(y.as_f64())
+                    .is_some_and(|(x, y)| x >= 0.0 && y >= 0.0 && (x - y).abs() <= 1e-6),
+                _ => false,
+            })
+}
+
+pub fn restore(dir: &Path, id: &str, current: &Value) -> Option<Value> {
+    (!local_recovery(dir))
+        .then(|| get(dir, id))
+        .flatten()
+        .filter(|piece| piece != current && same_base(piece, current))
+}
+
 // Keep HTTP outside the lock. An acknowledgement belongs to the snapshot read before it.
 pub fn settle(dir: &Path, id: &str, before: &Value, sent: &Sent) -> std::io::Result<bool> {
     let _guard = JOURNAL.lock().unwrap();
@@ -130,15 +171,7 @@ pub fn settle(dir: &Path, id: &str, before: &Value, sent: &Sent) -> std::io::Res
     let path = file(dir, id);
     match sent {
         Sent::Saved(_) => std::fs::remove_file(path)?,
-        Sent::Rejected(_) | Sent::Conflict(_) => {
-            let mut backup = path.with_extension("rejected.json");
-            let mut n = 1;
-            while backup.try_exists()? || backup.is_symlink() {
-                backup = path.with_extension(format!("{n}.rejected.json"));
-                n += 1;
-            }
-            std::fs::rename(path, backup)?;
-        }
+        Sent::Rejected(_) | Sent::Conflict(_) => archive(&path)?,
         Sent::Down(_) | Sent::Blocked(_) => {}
     }
     Ok(true)
@@ -194,6 +227,53 @@ mod tests {
         let d = std::env::temp_dir().join(format!("ely-pending-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         d
+    }
+
+    #[test]
+    fn recovery_identity_checks_both_score_and_base_revision() {
+        let root = crate::atomic_file::Scratch::beside(&std::env::temp_dir().join("mix")).unwrap();
+        let live = json!({"id":"mix","created":10.0,"updated":20.0,"title":"saved"});
+        let mut draft = live.clone();
+        draft["title"] = json!("offline");
+        draft["created"] = json!(10.00000025);
+        put(&root.0, "mix", &draft).unwrap();
+        assert_eq!(restore(&root.0, "mix", &live), Some(draft.clone()));
+        assert!(restore(&root.0, "mix", &draft).is_none());
+        for key in ["created", "updated", "id"] {
+            let mut other = live.clone();
+            other[key] = json!(42);
+            assert!(restore(&root.0, "mix", &other).is_none(), "{key}");
+            other.as_object_mut().unwrap().remove(key);
+            assert!(restore(&root.0, "mix", &other).is_none(), "{key} missing");
+        }
+        assert_eq!(get(&root.0, "mix"), Some(draft));
+    }
+
+    #[test]
+    fn recovery_identity_preserves_both_generations_on_disconnect() {
+        let root = crate::atomic_file::Scratch::beside(&std::env::temp_dir().join("mix")).unwrap();
+        let old = json!({"id":"mix","created":5,"updated":20,"title":"old"});
+        let live = json!({"id":"mix","created":10,"updated":20,"title":"new"});
+        put(&root.0, "mix", &old).unwrap();
+        let original = std::fs::read(file(&root.0, "mix")).unwrap();
+        put(&root.0, "mix", &live).unwrap();
+        assert_eq!(all(&root.0), [("mix".into(), live)]);
+        assert_eq!(
+            std::fs::read(root.0.join("mix.rejected.json")).unwrap(),
+            original
+        );
+    }
+
+    #[test]
+    fn recovery_identity_keeps_unreadable_journal_bytes() {
+        let root = crate::atomic_file::Scratch::beside(&std::env::temp_dir().join("mix")).unwrap();
+        let raw = b"{partial";
+        std::fs::write(file(&root.0, "mix"), raw).unwrap();
+        put(&root.0, "mix", &json!({"id":"mix","updated":5})).unwrap();
+        assert_eq!(
+            std::fs::read(root.0.join("mix.rejected.json")).unwrap(),
+            raw
+        );
     }
 
     #[test]

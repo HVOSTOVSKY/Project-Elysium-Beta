@@ -61,17 +61,17 @@ impl Job {
             mut replay,
         } = self;
         let mut force = explicit;
-        let mut expected = snapshot["updated"].clone();
 
         loop {
-            let prior = pending::get(&dir, &id);
-            let sent = send(&snapshot);
+            let prior = pending::get(&dir, &id).filter(|p| pending::same_base(p, &snapshot));
+            let mut sent = send(&snapshot);
             if let Sent::Conflict(current) = &sent
                 && force
             {
                 force = false;
-                snapshot["updated"] = json!(current);
-                continue;
+                let mut retry = snapshot.clone();
+                retry["updated"] = json!(current);
+                sent = send(&retry);
             }
             let mut notice = None;
             let mut reconnect = false;
@@ -91,14 +91,12 @@ impl Job {
                     }
                 }
                 _ => {
-                    let latest = SAVING
-                        .lock()
-                        .unwrap()
-                        .get_mut(&id)
-                        .and_then(|slot| slot.queued.take());
+                    let latest = SAVING.lock().unwrap().get_mut(&id).and_then(|slot| {
+                        slot.queued
+                            .take_if(|(next, _)| pending::same_base(next, &snapshot))
+                    });
                     if let Some((newer, manual)) = latest {
                         snapshot = newer;
-                        expected = snapshot["updated"].clone();
                         replay = false;
                         if manual || matches!(sent, Sent::Rejected(_)) {
                             force = manual;
@@ -150,8 +148,7 @@ impl Job {
                 if let Some(stamp) = updated {
                     let mut current = current.lock().unwrap();
                     let piece = &mut current["piece"];
-                    if piece["id"].as_str() == Some(&id)
-                        && piece["updated"] == expected
+                    if pending::same_base(piece, &snapshot)
                         && piece["updated"].as_f64().unwrap_or_default() < stamp
                     {
                         piece["updated"] = json!(stamp);
@@ -164,11 +161,12 @@ impl Job {
                 queued
             };
             if let Some((mut newer, manual)) = next {
-                if let Some(stamp) = updated {
+                if let Some(stamp) = updated
+                    && pending::same_base(&newer, &snapshot)
+                {
                     newer["updated"] = json!(stamp);
                 }
                 snapshot = newer;
-                expected = snapshot["updated"].clone();
                 force = manual;
                 replay = false;
                 continue;
@@ -206,6 +204,68 @@ mod tests {
                 replay: false,
             },
         )
+    }
+
+    #[test]
+    fn recovery_identity_acknowledgement_cannot_erase_another_draft() {
+        let root = crate::atomic_file::Scratch::beside(&std::env::temp_dir().join("mix")).unwrap();
+        let old = json!({"id":"prior","created":10,"updated":1.0,"title":"old"});
+        pending::put(&root.0, "prior", &old).unwrap();
+        let (current, mut job) = start(&root.0, "prior", false);
+        job.snapshot["created"] = json!(20);
+        job.run(&current, |_| Sent::Saved(4.0), |_, _| {});
+        assert_eq!(pending::get(&root.0, "prior"), Some(old));
+    }
+
+    #[test]
+    fn recovery_identity_delayed_acknowledgement_does_not_rebase_another_score() {
+        let root = crate::atomic_file::Scratch::beside(&std::env::temp_dir().join("mix")).unwrap();
+        let (current, mut job) = start(&root.0, "switched", false);
+        job.snapshot["created"] = json!(10);
+        let mut requests = vec![];
+        job.run(
+            &current,
+            |piece| {
+                requests.push(piece["updated"].clone());
+                if requests.len() == 1 {
+                    current.lock().unwrap()["piece"]["created"] = json!(20);
+                    assert!(begin(&current, false).is_none());
+                    Sent::Saved(10.0)
+                } else {
+                    Sent::Blocked("offline".into())
+                }
+            },
+            |_, _| {},
+        );
+        assert_eq!(requests, [json!(1.0), json!(1.0)]);
+        assert_eq!(current.lock().unwrap()["piece"]["updated"], 1.0);
+    }
+
+    #[test]
+    fn recovery_identity_failed_save_keeps_both_generations() {
+        let root = crate::atomic_file::Scratch::beside(&std::env::temp_dir().join("mix")).unwrap();
+        let (current, mut job) = start(&root.0, "reused", false);
+        job.snapshot["created"] = json!(10);
+        let mut sent = 0;
+        job.run(
+            &current,
+            |_| {
+                sent += 1;
+                if sent == 1 {
+                    current.lock().unwrap()["piece"]["created"] = json!(20);
+                    assert!(begin(&current, false).is_none());
+                }
+                Sent::Blocked("readonly".into())
+            },
+            |_, _| {},
+        );
+        assert_eq!(sent, 2);
+        let copy = std::fs::read(root.0.join("reused.rejected.json")).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<Value>(&copy).unwrap()["piece"]["created"],
+            10
+        );
+        assert_eq!(pending::get(&root.0, "reused").unwrap()["created"], 20);
     }
 
     #[test]

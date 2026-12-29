@@ -97,10 +97,7 @@ pub fn open(app: &AppWindow, client: &Client, id: &str) {
                 Ok(d) if d.get("error").is_none() => {
                     let mut d = d;
                     let folder = pending::dir();
-                    let restored = (!pending::local_recovery(&folder))
-                        .then(|| pending::get(&folder, &id))
-                        .flatten()
-                        .filter(|p| *p != d["piece"]);
+                    let restored = pending::restore(&folder, &id, &d["piece"]);
                     if let Some(p) = restored.clone() {
                         d["piece"] = p;
                     }
