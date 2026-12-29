@@ -98,3 +98,29 @@ def test_expanded_paths_and_runnable_interpreter(tmp_path, monkeypatch):
                         "resolution": 512,
                     }
                 )
+
+
+@pytest.mark.parametrize("engine", ["pixal3d", "trellis"])
+def test_relative_runtime_survives_job_directory(tmp_path, monkeypatch, engine):
+    from pathlib import Path
+
+    monkeypatch.chdir(tmp_path)
+    root = tmp_path / ("Движок 3D " + engine)
+    python = root / "runtime/bin/python"
+    python.parent.mkdir(parents=True)
+    python.touch(mode=0o700)
+    studio = Studio(tmp_path, {engine: root.name})
+    original = Path.is_file
+
+    def installed(path):
+        return original(path) or (path.absolute().is_relative_to(root) and path.name != "python")
+
+    monkeypatch.setattr(Path, "is_file", installed)
+    assert studio._available(engine)
+    command = studio.command({"engine": engine, "resolution": 512})
+    job = tmp_path / "mesh3d/jobs/1234"
+    job.mkdir(parents=True)
+    monkeypatch.chdir(job)
+    assert original(Path(command[0]))
+    assert Path(command[0]) == python
+    assert Path(command[-1]) == root

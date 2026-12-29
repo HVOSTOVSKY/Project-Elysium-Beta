@@ -264,3 +264,40 @@ def test_comparison_reads_xdg_config_and_keeps_data_root(tmp_path, monkeypatch):
     (settings / "ely.toml").write_text('[imagegen]\nroots = ["models"]\n')
     tool = runpy.run_path(ablate.__file__)
     assert tool["config"]() == (str(data / "engines/ComfyUI"), "models")
+
+
+def test_worker_resolves_inputs_before_changing_directory(tmp_path, monkeypatch):
+    from modules.studio.imagegen import worker
+
+    monkeypatch.chdir(tmp_path)
+    comfy = tmp_path / "движок 画像"
+    venv.EnvBuilder(with_pip=False).create(comfy / ".venv")
+    (comfy / "main.py").touch()
+    assert not worker.runtime_problem(comfy.name, "en")
+    request = Request("scene", model_path="models/ink.safetensors", reference="refs/front.png",
+                      references=["refs/front.png", "refs/back.png"], mask="refs/mask.png",
+                      hold="character", style_refs=["refs/style.png"], loras=[("ink", 0.8)],
+                      lora_files={"ink": "models/adapter.safetensors"})
+    monkeypatch.setattr(worker, "WORKER_CODE", """
+import json, sys
+from pathlib import Path
+task = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+task.update(ok=True, cwd=str(Path.cwd()), prefix=sys.prefix)
+Path(sys.argv[2]).write_text(json.dumps(task), encoding="utf-8")
+""")
+    result = worker.run_worker(request, comfy.name, ["models", "more"], "out", "")
+    assert result["ok"], result
+    assert result["cwd"] == result["comfy_root"] == str(comfy)
+    assert result["prefix"] == str(comfy / ".venv")
+    assert result["models_root"] == [str(tmp_path / x) for x in ("models", "more")]
+    assert result["out_dir"] == str(tmp_path / "out")
+    sent = result["request"]
+    assert sent["model_path"] == str(tmp_path / "models/ink.safetensors")
+    assert sent["reference"] == str(tmp_path / "refs/front.png")
+    assert sent["references"] == [sent["reference"], str(tmp_path / "refs/back.png")]
+    assert sent["style_refs"] == [str(tmp_path / "refs/style.png")]
+    assert sent["mask"] == str(tmp_path / "refs/mask.png")
+    assert sent["lora_files"] == {"ink": str(tmp_path / "models/adapter.safetensors")}
+    assert sent["loras"] == [["ink", 0.8]] and sent["hold"] == "character"
+    assert request.model_path == "models/ink.safetensors"
+    assert request.references[0] == "refs/front.png"

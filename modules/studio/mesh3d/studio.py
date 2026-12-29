@@ -159,10 +159,10 @@ class Studio:
         settings = settings or {}
         self.engine = Path(
             settings.get("pixal3d") or self.home / "engines/pixal3d"
-        ).expanduser()
+        ).expanduser().absolute()
         self.trellis = Path(
             settings.get("trellis") or self.home / "engines/trellis-text"
-        ).expanduser()
+        ).expanduser().absolute()
         self.closed = False
         self.lock = threading.Lock()
         self.stop = threading.Event()

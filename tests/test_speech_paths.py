@@ -44,3 +44,26 @@ def test_home_relative_voice_paths(tmp_path, monkeypatch, key):
     assert engine.prompt == "test"
     assert service.out == paths["out"]
     assert not service.out.exists()
+
+
+def test_zonos_launch_uses_the_checked_files_after_chdir(tmp_path, monkeypatch):
+    from pathlib import Path
+    from plugins.tts import zonos
+
+    monkeypatch.chdir(tmp_path)
+    root = tmp_path / "Голос 3"
+    for name in zonos.NEEDED:
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch(mode=0o700)
+    engine = zonos.ZonosEngine(Path(root.name), tmp_path / "voices", SimpleNamespace(info=lambda *args: None))
+    assert engine.available()
+    monkeypatch.setattr(engine, "_ping", lambda: engine._proc is not None)
+
+    def spawn(args, *, cwd, **kwargs):
+        assert (Path(cwd) / args[0]).absolute() == root / zonos.NEEDED[0]
+        assert (Path(cwd) / args[1]).absolute() == root / "gguf/backbone-ptq.gguf"
+        return SimpleNamespace(poll=lambda: None)
+
+    monkeypatch.setattr(zonos.subprocess, "Popen", spawn)
+    engine._ensure()

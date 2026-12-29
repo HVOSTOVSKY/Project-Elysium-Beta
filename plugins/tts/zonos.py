@@ -29,7 +29,7 @@ class ZonosEngine:
 
     def __init__(self, root: Path, voices_dir: Path, log: Any,
                  port: int = PORT, idle_sec: float = IDLE_SEC) -> None:
-        self.root = root
+        self.root = Path(root).absolute()
         self.voices_dir = voices_dir
         self.log = log
         self.url = f"http://127.0.0.1:{port}"

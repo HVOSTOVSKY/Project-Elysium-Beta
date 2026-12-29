@@ -212,12 +212,31 @@ def run_worker(request, comfy_root: str, models_root: ModelRoots, out_dir: str,
                f"повтор старым загрузчиком")
     return answer
 
+def _worker_request(request) -> dict:
+    """Keep input files relative to the caller, not the worker's ComfyUI cwd."""
+    data = asdict(request)
+
+    def absolute(path):
+        return str(Path(path).absolute()) if path else path
+
+    for key in ("model_path", "reference", "mask"):
+        if data.get(key):
+            data[key] = absolute(data[key])
+    for key in ("references", "style_refs"):
+        if data.get(key):
+            data[key] = [absolute(path) for path in data[key]]
+    if data.get("lora_files"):
+        data["lora_files"] = {name: absolute(path) for name, path in data["lora_files"].items()}
+    return data
+
+
 def _run_once(request, comfy_root: str, models_root: ModelRoots, out_dir: str,
               app_root: str, say: Callable[[str], None],
               dynamic: bool) -> dict:
     """Handle one worker invocation."""
     import ely
 
+    comfy_root = str(Path(comfy_root).absolute())
     python = venv_python(comfy_root)
     with tempfile.TemporaryDirectory(prefix="imagine-") as tmp:
         task_path = Path(tmp) / "task.json"
@@ -227,10 +246,10 @@ def _run_once(request, comfy_root: str, models_root: ModelRoots, out_dir: str,
         roots = [str(path) for path in library_paths(models_root)]
         task_path.write_text(json.dumps({
             "comfy_root": comfy_root, "models_root": roots[0] if len(roots) == 1 else roots,
-            "out_dir": str(out_dir),
+            "out_dir": str(Path(out_dir).absolute()),
             "core_root": str(Path(ely.__file__).resolve().parents[1]),
             "plugin_root": str(Path(__file__).resolve().parent),
-            "request": asdict(request),
+            "request": _worker_request(request),
             "dynamic_vram": dynamic,
         }, ensure_ascii=False, default=str), encoding="utf-8")
 
