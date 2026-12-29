@@ -552,6 +552,21 @@ class ImagegenPlugin(SelectionMixin, CatalogMixin):
                       out_dir=self.dir / "out",
                       log=lambda text: self.log.info("imagine: %s", text))
 
+    def _prefer_qwen_edit(self, selected: str, multiple: bool) -> bool:
+        """Do not replace an existing single-image editor with a partial installation."""
+        from . import edit, qwen21
+
+        candidate = next((e for e in self.registry.models() if e.name == qwen21.MODEL), None)
+        if candidate is None:
+            return False
+        chosen = self._entry_of(selected)
+        if multiple or not chosen or chosen.base == qwen21.BASE or not edit.supported(chosen.base):
+            return True
+        _, problem = self._engine().parts_for(candidate.path, qwen21.BASE)
+        if problem:
+            self.log.info("Imagine: keeping %s for editing (%s)", chosen.name, problem)
+        return not problem
+
     def _prompted_model(self) -> str:
         target = self._scope()
         entry = self._prompted.get(target)
@@ -673,7 +688,7 @@ class ImagegenPlugin(SelectionMixin, CatalogMixin):
 
         gm_frame = bool(frame and frame.get("source") in ("gm", "album"))
         from . import qwen21
-        use_qwen = edit and allow and any(e.name == qwen21.MODEL for e in self.registry.models())
+        use_qwen = edit and allow and self._prefer_qwen_edit(model_name, len(references or ()) > 1)
         if use_qwen:
             model_name, names, sampler = qwen21.MODEL, [], ""
             if not width or not height:

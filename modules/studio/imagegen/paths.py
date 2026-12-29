@@ -24,12 +24,25 @@ def library_paths(roots: ModelRoots) -> tuple[Path, ...]:
     return tuple(dict.fromkeys(Path(item).absolute() for item in paths))
 
 
+def file_present(path: str | Path) -> bool:
+    """Treat an inaccessible library as offline, including on Python 3.11."""
+    try:
+        return Path(path).is_file()
+    except OSError:
+        return False
+
+
 def find_weight(roots: ModelRoots, kind: str, needle: str, *, prefix_only: bool = False) -> str:
     """Prefer an exact name, then library order, then the shallowest match."""
     key = needle.strip().casefold()
     if not key or "/" in key or "\\" in key:
         return ""
     folders = (kind, "clip") if kind == "text_encoders" else (kind,)
+
+    # This legacy VAE spelling is distinct from the versioned Qwen 2.1 weights.
+    exact = {key}
+    if kind == "vae" and key == "qwenimagevae":
+        exact.add("qwen_image_vae")
 
     def matches():
         for index, root in enumerate(library_paths(roots)):
@@ -41,7 +54,7 @@ def find_weight(roots: ModelRoots, kind: str, needle: str, *, prefix_only: bool 
                             continue
                         path = Path(parent) / name
                         stem = path.stem.casefold()
-                        if key in (name.casefold(), stem):
+                        if name.casefold() in exact or stem in exact:
                             rank = 0
                         elif stem.startswith(key):
                             rank = 1
@@ -49,7 +62,7 @@ def find_weight(roots: ModelRoots, kind: str, needle: str, *, prefix_only: bool 
                             rank = 2
                         else:
                             continue
-                        if path.is_file():
+                        if file_present(path):
                             rel = path.relative_to(base)
                             yield (rank, index, alias, len(rel.parts),
                                    path.suffix.lower() == ".sft", str(rel).casefold(), str(path))

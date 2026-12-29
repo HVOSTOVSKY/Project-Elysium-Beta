@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 import importlib
+import os
 from pathlib import Path
+
+from .paths import file_present, library_paths
 
 BASE = "Qwen Image 2.1 Turbo · Sakura"
 MODEL = "Sakura-Image-2.1-Turbo-Q4_K_M-3.77GiB.gguf"
@@ -12,35 +15,71 @@ SIGMAS = (1.0, 0.978453, 0.95418, 0.926626, 0.89508, 0.845148, 0.704534, 0.41456
 TEXT = "Sakura-TextEncoder-Qwen3VL-8B-Uncensored-bf16.safetensors"
 VAE = "qwen_image_2.1_vae_bf16.safetensors"
 
+
+def _asset(roots: tuple[Path, ...], kind: str, filename: str) -> Path | None:
+    """Only use the named component, in library order and then by directory depth."""
+    folders = (kind, "clip") if kind == "text_encoders" else (kind,)
+    for root in roots:
+        for folder in folders:
+            base = root / folder
+            direct = base / filename
+            if file_present(direct):
+                return direct
+            # Path.rglob and Path.is_file can raise on disconnected drives on Python 3.11.
+            matches = (
+                Path(parent) / filename
+                for parent, _, files in os.walk(base, followlinks=False)
+                if filename in files and file_present(Path(parent) / filename)
+            )
+            found = min(matches, key=lambda file: (len(file.parts), str(file)), default=None)
+            if found is not None:
+                return found
+    return None
+
+
 def register(registry, roots):
     """Keep the local model registered when the Civitai scanner only reports safetensors files."""
     from .registry import Entry
 
-    for root in roots:
-        path = Path(root) / "diffusion_models" / MODEL
-        if not path.is_file():
-            continue
-        registry.entries[:] = [e for e in registry.entries if e.name not in (OLD, MODEL)]
-        registry.entries.append(Entry(
-            path=str(path), name=MODEL, title=BASE, base=BASE, kind="diffusion_models",
-            size_gb=round(path.stat().st_size / 2**30, 2), steps=8, cfg=1.0,
-            sampler="euler", scheduler="simple", sizes=[[2048, 2048]],
-            prompt_style="natural", version="Q4_K_M", nsfw=True,
-            about="8 шагов · генерация 2K и правка по инструкции с 1–10 фото."))
+    path = _asset(library_paths(roots), "diffusion_models", MODEL)
+    if path is None:
         return
+    try:
+        size = path.stat().st_size
+    except OSError:
+        return
+    registry.entries[:] = [e for e in registry.entries if e.name not in (OLD, MODEL)]
+    registry.entries.append(Entry(
+        path=str(path), name=MODEL, title=BASE, base=BASE, kind="diffusion_models",
+        size_gb=round(size / 2**30, 2), steps=8, cfg=1.0,
+        sampler="euler", scheduler="simple", sizes=[[2048, 2048]],
+        prompt_style="natural", version="Q4_K_M", nsfw=True,
+        about="8 шагов · генерация 2K и правка по инструкции с 1–10 фото."))
 
-def parts(path, comfy_root):
+
+def parts(path, comfy_root, roots=()):
     path = Path(path)
     if path.name != MODEL:
         return {}, f"Для {BASE} нужен {MODEL}"
-    root = path.parent.parent
-    files = {"text": root / "text_encoders" / TEXT, "vae": root / "vae" / VAE}
-    for file in [*files.values(), Path(comfy_root) / "custom_nodes/ComfyUI-GGUF/nodes.py"]:
-        if not file.is_file():
-            return {}, f"{BASE}: отсутствует {file}"
-    with path.open("rb") as stream:
-        if stream.read(4) != b"GGUF":
-            return {}, f"Повреждён заголовок {MODEL}"
+    libraries = library_paths(roots)
+    files = {}
+    for key, kind, name in (("text", "text_encoders", TEXT), ("vae", "vae", VAE)):
+        found = _asset(libraries, kind, name)
+        if found is None:
+            # Older registry entries may point to a self-contained external bundle.
+            found = path.parent.parent / kind / name
+            if not file_present(found):
+                return {}, f"{BASE}: отсутствует {kind}/{name}"
+        files[key] = found
+    node = Path(comfy_root) / "custom_nodes/ComfyUI-GGUF/nodes.py"
+    if not file_present(node):
+        return {}, f"{BASE}: отсутствует {node}"
+    try:
+        with path.open("rb") as stream:
+            if stream.read(4) != b"GGUF":
+                return {}, f"Повреждён заголовок {MODEL}"
+    except OSError as error:
+        return {}, f"{BASE}: не удалось прочитать {MODEL} ({error})"
     return {"whole": False, **{key: str(file) for key, file in files.items()}}, ""
 
 def encode(clip, request, vae):

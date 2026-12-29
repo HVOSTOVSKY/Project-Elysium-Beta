@@ -20,7 +20,7 @@ from . import qwen21
 from .budget import Verdict, afford_ram, file_gb, plan_phases
 from .latent import latent_shape, latent_spec, snap
 from .parts import FAMILY_PARTS, components, family, tensor_names, workflow_only
-from .paths import ModelRoots, find_weight, library_paths
+from .paths import ModelRoots, file_present, find_weight, library_paths
 
 _log = logging.getLogger("ely.imagegen.engine")
 
@@ -228,12 +228,12 @@ class Engine:
         blocked = workflow_only(model_path)
         if blocked:
             return {}, f"эта модель не рисуется одним вызовом. {blocked}"
-        if not Path(model_path).is_file():
+        if not file_present(model_path):
             return {}, (f"файла модели нет на диске: {model_path} — его "
                         "перенесли или удалили; пересобери реестр "
                         "(ely images scan)")
         if base == qwen21.BASE:
-            return qwen21.parts(model_path, self.comfy_root)
+            return qwen21.parts(model_path, self.comfy_root, self.model_roots)
         names = tensor_names(model_path)
         if not names:
             return {}, (f"заголовок {Path(model_path).name} не читается — "
