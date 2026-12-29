@@ -60,9 +60,9 @@ class CosyVoiceEngine:
         self.python = home / "venvs" / "cosyvoice" / "bin" / "python"
 
         settings = options or {}
-        self.root = Path(settings.get("cosy_root") or self.root)
-        self.python = Path(settings.get("cosy_python") or self.python)
-        self.model = Path(settings.get("cosy_model") or self.model)
+        self.root = Path(settings.get("cosy_root") or self.root).expanduser()
+        self.python = Path(settings.get("cosy_python") or self.python).expanduser()
+        self.model = Path(settings.get("cosy_model") or self.model).expanduser()
         self.reference, self.prompt = cosy_reference(home, self.root, settings, DEFAULT_PROMPT)
         self.log = log
         self.models = models

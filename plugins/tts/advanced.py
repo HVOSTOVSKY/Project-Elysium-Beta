@@ -147,7 +147,7 @@ class TTSPlugin(Plugin):
         self.app = None
         raw = getattr(ctx.cfg, "tts", None) or {}
         home = Path(ctx.cfg.paths.home)
-        self.out = Path(str(raw.get("out") or home / "media" / "tts"))
+        self.out = Path(str(raw.get("out") or home / "media" / "tts")).expanduser()
         self.voices_dir = zonos_folder(home, raw)
         self.voice = str(raw.get("voice") or DEFAULT_VOICE)
         if self.voice not in VOICES:
