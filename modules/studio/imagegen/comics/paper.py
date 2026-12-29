@@ -1,9 +1,13 @@
 """Render layers and export chapters."""
 import json
+import shutil
+import tempfile
+from contextlib import closing
 from math import cos, sin, tau
+from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from PySide6.QtCore import QBuffer, QPointF, QRectF, QSizeF, Qt
+from PySide6.QtCore import QBuffer, QFile, QIODevice, QPointF, QRectF, QSizeF, Qt
 from PySide6.QtGui import (
     QColor,
     QFont,
@@ -17,6 +21,8 @@ from PySide6.QtGui import (
     QPolygonF,
 )
 from PySide6.QtWidgets import QGraphicsItem
+
+from ely.core.studio_store import write_guard
 
 from .book import W, height, legacy_page
 
@@ -200,7 +206,55 @@ def publish(store, book, path):
     ext = path.suffix.lower()
     if ext not in (".pdf", ".zip", ".png", ".webp", ".cbz"):
         raise ValueError("Неизвестный тип экспорта")
-    dest = path.with_suffix("") if ext in (".png", ".webp") else path
+    pages = ext in (".png", ".webp")
+    dest = path.with_suffix("") if pages else path
+    if dest.parent.is_symlink() or dest.is_symlink():
+        raise ValueError("Недопустимая ссылка в пути экспорта")
+    with tempfile.TemporaryDirectory(dir=dest.parent, prefix=".chapter-") as tmp:
+        staged = Path(tmp) / ("pages" if pages else "chapter" + ext)
+        _render(store, book, staged, ext)
+        if pages:
+            with write_guard(dest.parent):
+                _install_pages(staged, dest)
+        else:
+            staged.replace(dest)
+    return dest
+
+
+def _install_pages(staged: Path, dest: Path) -> None:
+    if dest.is_symlink():
+        raise ValueError("Ссылка вместо папки вывода")
+    if not dest.exists():
+        staged.replace(dest)
+        return
+    if not dest.is_dir():
+        raise ValueError("Файл вместо папки вывода")
+    # Only replace the rendered pages. Other formats and user files may share this folder.
+    backup = Path(tempfile.mkdtemp(dir=dest.parent, prefix=".previous-"))
+    changed = []
+    try:
+        for page in sorted(staged.iterdir()):
+            target = dest / page.name
+            if target.is_symlink() or (target.exists() and not target.is_file()):
+                raise ValueError("Недопустимый путь страницы")
+            if target.exists():
+                shutil.copy2(target, backup / target.name)
+            page.replace(target)
+            changed.append(target)
+    except BaseException:
+        # Leave the backups recoverable if the filesystem also refuses the rollback.
+        for target in reversed(changed):
+            old = backup / target.name
+            if old.exists():
+                old.replace(target)
+            else:
+                target.unlink(missing_ok=True)
+        shutil.rmtree(backup)
+        raise
+    shutil.rmtree(backup)
+
+
+def _render(store, book, path, ext):
     h = height(book)
     if ext == ".zip":
         with ZipFile(path, "w", ZIP_DEFLATED) as z:
@@ -208,26 +262,31 @@ def publish(store, book, path):
             for im in store.asset("assets").glob("*"):
                 if im.is_file() and not im.is_symlink():
                     z.write(im, "assets/" + im.name)
-        return dest
+        return
     if ext == ".pdf":
-        device = QPdfWriter(str(path))
-        device.setResolution(144)
-        device.setPageSize(QPageSize(QSizeF(W/2, h/2), QPageSize.Point))
-        device.setTitle(book["title"])
-        q = QPainter(device)
-        if not q.isActive():
-            raise OSError("Не удалось открыть PDF для записи")
-        try:
-            for i in range(len(book["pages"])):
-                if i and not device.newPage():
-                    raise OSError("Не удалось добавить страницу PDF")
-                q.setWindow(0, 0, W, h)
-                draw(q, store, book, i)
-        finally:
-            q.end()
-        return dest
+        with closing(QFile(str(path))) as output:
+            if not output.open(QIODevice.WriteOnly):
+                raise OSError(output.errorString())
+            device = QPdfWriter(output)
+            device.setResolution(144)
+            device.setPageSize(QPageSize(QSizeF(W/2, h/2), QPageSize.Point))
+            device.setTitle(book["title"])
+            q = QPainter(device)
+            if not q.isActive():
+                raise OSError("Не удалось открыть PDF для записи")
+            try:
+                for i in range(len(book["pages"])):
+                    if i and not device.newPage():
+                        raise OSError("Не удалось добавить страницу PDF")
+                    q.setWindow(0, 0, W, h)
+                    draw(q, store, book, i)
+            finally:
+                q.end()
+            if not output.flush() or output.error() != QFile.NoError:
+                raise OSError(output.errorString())
+        return
     if ext != ".cbz":
-        dest.mkdir(exist_ok=True)
+        path.mkdir()
     archive = ZipFile(path, "w", ZIP_DEFLATED) if ext == ".cbz" else None
     try:
         for i in range(len(book["pages"])):
@@ -243,9 +302,8 @@ def publish(store, book, path):
                 if not im.save(buf, "PNG"):
                     raise OSError("Не удалось записать страницу")
                 archive.writestr(f"{i+1:03d}.png", bytes(buf.data()))
-            elif not im.save(str(dest / f"{i+1:03d}{ext}"), quality=95):
+            elif not im.save(str(path / f"{i+1:03d}{ext}"), quality=95):
                 raise OSError("Не удалось записать " + ext)
     finally:
         if archive:
             archive.close()
-    return dest
