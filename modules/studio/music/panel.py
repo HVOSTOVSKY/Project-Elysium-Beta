@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import base64
-import json
 import re
 import shutil
 import tempfile
@@ -16,7 +15,7 @@ from ely.i18n import response_language
 
 from . import hearing, midi, notation, theory
 from .patch import FRAMES, TABLES, frame_harmonics
-from .piece import INSTRUMENTS, ConflictError, Piece
+from .piece import INSTRUMENTS, ConflictError, Piece, ProjectMismatch
 
 if TYPE_CHECKING:
     from ely.core.llm import LLM
@@ -237,19 +236,23 @@ class PanelMixin:
         else:
             piece.tracks = [Track(name="Мелодия", instrument="рояль"),
                             Track(name="Бас", instrument="бас")]
-        self.shelf.save(piece)
+        self.shelf.save(piece, expect=0)
         return {"id": piece.id}
 
     def _p_save(self, data: dict) -> dict:
         raw = dict(data.get("piece") or {})
-        old = self.shelf.load(str(raw.get("id") or ""))
-        raw.setdefault("author", old.author)
-        piece = Piece.from_json(raw)
-        piece.created = old.created
         try:
+            old = self.shelf.load(str(raw.get("id") or ""))
+            raw.setdefault("author", old.author)
+            raw.setdefault("created", old.created)
+            piece = Piece.from_json(raw)
             self.shelf.save(piece, expect=float(data["expect"])
                             if data.get("expect") is not None else None)
+        except ProjectMismatch as error:
+            return {"saved": False, "result": str(error)}
         except ConflictError as error:
+            if not error.current:
+                return {"saved": False, "result": "Пьеса удалена"}
             return {"saved": False, "conflict": True, "current": error.current,
                     "result": str(error)}
         return {"saved": True, "updated": piece.updated}
@@ -294,7 +297,7 @@ class PanelMixin:
         piece.author = "хозяин"
 
         piece.to_fl()
-        self.shelf.save(piece)
+        self.shelf.save(piece, expect=0)
         return {"id": piece.id}
 
     def _p_history(self, data: dict) -> dict:
@@ -305,17 +308,14 @@ class PanelMixin:
             return {"versions": [v.stem.split(".", 1)[1] for v in versions[:30]]}
         if not 1 <= number <= len(versions):
             raise ValueError("нет такой версии")
-        old = Piece.from_json(json.loads(versions[number - 1].read_text("utf-8")))
-        self.shelf.save(old)
+        old = self.shelf.read_version(p, versions[number - 1])
+        self.shelf.save(old, expect=p.updated)
         return {"restored": number}
 
     def _p_delete(self, data: dict) -> dict:
-        p = self.shelf.load(str(data.get("id") or ""))
-        trash = self.home / "music" / "trash"
-        trash.mkdir(parents=True, exist_ok=True)
-        shutil.move(str(self.shelf.path(p.id)),
-                    str(trash / f"{p.id}.{int(time.time())}.json"))
-        return {"deleted": p.id, "result": "пьеса в music/trash — вернуть можно руками"}
+        ident = str(data.get("id") or "")
+        self.shelf.discard(ident)
+        return {"deleted": ident, "result": "пьеса в music/trash — вернуть можно руками"}
 
     def _p_rename(self, data: dict) -> dict:
 

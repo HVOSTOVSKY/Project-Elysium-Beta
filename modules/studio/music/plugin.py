@@ -294,7 +294,7 @@ class MusicPlugin(PanelMixin, Plugin):
                       notes_text=idea.strip(), author="Элиза")
         if abc.strip():
             notation.parse(_with_header(abc, piece), piece)
-        self._save(piece)
+        self._save(piece, expect=0)
         return f"пьеса «{piece.title}» [{piece.id}] создана\n" + theory.report(piece.song())
 
     @tool("Inspect selected bars and tracks of a composition before editing.")
@@ -503,7 +503,7 @@ class MusicPlugin(PanelMixin, Plugin):
             p = midi.read(src, self.shelf.new_id(title), title)
             p.author = "хозяин"
             p.split_patterns(4)
-            self._save(p)
+            self._save(p, expect=0)
             return f"импортировано «{p.title}» [{p.id}]\n" + theory.report(p.song())
         raise ValueError("action: export или import")
 
@@ -737,9 +737,8 @@ class MusicPlugin(PanelMixin, Plugin):
                              enumerate(versions[:20], start=1))
         if not 1 <= version <= len(versions):
             raise ValueError(f"версии {version} нет (есть 1–{len(versions)})")
-        import json
-        old = Piece.from_json(json.loads(versions[version - 1].read_text("utf-8")))
-        self._save(old)
+        old = self.shelf.read_version(p, versions[version - 1])
+        self._save(old, expect=p.updated)
         return f"возвращена версия {version}\n" + theory.report(old)
 
 def _automation_points(points: str, length: float) -> list[tuple[float, float]]:

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import builtins
 import json
+import os
 import re
 import time
 from dataclasses import asdict, dataclass, field
@@ -285,6 +286,10 @@ def slug(title: str) -> str:
     base = re.sub(r"[^0-9A-Za-zА-Яа-яЁё]+", "-", title.strip().lower()).strip("-")
     return (base or "пьеса")[:48]
 
+class ProjectMismatch(ValueError):
+    """A stale edit cannot be retried against a different score."""
+
+
 class Shelf:
 
     def __init__(self, home: Path):
@@ -314,13 +319,13 @@ class Shelf:
 
     def load(self, piece_id: str) -> Piece:
         path = self.path(piece_id)
-        if not path.exists():
-
-            for piece in self.list():
-                if piece.title.lower() == piece_id.lower() or piece.id == slug(piece_id):
-                    return piece
-            raise ValueError(f"нет такой пьесы: {piece_id}")
-        return Piece.from_json(json.loads(path.read_text("utf-8")))
+        try:
+            data = json.loads(path.read_text("utf-8"))
+        except FileNotFoundError as fault:
+            raise ProjectMismatch(f"нет такой пьесы: {piece_id}") from fault
+        if not isinstance(data, dict) or data.get("id") != piece_id:
+            raise ProjectMismatch("Файл принадлежит другой пьесе")
+        return Piece.from_json(data)
 
     def find(self, name: str) -> Piece:
         try:
@@ -328,17 +333,49 @@ class Shelf:
         except ValueError:
             pass
         low = name.strip().lower()
-        for piece in self.list():
-            if low and (low in piece.title.lower() or low == piece.id):
+        pieces = self.list()
+        for piece in pieces:
+            if low and (piece.title.lower() == low or piece.id.lower() == low):
+                return piece
+        for piece in pieces:
+            if low and low in piece.title.lower():
                 return piece
         raise ValueError(f"нет такой пьесы: {name}")
 
+    def _reserved(self) -> set[str]:
+        """Archived revisions and recovery journals share the live score's namespace."""
+        names: set[str] = set()
+        for directory in (self.history, self.dir / "trash", self.dir / "pending"):
+            if directory.is_symlink():
+                raise ValueError("Ссылка вместо каталога версий пьесы")
+            try:
+                with os.scandir(directory) as entries:
+                    names.update(e.name.partition(".")[0] for e in entries if e.name.endswith(".json"))
+            except FileNotFoundError:
+                continue
+        return names
+
     def new_id(self, title: str) -> str:
         base = slug(title)
+        reserved = self._reserved()
         candidate, n = base, 2
-        while (self.dir / f"{candidate}.json").exists():
+        while candidate in reserved or (self.dir / f"{candidate}.json").exists():
             candidate, n = f"{base}-{n}", n + 1
         return candidate
+
+    def discard(self, piece_id: str) -> None:
+        if self.dir != music_root(self._folder):
+            raise ValueError("Music library path changed")
+        with write_guard(self.dir):
+            self.load(piece_id)
+            trash = self.dir / "trash"
+            if trash.is_symlink():
+                raise ValueError("Ссылка вместо корзины пьес")
+            trash.mkdir(exist_ok=True)
+            dest = trash / f"{piece_id}.{time.time_ns()}.json"
+            if dest.exists() or dest.is_symlink():
+                raise ValueError("Такая копия уже есть в корзине")
+            self.path(piece_id).rename(dest)
 
     def save(self, piece: Piece, expect: float | None = None) -> Piece:
         """Save against the expected revision, skipping the check when expect is None."""
@@ -351,8 +388,17 @@ class Shelf:
             if not isinstance(old, dict) or (previous is not None and old.get("id") != piece.id):
                 raise ValueError("Повреждён файл пьесы")
             at = revision(old.get("updated", 0))
+            if previous is not None and expect == 0 and at > 0:
+                raise ConflictError(at)
+            if "created" in old:
+                created = revision(old["created"])
+                if abs(created - revision(piece.created)) > 1e-6:
+                    raise ProjectMismatch("Черновик относится к другой пьесе")
+                piece.created = created
             if expect is not None and abs(at - revision(expect)) > 1e-6:
                 raise ConflictError(at)
+            if previous is None and piece.id in self._reserved():
+                raise ProjectMismatch("Идентификатор занят архивом или черновиком")
             updated = next_revision(at)
             raw = json.dumps(dict(piece.to_json(), updated=updated), ensure_ascii=False,
                              indent=1, allow_nan=False)
@@ -370,9 +416,18 @@ class Shelf:
 
     def versions(self, piece_id: str) -> builtins.list[Path]:
         self.path(piece_id)
-        if not self.history.exists():
-            return []
+        if self.history.is_symlink():
+            raise ValueError("Ссылка вместо каталога версий пьесы")
         return sorted(self.history.glob(f"{piece_id}.*.json"), reverse=True)
+
+    def read_version(self, current: Piece, path: Path) -> Piece:
+        if path.parent != self.history or self.history.is_symlink() or path.is_symlink():
+            raise ValueError("Недопустимый путь версии пьесы")
+        data = json.loads(path.read_text("utf-8"))
+        if not isinstance(data, dict) or data.get("id") != current.id:
+            raise ProjectMismatch("Версия относится к другой пьесе")
+        data.setdefault("created", current.created)
+        return Piece.from_json(data)
 
 class ConflictError(RuntimeError):
     def __init__(self, current: float):
