@@ -18,7 +18,7 @@ I started building Elysium to bring the tools I use every day on Linux together.
 
 There’s room here for Eliza’s own work, too. Sometimes she shares a drawing and tells me what inspired it. I’ve noticed she’s particularly fond of self-portraits.
 
-You can start with a local model and a conversation in your browser. Add the studios you want. The [Will settings](docs/operations.md#will) let you decide whether Eliza can start a conversation, share a drawing or work on an idea on her own. Created and maintained by **HVOSTOVSKY**.
+You can start with a local model and a conversation in your browser. Add the studios you want. The [Will settings](docs/operations.md#will) let you decide whether Eliza can start a conversation, share a drawing or work on an idea on her own. Created and maintained by **HVOSTOVSKY**. [How I build Elysium with AI](ABOUT.md#english)
 
 <p align="center"><a href="#eliza"><img src="docs/assets/badge-eliza.svg" width="110" alt="Eliza"></a> <a href="#euterpe"><img src="docs/assets/badge-euterpe.svg" width="110" alt="Euterpe"></a> <a href="#irida"><img src="docs/assets/badge-irida.svg" width="110" alt="Irida"></a> <a href="#video"><img src="docs/assets/badge-video.svg" width="110" alt="Video"></a> <a href="#mesh3d"><img src="docs/assets/badge-mesh3d.svg" width="110" alt="3D Studio"></a> <a href="#gamesmith"><img src="docs/assets/badge-gamesmith.svg" width="110" alt="GameSmith"></a> <a href="#gm"><img src="docs/assets/badge-gm.svg" width="110" alt="GM"></a></p>
 

@@ -18,7 +18,7 @@
 
 这个家里也有她自己创作的空间。有时她会主动拿出一幅画，跟我说起灵感的来历。我发现她尤其喜欢画自画像。
 
-可以先接入本地模型，在浏览器里和她聊天，再按需添加工作室。你可以在 [Will 设置](docs/operations.zh.md#will)中决定是否允许她主动交谈、分享画作或独立创作。项目由 **HVOSTOVSKY** 开发和维护。
+可以先接入本地模型，在浏览器里和她聊天，再按需添加工作室。你可以在 [Will 设置](docs/operations.zh.md#will)中决定是否允许她主动交谈、分享画作或独立创作。项目由 **HVOSTOVSKY** 开发和维护。 [我如何与 AI 一起开发 Elysium](ABOUT.md#中文)
 
 <p align="center"><a href="#eliza"><img src="docs/assets/badge-eliza.svg" width="110" alt="Eliza"></a> <a href="#euterpe"><img src="docs/assets/badge-euterpe.svg" width="110" alt="Euterpe"></a> <a href="#irida"><img src="docs/assets/badge-irida.svg" width="110" alt="Irida"></a> <a href="#video"><img src="docs/assets/badge-video.svg" width="110" alt="Video"></a> <a href="#mesh3d"><img src="docs/assets/badge-mesh3d.svg" width="110" alt="3D Studio"></a> <a href="#gamesmith"><img src="docs/assets/badge-gamesmith.svg" width="110" alt="GameSmith"></a> <a href="#gm"><img src="docs/assets/badge-gm.svg" width="110" alt="GM"></a></p>
 

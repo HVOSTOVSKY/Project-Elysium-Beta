@@ -18,7 +18,7 @@ Linux で毎日使う道具をひとつにまとめたくて、Elysium を作り
 
 この家には、エリザ自身が創作を楽しむ場所もあります。ときどき自分から絵を見せて、何をきっかけに描いたのか話してくれます。とりわけ自画像が好きなようです。
 
-まずはローカルモデルをつないでブラウザーで会話できます。スタジオは必要に応じて追加できます。エリザから話しかけるか、絵を見せるか、自分で創作に取り組むかは、[Will の設定](docs/operations.ja.md#will)で選べます。開発者は **HVOSTOVSKY** です。
+まずはローカルモデルをつないでブラウザーで会話できます。スタジオは必要に応じて追加できます。エリザから話しかけるか、絵を見せるか、自分で創作に取り組むかは、[Will の設定](docs/operations.ja.md#will)で選べます。開発者は **HVOSTOVSKY** です。 [AI と一緒に Elysium を開発する方法](ABOUT.md#日本語)
 
 <p align="center"><a href="#eliza"><img src="docs/assets/badge-eliza.svg" width="110" alt="Eliza"></a> <a href="#euterpe"><img src="docs/assets/badge-euterpe.svg" width="110" alt="Euterpe"></a> <a href="#irida"><img src="docs/assets/badge-irida.svg" width="110" alt="Irida"></a> <a href="#video"><img src="docs/assets/badge-video.svg" width="110" alt="Video"></a> <a href="#mesh3d"><img src="docs/assets/badge-mesh3d.svg" width="110" alt="3D Studio"></a> <a href="#gamesmith"><img src="docs/assets/badge-gamesmith.svg" width="110" alt="GameSmith"></a> <a href="#gm"><img src="docs/assets/badge-gm.svg" width="110" alt="GM"></a></p>
 

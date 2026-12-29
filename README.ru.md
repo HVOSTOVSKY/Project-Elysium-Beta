@@ -18,7 +18,7 @@
 
 В этом доме есть место и для её собственных работ. Иногда Элиза сама приносит рисунок и рассказывает, откуда взялась идея. Я заметил, что особенно часто она рисует себя.
 
-Начать можно с локальной модели и разговора в браузере. Студии подключаются по выбору. В настройках [модуля воли](docs/operations.ru.md#will) вы решаете, может ли Элиза первой начать разговор, поделиться рисунком или самостоятельно заняться творчеством. Проект разрабатывает **HVOSTOVSKY**.
+Начать можно с локальной модели и разговора в браузере. Студии подключаются по выбору. В настройках [модуля воли](docs/operations.ru.md#will) вы решаете, может ли Элиза первой начать разговор, поделиться рисунком или самостоятельно заняться творчеством. Проект разрабатывает **HVOSTOVSKY**. [Как я разрабатываю Элизиум вместе с ИИ](ABOUT.md#русский)
 
 <p align="center"><a href="#eliza"><img src="docs/assets/badge-eliza.svg" width="110" alt="Eliza"></a> <a href="#euterpe"><img src="docs/assets/badge-euterpe.svg" width="110" alt="Euterpe"></a> <a href="#irida"><img src="docs/assets/badge-irida.svg" width="110" alt="Irida"></a> <a href="#video"><img src="docs/assets/badge-video.svg" width="110" alt="Video"></a> <a href="#mesh3d"><img src="docs/assets/badge-mesh3d.svg" width="110" alt="3D Studio"></a> <a href="#gamesmith"><img src="docs/assets/badge-gamesmith.svg" width="110" alt="GameSmith"></a> <a href="#gm"><img src="docs/assets/badge-gm.svg" width="110" alt="GM"></a></p>
 
