@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import time
 from pathlib import Path
 from typing import Any
@@ -16,17 +17,19 @@ from .brief import make
 FONTS = ["Onest", "Manrope", "Montserrat", "Playfair Display", "Lora", "Rubik", "Unbounded",
          "Tenor Sans", "Comfortaa", "Raleway", "Oswald", "Cormorant Garamond", "Caveat", "Literata"]
 
-def _renderer() -> tuple[str, bool]:
-    import os
+def _renderer(home: Path | None = None) -> tuple[str, bool]:
     import shutil
 
     from ely.paths import profile_home
 
     if explicit := os.environ.get("ELYSIUM_DESKTOP_RENDERER"):
         return str(Path(explicit).expanduser()), True
-    path = profile_home() / "bin" / ("elysium-desktop.exe" if os.name == "nt" else "elysium-desktop")
-    if path.is_file():
-        return str(path), True
+    folder = (home or profile_home()) / "bin"
+    suffix = ".exe" if os.name == "nt" else ""
+    for name in ("elysium-desktop", "ely-studio"):
+        path = folder / (name + suffix)
+        if path.is_file() and os.access(path, os.X_OK):
+            return str(path), name == "elysium-desktop"
     studio = os.getenv("ELY_STUDIO") or shutil.which("ely-studio")
     return (str(Path(studio).expanduser()) if studio else ""), False
 
@@ -35,12 +38,12 @@ def desktop_binary() -> str:
     return _renderer()[0]
 
 
-def render_png(src: str, out: str) -> bool:
+def render_png(src: str, out: str, *, home: Path | None = None) -> bool:
     """Update the first-frame preview after a successful render."""
     import subprocess
     from tempfile import TemporaryDirectory
 
-    binary, desktop = _renderer()
+    binary, desktop = _renderer(home)
     if not binary:
         return False
     target = Path(out)
@@ -53,7 +56,8 @@ def render_png(src: str, out: str) -> bool:
                 [binary, "--dz-render", src, str(preview), "1"]
                 if desktop else [binary, "--render-design", src, str(preview)]
             )
-            subprocess.run(command, capture_output=True, timeout=90, check=True)
+            env = dict(os.environ, ELY_HOME=str(home)) if home else None
+            subprocess.run(command, capture_output=True, timeout=90, check=True, env=env)
             if preview.is_symlink() or not preview.is_file():
                 return False
             with preview.open("rb") as image:
@@ -231,7 +235,7 @@ class DesignPlugin(Plugin):
         saved = self.docs.publish(doc)
         root = self.docs.root / saved["id"]
         png = str(root / "preview.png")
-        ok = render_png(str(root / "doc.json"), png)
+        ok = render_png(str(root / "doc.json"), png, home=self.home.parent)
         return {"id": saved["id"], "title": title, "summary": got["summary"], "png": png if ok else ""}
 
     def assist(self, llm: Any, data: dict) -> dict:

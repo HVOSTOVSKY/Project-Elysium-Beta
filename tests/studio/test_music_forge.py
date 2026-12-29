@@ -149,7 +149,7 @@ def test_forge_chat_and_panel_share_patch_and_reject_bad_menu(tmp_path, monkeypa
     monkeypatch.setattr(
         native,
         "forge_catalog",
-        lambda _: {
+        lambda _, *, home: {
             "razlom": {
                 "name": "Тартар",
                 "params": rows,

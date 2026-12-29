@@ -149,7 +149,7 @@ class MusicPlugin(PanelMixin, Plugin):
         audio, rate, used = None, RATE, ""
         if not engine and not any(t.instrument == VST and t.notes and not t.mute
                                   for t in piece.tracks):
-            if binary := native.executable():
+            if binary := native.executable(self.home):
                 try:
                     native.render(binary, project, self.home, wav)
                     audio, rate = read_wav(wav, stereo=True)

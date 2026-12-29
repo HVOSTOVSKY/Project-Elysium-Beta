@@ -22,9 +22,12 @@ def test_last_train_sketch(tmp_path, monkeypatch):
     if not binary or not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
         pytest.skip("Requires ELYSIUM_TEST_DAW_BINARY, FFmpeg and ffprobe")
     cfg = prepare(tmp_path, monkeypatch, "local_web music video design studios")
-    monkeypatch.setenv(
-        "ELYSIUM_DESKTOP_RENDERER", str(Path(binary).resolve(strict=True))
-    )
+    other = tmp_path.parent / (tmp_path.name + "-other")
+    renderer = tmp_path / "bin" / ("elysium-desktop.exe" if os.name == "nt" else "elysium-desktop")
+    renderer.parent.mkdir(exist_ok=True)
+    shutil.copy2(binary, renderer)
+    monkeypatch.delenv("ELYSIUM_DESKTOP_RENDERER", raising=False)
+    monkeypatch.setenv("ELY_HOME", str(other))
     with closing(App(cfg)) as app:
         studios = app.registry.plugins["studios"].instance
         video = app.registry.plugins["video"].instance
@@ -67,6 +70,9 @@ def test_last_train_sketch(tmp_path, monkeypatch):
         frames = next(s for s in streams if s["codec_type"] == "video")
         assert (frames["width"], frames["height"]) == (1080, 1080)
         assert all(abs(float(s["duration"]) - result["seconds"]) < 0.1 for s in streams)
+    assert os.environ["ELY_HOME"] == str(other)
+    for folder in ("music", "design", "video"):
+        assert not (other / folder).exists()
 
 
 @pytest.mark.parametrize("relocated", [False, True])

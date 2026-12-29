@@ -55,8 +55,8 @@ def sketch(tmp_path, monkeypatch):
         dest.write_bytes(b"test")
 
     native = NS(
-        executable=lambda: PORTRAIT,
-        forge_catalog=lambda _: {},
+        executable=lambda home: PORTRAIT,
+        forge_catalog=lambda _, *, home: {},
         render=render,
         signal=b"\x00\x40" * 2 + b"\x00\xc0" * 2,
     )
@@ -68,7 +68,7 @@ def sketch(tmp_path, monkeypatch):
     video = NS(sketch_api=lambda: (timeline, _project, probe, export))
     studios._plugin = {"music": music, "design": design, "video": video}.__getitem__
     monkeypatch.setattr(
-        creative, "paint", lambda _b, _d, png: shutil.copyfile(PORTRAIT, png)
+        creative, "paint", lambda _b, _d, png, *, home: shutil.copyfile(PORTRAIT, png)
     )
     cfg = {
         "title": "Облако",

@@ -109,7 +109,7 @@ def for_plugin(plugin):
     if not binary:
         return plugin.ely
     try:
-        plugin._forge = ForgeBank(plugin.home, native.forge_catalog(binary))
+        plugin._forge = ForgeBank(plugin.home, native.forge_catalog(binary, home=plugin.home))
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         raise ValueError(
             f"Не удалось открыть банк Forge. Проверь сборку десктопа: {error}"

@@ -17,11 +17,11 @@ def installed(home: Path) -> Path | None:
     return None
 
 
-def executable() -> Path | None:
+def executable(home: Path | None = None) -> Path | None:
     from ely.paths import profile_home
     if explicit := os.getenv("ELYSIUM_DESKTOP_RENDERER"):
         return Path(explicit).expanduser()
-    if binary := installed(profile_home()):
+    if binary := installed(home or profile_home()):
         return binary
     if studio := os.getenv("ELY_STUDIO"):
         return Path(studio).expanduser()
@@ -56,9 +56,11 @@ def render(binary: Path, project, home: Path, output: Path) -> None:
         raise ValueError(proc.stderr.strip()[-400:] or "нет WAV от движка десктопа")
 
 
-def forge_catalog(binary: Path) -> dict:
+def forge_catalog(binary: Path, *, home: Path | None = None) -> dict:
     env = {key: value for key, value in os.environ.items()
            if key not in {"DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "ELY_LOUD_ID"}}
+    if home is not None:
+        env["ELY_HOME"] = str(home)
     result = subprocess.run([str(binary), "--forge-catalog"], capture_output=True, text=True,
                             env=env, timeout=25, check=True)
     catalog = json.loads(result.stdout)

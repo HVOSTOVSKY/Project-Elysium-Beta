@@ -68,10 +68,11 @@ def test_will_design_makes_a_document_and_a_picture() -> None:
 
     with TemporaryDirectory() as raw:
         plug = DesignPlugin.__new__(DesignPlugin)
-        plug.docs = Docs(Path(raw))
+        plug.home = Path(raw) / "design"
+        plug.docs = Docs(plug.home)
         plug.log = SimpleNamespace(info=lambda *a: None, warning=lambda *a: None)
         rendered = []
-        with patch("modules.studio.design.plugin.render_png", side_effect=lambda src, out: rendered.append(out) or True):
+        with patch("modules.studio.design.plugin.render_png", side_effect=lambda src, out, *, home: rendered.append(out) or True):
             got = plug.compose(LLM(), "Обложка: Сумерки над рекой", "post",
                                "Сделай обложку для моей пьесы «Сумерки над рекой»: тихо, вечер, вода.")
         doc = plug.docs.get(got["id"])

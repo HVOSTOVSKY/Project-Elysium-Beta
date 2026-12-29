@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import shutil
 import subprocess
 import threading
@@ -44,9 +45,10 @@ def validate(title, style, bpm, seed, subject, feedback, narration):
     if feedback and not subject.strip():
         raise ValueError("Для уточнения рисунка повтори сюжет")
 
-def paint(binary, doc, png):
+def paint(binary, doc, png, *, home: Path):
     subprocess.run(
         [str(binary), "--dz-render", str(doc), str(png), "1"],
+        env=dict(os.environ, ELY_HOME=str(home)),
         capture_output=True,
         check=True,
         timeout=100,
@@ -181,12 +183,12 @@ class Session:
         self.stage("music", "compose")
         music = self.s._plugin("music")
         native, arrangement = music.sketch_api()
-        binary = native.executable()
+        binary = native.executable(self.s.home)
         if not binary or not binary.is_file():
             raise ValueError("Не найден рендер Эвтерпы")
         self.s._folder("music")
         piece = arrangement(
-            "sketch-" + job, title, style, bpm, seed, native.forge_catalog(binary)
+            "sketch-" + job, title, style, bpm, seed, native.forge_catalog(binary, home=self.s.home)
         )
         folder = self.s._folder("music/renders")
         folder.mkdir(parents=True, exist_ok=True)
@@ -238,7 +240,7 @@ class Session:
         root = docs.root / doc["id"]
         preview = root / "preview.png"
         self.write(document=doc["id"])
-        paint(binary, root / "doc.json", preview)
+        paint(binary, root / "doc.json", preview, home=self.s.home)
         approved = describe("design", preview)
         self.write(cover=approved.id)
         self.outcome(True)
@@ -265,7 +267,7 @@ class Session:
                 raw = self.folder / f"shot{i}.json"
                 atomic_write(raw, json.dumps(variant, ensure_ascii=False))
                 png = raw.with_suffix(".png")
-                paint(binary, raw, png)
+                paint(binary, raw, png, home=self.s.home)
                 frames.append(png)
             voice = None
             if cfg["narration"].strip():
