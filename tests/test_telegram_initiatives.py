@@ -501,3 +501,33 @@ def test_panel_only_accounts_for_an_accepted_drawing(owner, monkeypatch, job):
     if not job:
         assert will.mood["social"] == before["social"]
         assert will.mood["opener_at"] == before["opener_at"]
+
+
+@pytest.mark.parametrize("owner", ["telegram will local_web"], indirect=True)
+def test_will_remembers_only_linked_panel_episodes_and_respects_mood_pin(owner):
+    from plugins.will import activity
+
+    t, will = owner
+    panel = will._web()
+    assert panel.set_unified(True)["unified"]
+    store = t.chat.app.store
+    for session, scope in (("web-local", "tg:72"), ("web-local", "tg:73"), ("other", "tg:72")):
+        store.open_session(session, scope=scope)
+        store.add_episode(session, "cranes", "paper", scope=scope, sentiment="positive")
+    store.db.execute("UPDATE episodes SET created=CASE WHEN scope='tg:72' AND session_id='web-local' THEN 2000 ELSE 1000 END")
+    assert not activity.memory(will, 1500)
+    assert activity.memory(will, 2500)[0] == "cranes"
+    affect = Mock(enabled=True)
+    will._affect = lambda: affect
+    will._affect_snapshot()
+    affect.snapshot.assert_called_with("default")
+    t.rich.tg.mood_chat = "72"
+    will._affect_snapshot()
+    affect.snapshot.assert_called_with("telegram:72")
+    t.rich.tg.owner_work_chat = ""
+    assert not activity.memory(will, 2500)
+    will._affect_snapshot()
+    affect.snapshot.assert_called_with("default")
+    t.rich.tg.owner_work_chat = "72"
+    panel.set_unified(False)
+    assert not activity.memory(will, 2500)

@@ -1,7 +1,7 @@
 """Owner presence and private material for autonomous activity."""
 
 from ely.core.panel_session import start_id
-from ely.core.personal import owner_chat_id
+from ely.core.personal import owner_chat_id, pinned_chat
 from ely.core.scope import current_role, current_scope
 from ely.core.store import GAME_MARK
 
@@ -52,6 +52,18 @@ def shared_panel(will):
     if room and queue.panel_link(room):
         return f"tg:{room}"
     return None
+
+
+def mood_scope(will):
+    """Read only the effective linked owner mood, without migrating other chats."""
+    scope = shared_panel(will)
+    if not scope:
+        return "default"
+    channel = will._tg()
+    if getattr(will.app.registry, "channels", {}).get("telegram") is not channel:
+        return "default"
+    pinned = pinned_chat(channel, "mood_chat")
+    return pinned if pinned == scope.replace("tg:", "telegram:", 1) else "default"
 
 
 def owner_messages(scopes, shared=None):
@@ -139,9 +151,10 @@ def recent_topics(will):
 def memory(will, before):
     scopes = will.owner_scopes()
     marks = ",".join("?" for _ in scopes)
+    linked = shared_panel(will)
     return will.app.store.db.execute(
         "SELECT title,why,created FROM episodes WHERE sentiment='positive' "
-        f"AND scope IN ({marks}) AND session_id NOT LIKE ? AND created < ? "
-        "ORDER BY RANDOM() LIMIT 1",
-        (*scopes, _GAME, before),
+        f"AND (scope IN ({marks}) OR (session_id='web-local' AND scope=?)) "
+        "AND session_id NOT LIKE ? AND created < ? ORDER BY RANDOM() LIMIT 1",
+        (*scopes, linked, _GAME, before),
     ).fetchone()

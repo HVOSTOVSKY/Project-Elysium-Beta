@@ -268,7 +268,7 @@ class WillPlugin(Body, LearningProjects, ArtTime, MusicTime, Pastimes, Plugin):
                 or not hasattr(plug, "snapshot"):
             return None
         try:
-            return plug.snapshot("default")
+            return plug.snapshot(activity.mood_scope(self))
         except Exception as fault:                          # noqa: BLE001 - Initiative also works without mood tracking
             quiet.warn(_log, "plugin._affect_snapshot: %s", fault)
             return None
