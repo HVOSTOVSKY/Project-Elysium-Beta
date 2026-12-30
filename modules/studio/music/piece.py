@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import builtins
 import json
+import math
 import os
 import re
 import time
@@ -37,6 +38,33 @@ class Note:
     def end(self) -> float:
         return self.start + self.dur
 
+def _freeze_reference(value: object) -> dict | None:
+    """Keep the cache key, never the location of a previous profile."""
+    if not isinstance(value, dict):
+        return None
+    path, beats = value.get("path"), value.get("beats")
+    if not isinstance(path, str) or "\0" in path:
+        return None
+    if isinstance(beats, bool) or not isinstance(beats, (int, float)):
+        return None
+    try:
+        if beats <= 0 or not math.isfinite(beats):
+            return None
+    except OverflowError:
+        return None
+    path = path.replace("\\", "/")
+    directory, _, name = path.rpartition("/")
+    if any(part in (".", "..") for part in path.split("/")):
+        return None
+    if directory != "cache/freeze" and not (
+        re.match(r"^(?:[A-Za-z]:)?/", directory) and directory.endswith("/cache/freeze")
+    ):
+        return None
+    if not re.fullmatch(r"(?:[^\W_]|-)*-ch[0-9]+-[0-9]+\.wav", name):
+        return None
+    return {"path": f"cache/freeze/{name}", "beats": beats}
+
+
 @dataclass
 class Track:
     name: str
@@ -58,6 +86,7 @@ class Track:
     cut_by: int = 0
     group: str = ""
     sampler: dict = field(default_factory=dict)
+    frozen: dict | None = None
 
     def sorted(self) -> list[Note]:
         return sorted(self.notes, key=lambda n: (n.start, n.pitch))
@@ -83,6 +112,7 @@ class Piece:
     rack: dict = field(default_factory=dict)
     created: float = field(default_factory=time.time)
     updated: float = field(default_factory=time.time)
+    key_lock: bool | None = None
 
     @property
     def bar_len(self) -> float:
@@ -246,6 +276,12 @@ class Piece:
     def to_json(self) -> dict:
         data = asdict(self)
         data["meter"] = list(self.meter)
+        if not isinstance(self.key_lock, bool):
+            del data["key_lock"]
+        for track in data["tracks"]:
+            frozen = _freeze_reference(track.pop("frozen"))
+            if frozen is not None:
+                track["frozen"] = frozen
         return data
 
     @classmethod
@@ -264,13 +300,15 @@ class Piece:
                         fx=dict(t.get("fx") or {}), vst=dict(t.get("vst") or {}),
                         ely=dict(t.get("ely") or {}), insert=int(t.get("insert") or 0),
                         cut=int(t.get("cut") or 0), cut_by=int(t.get("cut_by") or 0),
-                        group=str(t.get("group") or ""), sampler=dict(t.get("sampler") or {}))
+                        group=str(t.get("group") or ""), sampler=dict(t.get("sampler") or {}),
+                        frozen=_freeze_reference(t.get("frozen")))
                   for t in data.get("tracks", [])]
         meter = data.get("meter") or [4, 4]
         return cls(id=data["id"], title=data.get("title", data["id"]),
                    tempo=float(data.get("tempo", 96)),
                    meter=(int(meter[0]), int(meter[1])),
                    key=data.get("key", "C"), tracks=tracks,
+                   key_lock=data.get("key_lock") if isinstance(data.get("key_lock"), bool) else None,
                    notes_text=data.get("notes_text", ""),
                    author=data.get("author", "Элиза"),
                    clips=[dict(c) for c in data.get("clips") or [] if isinstance(c, dict)],

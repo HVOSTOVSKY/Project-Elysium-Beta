@@ -245,6 +245,8 @@ class PanelMixin:
             old = self.shelf.load(str(raw.get("id") or ""))
             raw.setdefault("author", old.author)
             raw.setdefault("created", old.created)
+            if raw.get("key") == old.key:
+                raw.setdefault("key_lock", old.key_lock)
             piece = Piece.from_json(raw)
             self.shelf.save(piece, expect=float(data["expect"])
                             if data.get("expect") is not None else None)
@@ -264,6 +266,8 @@ class PanelMixin:
                       key=old.key, notes_text=old.notes_text, author=old.author,
                       created=old.created)
         notation.parse(str(data.get("abc") or ""), fresh)
+        if fresh.key == old.key:
+            fresh.key_lock = old.key_lock
 
         for t in fresh.tracks:
             before = old.track(t.name)

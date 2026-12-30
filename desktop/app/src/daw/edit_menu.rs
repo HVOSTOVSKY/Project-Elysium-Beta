@@ -429,6 +429,14 @@ pub(super) fn menu_pick(app: &AppWindow, i: usize) {
                         let res = crate::daw::freeze::render(&snapshot, ch);
                         let _ = weak.upgrade_in_event_loop(move |app| match res {
                             Ok((path, beats)) => {
+                                if !app.get_music_piece().open {
+                                    return;
+                                }
+                                if st(|state| state.work.is_some())
+                                    || !freeze_target(&snapshot, &PIECE.lock().unwrap()["piece"], ch)
+                                {
+                                    return crate::toast(&app, "Проект изменился. Заморозка не применена.", true);
+                                }
                                 change(&app, |q| crate::daw::freeze::mark(q, ch, &path, beats));
                                 crate::toast(&app, "Канал заморожен: играет WAV, синт не считается. «Разморозить» вернёт правку.", false);
                             }
@@ -948,5 +956,34 @@ pub(super) fn menu_pick(app: &AppWindow, i: usize) {
                 q["tracks"][ch]["patch"][key]["table"] = json!(t);
             });
         }
+    }
+}
+
+
+fn freeze_target(snapshot: &Value, current: &Value, ch: usize) -> bool {
+    current["tracks"].get(ch).is_some_and(Value::is_object) && same_piece(snapshot, current)
+}
+
+#[test]
+fn freeze_target_allows_only_the_same_score_and_save_acknowledgements() {
+    let snapshot = json!({
+        "id": "demo", "created": 1, "updated": 2,
+        "tracks": [{"name": "Bass"}, {"name": "Lead"}],
+        "patterns": [{"notes": [{"track": 0, "pitch": 48}]}]
+    });
+    let mut current = snapshot.clone();
+    current["updated"] = json!(3);
+    assert!(freeze_target(&snapshot, &current, 0));
+    assert!(!freeze_target(&snapshot, &current, 2));
+    for (field, value) in [
+        ("id", json!("other")),
+        ("created", json!(9)),
+        ("tracks", json!([])),
+        ("tracks", json!([{"name": "Lead"}, {"name": "Bass"}])),
+        ("patterns", json!([{"notes": [{"track": 0, "pitch": 50}]}])),
+    ] {
+        let mut edited = current.clone();
+        edited[field] = value;
+        assert!(!freeze_target(&snapshot, &edited, 0), "{field}");
     }
 }

@@ -1223,11 +1223,15 @@ pub(crate) fn music_root() -> std::path::PathBuf {
 }
 
 pub fn sample(rel: &str) -> Option<Arc<Sample>> {
-    static SAMPLES: super::file_cache::Files<Sample> = super::file_cache::Files::new();
     if rel.is_empty() {
         return None;
     }
-    SAMPLES.get(&samples_root().join(rel), |p| read_wav(p).ok())
+    sample_file(&samples_root().join(rel))
+}
+
+pub(super) fn sample_file(path: &std::path::Path) -> Option<Arc<Sample>> {
+    static SAMPLES: super::file_cache::Files<Sample> = super::file_cache::Files::new();
+    SAMPLES.get(path, |p| read_wav(p).ok())
 }
 
 #[cfg(test)]
