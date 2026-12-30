@@ -238,3 +238,37 @@ def test_damaged_optional_fields_do_not_break_journal_panel(reflections, unsafe)
     panel = will.panel()
     encoded = json.dumps(panel, ensure_ascii=False, allow_nan=False).encode("utf-8")
     assert json.loads(encoded)["diary"] == [{"day": "2026-12-03", "text": "legacy"}, entry]
+
+
+@pytest.mark.parametrize("broken", [
+    b'{"title":"unfinished', b'{"title":"\xff"}', b'{"title":"\\udcff"}',
+    b'{"title":{"notes":"private"}}', b'{"world":["private"]}', b"[" * 2000 + b"]" * 2000,
+    b'{"title":"   "}', b'{"title":0}', b"null",
+])
+def test_unreadable_campaign_does_not_block_the_evening(reflections, broken):
+    from plugins.will.diary import campaign_totals, day_bounds, material
+
+    will, store, _ = reflections
+    day = "2026-12-02"
+    start, end = day_bounds(day)
+    db = store.db
+    db.execute("CREATE TABLE gm_campaign(scope, campaign, revision, world)")
+    db.execute("CREATE TABLE gm_activity(scope, campaign, revision, ts)")
+    for scope, game, raw in [
+        ("default", "bay", broken), ("default", "rail", b'{"title":"Station"}'),
+        ("default", "old", b'{"world":"Island"}'), ("guest", "bay", b'{"title":"private"}'),
+    ]:
+        db.execute("INSERT INTO gm_campaign VALUES(?,?,1,CAST(? AS TEXT))", (scope, game, raw))
+        db.execute("INSERT INTO gm_activity VALUES(?,?,1,?)", (scope, game, start + 1))
+    db.execute("INSERT INTO gm_activity VALUES('default','rail',2,?)", (start + 2,))
+    db.execute("INSERT INTO gm_activity VALUES('default','rail',3,?)", (end,))
+    counts = campaign_totals(store, ["default"], start, end)
+    assert dict(counts) == {"Station": 2, "Island": 1, "bay": 1}
+    assert tuple(counts[0]) == ("Station", 2)
+    summary = material(store, will.mood, day, ["default"])
+    assert "private" not in summary and "«Station» · 2" in summary and "«bay» · 1" in summary
+    assert db.execute("SELECT CAST(world AS BLOB) FROM gm_campaign "
+                      "WHERE scope='default' AND campaign='bay'").fetchone()[0] == broken
+    db.execute("""UPDATE gm_campaign SET world='{"title":"Harbour"}'
+                  WHERE scope='default' AND campaign='bay'""")
+    assert "«Harbour» · 1" in material(store, will.mood, day, ["default"])

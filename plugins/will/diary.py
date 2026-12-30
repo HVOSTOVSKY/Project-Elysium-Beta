@@ -154,14 +154,30 @@ def campaign_totals(store, owner_scopes, start, end):
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name='gm_activity'"
     ).fetchone():
         return []
-    marks=",".join("?" for _ in owner_scopes)
-    return store.db.execute(
-        "SELECT COALESCE(NULLIF(json_extract(c.world,'$.title'),''),json_extract(c.world,'$.world'),c.campaign),COUNT(*) "
-        "FROM gm_activity a JOIN gm_campaign c USING(scope,campaign) "
-        f"WHERE a.scope IN ({marks}) AND a.ts>=? AND a.ts<? "
-        "GROUP BY a.scope,a.campaign ORDER BY MAX(a.ts) DESC LIMIT 4",
-        (*owner_scopes,start,end)
+    marks = ",".join("?" for _ in owner_scopes)
+    # Count turns from the ledger even when a save no longer has a readable title.
+    # SQLite can accept invalid UTF-8 in a JSON string, so decode labels per row.
+    rows = store.db.execute(
+        f"""SELECT c.campaign, COUNT(*),
+                   CAST(CASE WHEN json_valid(c.world) THEN COALESCE(
+                       CASE WHEN json_type(c.world, '$.title') = 'text'
+                            THEN NULLIF(TRIM(json_extract(c.world, '$.title')), '') END,
+                       CASE WHEN json_type(c.world, '$.world') = 'text'
+                            THEN json_extract(c.world, '$.world') END
+                   ) END AS BLOB)
+            FROM gm_activity a JOIN gm_campaign c USING(scope, campaign)
+            WHERE a.scope IN ({marks}) AND a.ts >= ? AND a.ts < ?
+            GROUP BY a.scope, a.campaign ORDER BY MAX(a.ts) DESC LIMIT 4""",
+        (*owner_scopes, start, end),
     ).fetchall()
+    totals = []
+    for key, count, raw in rows:
+        try:
+            title = raw.decode("utf-8").strip() if raw else ""
+        except UnicodeDecodeError:
+            title = ""
+        totals.append((title or key, count))
+    return totals
 
 
 def material(store, mood: dict, day: str, owner_scopes: list[str], lab=None,
