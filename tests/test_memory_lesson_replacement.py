@@ -66,7 +66,7 @@ def test_interrupted_replacement_preserves_active_version(lesson, tmp_path, stat
 
 
 @pytest.mark.parametrize("mode", ["checker", "owner"])
-@pytest.mark.parametrize("damage", ["absent", "guest", "invalid", "object", "empty", "mixed", "duplicated"])
+@pytest.mark.parametrize("damage", ["absent", "guest", "invalid", "deep", "object", "empty", "mixed", "duplicated"])
 def test_cannot_accept_an_incomplete_evidence_list(lesson, tmp_path, damage, mode):
     db, old, refs = lesson
     new = db.propose("default", "catalog", "replacement", "", refs)
@@ -76,7 +76,8 @@ def test_cannot_accept_an_incomplete_evidence_list(lesson, tmp_path, damage, mod
         elif damage == "guest":
             db.db.execute("UPDATE learning_observations SET scope='guest' WHERE id=?", (refs[1],))
         else:
-            raw = {"invalid": "{", "object": json.dumps({refs[0]: 1}), "empty": "[]",
+            raw = {"invalid": "{", "deep": "[" * 5000 + "]" * 5000,
+                   "object": json.dumps({refs[0]: 1}), "empty": "[]",
                    "mixed": json.dumps([refs[0], None]), "duplicated": json.dumps([refs[0]] * 2)}[damage]
             db.db.execute("UPDATE learning_lessons SET evidence=? WHERE id=?", (raw, new))
     before = [db.get(old), db.get(new)]
@@ -119,3 +120,36 @@ def test_checker_sees_unique_sources_in_proposal_order(lesson):
     assert db.get(old)["status"] == "superseded"
     assert db.review(new, "default", accept=False, source="owner:removed")
     assert db.get(new)["status"] == "retired"
+
+
+@pytest.mark.parametrize("damage", ["{", "null", '{"checker":"training"}', '[null,1,"missing"]', "deep"])
+def test_training_check_skips_unreadable_history(lesson, tmp_path, damage):
+    db, _, _ = lesson
+    checker = "coding-dedupe-training-v1"
+    proof = [{"checker": checker, "code_hash": "trained"}]
+
+    def record(key, scope="default", status="validated"):
+        return db.observe(Outcome(key, scope, "desk", key, None, "coding", status,
+                                  proof, "Practice", "", 1))
+
+    broken = record("broken")
+    raw = "[" * 5000 + "]" * 5000 if damage == "deep" else damage
+    with db.db.transaction():
+        db.db.execute("UPDATE learning_observations SET evidence=? WHERE id=?", (raw, broken))
+    record("failed", status="failed")
+    record("foreign", scope="other")
+    assert not db.coding_trained("default", checker, "trained")
+    good = record("successful")
+    with db.db.transaction():
+        db.db.execute("UPDATE learning_observations SET processed=1 WHERE id=?", (good,))
+
+    store = Store(tmp_path / "learning.db")
+    try:
+        history = Learning(store)
+        assert history.coding_trained("default", checker, "trained")
+        assert not history.coding_trained("default", checker, "different")
+        assert not history.coding_trained("default", "coding-api-training-v1", "trained")
+        assert history.db.execute(
+            "SELECT evidence FROM learning_observations WHERE id=?", (broken,)).fetchone()[0] == raw
+    finally:
+        store.db.close()

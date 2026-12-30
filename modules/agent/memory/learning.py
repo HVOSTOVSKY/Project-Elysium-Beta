@@ -40,6 +40,15 @@ def situation_score(query: str, trigger: str) -> float:
     return len(wanted & found) / len(wanted) if wanted else 0.
 
 
+def _evidence_list(raw: str) -> list | None:
+    """Preserve the distinction between an empty list and unreadable evidence."""
+    try:
+        value = json.loads(raw)
+    except (ValueError, TypeError, RecursionError):
+        return None
+    return value if isinstance(value, list) else None
+
+
 class _IncompleteDecision(Exception):
     """A skipped write must roll back the entire lesson decision."""
 
@@ -104,8 +113,12 @@ class Learning:
     def coding_trained(self, scope: str, checker: str, code_hash: str) -> bool:
         rows = self.db.execute("SELECT evidence FROM learning_observations WHERE scope=? "
                                "AND kind='coding' AND status='validated'", (scope,))
-        return any(item.get('checker') == checker and item.get('code_hash') == code_hash
-                   for row in rows for item in json.loads(row['evidence']))
+        for row in rows:
+            for item in _evidence_list(row['evidence']) or ():
+                if (isinstance(item, dict) and item.get('checker') == checker
+                        and item.get('code_hash') == code_hash):
+                    return True
+        return False
 
     def get(self, lesson_id: int) -> dict:
         row = self.db.execute('SELECT * FROM learning_lessons WHERE id=?', (lesson_id,)).fetchone()
@@ -176,11 +189,8 @@ class Learning:
                 allowed = ('candidate',) if accept else ('candidate', 'validated')
                 if not lesson or lesson['scope'] != scope or lesson['status'] not in allowed:
                     return False
-                try:
-                    evidence = json.loads(lesson['evidence'])
-                except (ValueError, TypeError):
-                    return False
-                if not isinstance(evidence, list):
+                evidence = _evidence_list(lesson['evidence'])
+                if evidence is None:
                     return False
                 now = time.time()
                 if accept:
