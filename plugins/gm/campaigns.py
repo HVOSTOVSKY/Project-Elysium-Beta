@@ -903,6 +903,13 @@ def _advance(old, raw, lines, player_text=None):
         habits.extend(hero_habits.run(state, "перед выходом", labels=lines["routines"]))
     departures = visits.expire(party, lines["visits"])
     daily.routines(state, party.total())
+    # Money moves at the end of the action. Close elapsed days against the
+    # previous balances first, even if settlement produces no news.
+    settled = None
+    if party.day > start // 1440 + 1 and (
+        verb in bank.OPERATIONS or verb in ("borrow", "rent", "leavehome")
+    ):
+        settled = life.tick(party, start, lines["finance"], lines["education"])
     if post:
         outcome = feed.perform(party, post, lines["social"])
     elif show:
@@ -1159,7 +1166,9 @@ def _advance(old, raw, lines, player_text=None):
         news.extend(competition.tick(party, start, lines["social"]))
     news.extend(feed.milestone(party, level, lines["social"]))
     news.extend(world_events.crises(party, lines["crises"]))
-    news.extend(life.tick(party, start, lines["finance"], lines["education"]))
+    if settled is None:
+        settled = life.tick(party, start, lines["finance"], lines["education"])
+    news.extend(settled)
     if practice := school.visit(party, verb, lines["education"]):
         news.append(practice)
     career.visit(party, verb, lines["finance"])

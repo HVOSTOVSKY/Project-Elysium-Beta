@@ -202,6 +202,8 @@ def move(party, verb, amount):
             raise ValueError("excess payment")
         s["debt"] -= amount
         spend(party, amount, verb)
+        if not s["debt"]:
+            s.pop("loan", None)
     elif available(party) and verb == "deposit" and s["coins"] >= amount:
         s["coins"] -= amount
         deposit(party, s["name"], amount)

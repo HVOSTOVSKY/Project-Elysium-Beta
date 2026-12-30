@@ -192,3 +192,69 @@ def test_tick_dates_each_day_and_charges_shared_interest_only_once(game, shared)
     ]
     # Each 2% charge rounds down independently on 1000, 1020 and 1040.
     assert world["debt"] == 1060
+
+
+@pytest.mark.parametrize(
+    "setup,command,expected",
+    [
+        ((), "deposit 10", [("deposit", 10)]),
+        ((), "bank_loan 1000", [("bank_loan", 1000)]),
+        (("deposit 10",), "withdraw 10", [("savings", 1), ("withdraw", 10)]),
+        (("bank_loan 100",), "repay 100", [("savings", 1), ("interest", -2), ("repay", -100)]),
+        (("deposit 10",), "bank_to_purse 10", [("savings", 1), ("bank_to_purse", -10)]),
+        (("purse_in 10",), "purse_to_bank 10", [("purse_to_bank", 10)]),
+    ],
+)
+def test_bank_action_crossing_midnight_settles_the_previous_balance(game, setup, command, expected):
+    game.gm_hero("bay", "two", "Jo")
+    for prep in setup:
+        move(game, prep)
+    before = move(game, "wait 23:59")
+    moved = move(game, command)
+    rows = moved["payments"][len(before.get("payments", [])):]
+    assert [(r["reason"], r["amount"]) for r in rows] == expected
+    assert [r["time"] for r in rows] == [1440] * (len(rows) - 1) + [1454]
+    if command == "repay 100":
+        assert moved["debt"] == 2
+    game.rewind("bay", moved["revision"])
+    assert state(game).get("payments") == before.get("payments")
+    move(game, "wait 1m", "Jo")
+    split = move(game, command)
+    assert split["coins"] == moved["coins"]
+    assert split["simulation"]["account"] == moved["simulation"]["account"]
+    assert split.get("debt") == moved.get("debt")
+    assert split.get("family_cash") == moved.get("family_cash")
+    assert split["payments"][:-1] == moved["payments"][:-1]
+
+
+def test_rent_and_interest_precede_the_tenants_withdrawal(game):
+    game.gm_hero("bay", "two", "Jo")
+    game.panel_action("bay", state(game)["revision"], "system_toggle", {"name": "needs"})
+    move(game, "bank_loan 1000", "Jo")
+    home = move(game, "rent центр|квартира", "Jo")["home"]
+    for _ in range(6):
+        move(game, "wait 24")
+    move(game, "wait 23:59")
+    before = state(game, "Jo")
+    # A withdrawal that rent makes unaffordable cannot commit part of the day.
+    move(game, f"withdraw {before['simulation']['account']}", "Jo", reject=True)
+    assert state(game, "Jo") == before
+    result = move(game, "withdraw 1", "Jo")
+    assert result["home"]["due"] == home["due"] + 7
+    midnight = (home["due"] - 1) * 1440
+    assert [(r["time"], r["reason"]) for r in result["payments"][-4:]] == [
+        (midnight, "savings"), (midnight, "rent"), (midnight, "interest"),
+        (midnight + 14, "withdraw"),
+    ]
+
+
+def test_loan_paid_in_full_at_midnight_does_not_leave_an_open_contract(game):
+    move(game, "bank_loan 100")
+    move(game, "wait 23:45")
+    result = move(game, "repay 102")
+    assert Party(result).total() == 1440
+    assert [(row["reason"], row["amount"]) for row in result["payments"][-3:]] == [
+        ("savings", 1), ("interest", -2), ("repay", -102),
+    ]
+    assert result["debt"] == 0 and not result.get("loan")
+    assert move(game, "bank_loan 20")["debt"] == 20
