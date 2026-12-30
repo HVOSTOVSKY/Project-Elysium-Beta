@@ -45,20 +45,39 @@ class SQLiteConnection:
 
     @staticmethod
     def _busy(error: sqlite3.Error) -> bool:
-        text = str(error).lower()
-        return "locked" in text or "busy" in text
+        code = getattr(error, "sqlite_errorcode", None)
+        if code is None:
+            return str(error).lower() in ("database is locked", "database is busy")
+        # A stale WAL snapshot needs a new transaction, not another statement.
+        return code in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_BUSY_RECOVERY)
 
     def _with_retry(self, fn):
-        """Retry briefly when another connection holds the database lock."""
+        """Share the configured wait budget between SQLite and early retries."""
+        started = time.monotonic()
         attempt = 0
-        while True:
-            try:
-                return fn()
-            except sqlite3.OperationalError as error:
-                if not self._busy(error) or attempt >= len(self.RETRY_DELAYS):
-                    raise
-                time.sleep(self.RETRY_DELAYS[attempt])
-                attempt += 1
+        original = None
+        try:
+            while True:
+                try:
+                    return fn()
+                except sqlite3.OperationalError as error:
+                    if not self._busy(error) or attempt >= len(self.RETRY_DELAYS):
+                        raise
+                    if original is None:
+                        original = self._conn.execute("PRAGMA busy_timeout").fetchone()[0]
+                    delay = self.RETRY_DELAYS[attempt]
+                    deadline = started + original / 1000
+                    if time.monotonic() + delay >= deadline:
+                        raise
+                    time.sleep(delay)
+                    remaining = int((deadline - time.monotonic()) * 1000)
+                    if remaining <= 0:
+                        raise
+                    self._conn.execute(f"PRAGMA busy_timeout={remaining}")
+                    attempt += 1
+        finally:
+            if attempt:
+                self._conn.execute(f"PRAGMA busy_timeout={original}")
 
     def _take(self) -> None:
         """Acquire the lock and log the holder when a wait runs long."""
@@ -121,7 +140,8 @@ class SQLiteConnection:
 
     def executescript(self, sql: str) -> None:
         with self._locked():
-            self._with_retry(lambda: self._conn.executescript(sql))
+            # SQLite may have committed a prefix before the failing statement.
+            self._conn.executescript(sql)
 
     def commit(self) -> None:
         with self._locked():
