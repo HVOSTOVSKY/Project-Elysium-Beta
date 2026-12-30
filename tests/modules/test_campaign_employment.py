@@ -343,3 +343,51 @@ def test_catalogue_hiring_preserves_the_displayed_location(tmp_path, lang, title
         job = act(gm, command)["job"]
         assert job["name"] == title and job["site"] == site
         assert act(gm, "travel " + site)["location"] == site
+
+
+@pytest.mark.parametrize(
+    "locale, hours",
+    [
+        ("ru", "Каждый день 15:00–17:00"),
+        ("en", "every day 15-17"),
+        ("ja", "毎日 15:00〜17:00"),
+        ("zh", "每天15:00到17:00"),
+    ],
+)
+def test_daily_income_window_survives_transfer_reopen_and_undo(tmp_path, locale, hours):
+    report = restore(tmp_path, [contract("Seminar", hours, 120, "доход")])
+    assert report["incomes"] == 1
+    with opened(tmp_path, locale) as gm:
+        first = act(gm, "wait 24")
+        assert first["coins"] == 130
+        assert first["payments"][-1]["time"] == 900
+        act(gm, "wait 24", "Kai")
+        second = view(gm)
+        assert second["coins"] == 250
+        assert [row["time"] for row in second["payments"]] == [900, 2340]
+    with opened(tmp_path, locale) as gm:
+        assert view(gm)["payments"] == second["payments"]
+        gm.rewind("bay", second["revision"])
+        assert view(gm)["payments"] == first["payments"]
+        assert act(gm, "wait 24")["payments"] == second["payments"]
+
+
+def test_explicit_daily_schedule_does_not_inherit_weekdays():
+    from plugins.gm import timetable
+
+    plan = timetable.parse("будни утро — Док, день — Порт, каждый день 18-21 — Дом")
+    assert [timetable.window(key).group for key in plan] == ["weekday", "weekday", "all"]
+    assert timetable.window("every day").length == timetable.DAY
+    assert timetable.window("день 5 15-17").number == 5
+    assert timetable.window("daily 22-6").length == 480
+    for bad in ("daily 25-26", "every day 15:70-17", "каждый день 7", "毎日25-28", "每天9点半"):
+        with pytest.raises(ValueError):
+            timetable.window(bad)
+
+
+def test_older_routine_keys_with_inherited_group_still_open():
+    from plugins.gm import timetable
+
+    # Earlier versions prefixed subsequent all-day items with the preceding group.
+    assert timetable.window("weekday каждый день") == timetable.window("будни")
+    assert timetable.window("weekend каждый день") == timetable.window("выходные")

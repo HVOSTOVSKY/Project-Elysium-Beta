@@ -42,6 +42,7 @@ PARTS = {
 SPAN = re.compile(
     r"(?:с\s*)?(\d{1,2})(?:[:.](\d\d))?\s*(?:[-–—〜~到]|до|to)\s*(\d{1,2})(?:[:.](\d\d))?$"
 )
+DAILY = re.compile(r"^(?:(?:каждый день|ежедневно|every day|daily)(?:\s+|$)|(?:毎日|每天)\s*)")
 SPECIFIC = re.compile(r"^(?:(?:день|day)\s*(\d{1,6})|第(\d{1,6})天|(\d{1,6})日目)\s*")
 SPLIT = re.compile(r"\s+[—–-]\s+|[:：]\s+|\s*=\s*")
 UNTIMED = re.compile(r"(.*?\d\s*[-–]\s*\d{1,2}(?:[:.]\d\d)?)\s+(.+)")
@@ -82,7 +83,9 @@ def minute(hour, minutes, *, end=False):
 def window(key):
     key = " ".join(key.casefold().replace("ё", "е").split())
     kind, number = "all", 0
-    if match := SPECIFIC.match(key):
+    if match := DAILY.match(key):
+        key = key[match.end() :] or "daily"
+    elif match := SPECIFIC.match(key):
         kind, number = "date", int(next(x for x in match.groups() if x))
         if not number:
             raise ValueError("invalid day")
@@ -143,7 +146,7 @@ def parse(raw):
             key, task, span = record(piece)
             if span.group in {"weekday", "weekend"}:
                 group = span.group
-            elif span.group != "all":
+            elif span.group != "all" or DAILY.match(key):
                 group = ""
             elif group:
                 key = group + " " + key
