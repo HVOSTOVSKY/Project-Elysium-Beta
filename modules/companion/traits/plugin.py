@@ -20,6 +20,8 @@ KINDS = ("preference", "decision", "principle")
 KIND_RU = {"preference": "предпочтение", "decision": "решение",
            "principle": "принцип"}
 
+SOURCE_RU = {"human": "человек", "panel": "вручную через панель", "self": "я сама"}
+
 IMPERATIVE = ("представь, что ты", "представь что ты", "будь", "стань",
               "с этого момента ты", "теперь ты всегда",
               "act as if", "pretend to be")
@@ -113,7 +115,7 @@ class TraitsPlugin(Plugin):
                     "%d.%m.%Y", time.localtime(float(row.get("created") or 0))) \
                     if row.get("created") else "?"
                 origin = str(row.get("origin") or "").strip()
-                who = "человек" if str(row.get("source")) == "human" else "я сама"
+                who = SOURCE_RU.get(str(row.get("source")), "автор не указан")
                 retired = ""
                 if status == "retired" and row.get("retired_at"):
                     retired = time.strftime(" (отменена %d.%m.%Y)",
@@ -128,8 +130,8 @@ class TraitsPlugin(Plugin):
                          "(trait_retire).")
         return "\n".join(lines)
 
-    @tool("Record a grounded trait observation. Kind may be preference, decision, principle or "
-          "memory. Include the episode when known.", risk=Risk.WRITE)
+    @tool("Record a grounded trait. Explain the specific conversation or event in origin. "
+          f"Choose kind from {', '.join(KINDS)}. Include episode_id when known.", risk=Risk.WRITE)
     def trait_note(self, text: str, kind: str = "preference",
                    origin: str = "", episode_id: int = 0) -> str:
         if not self.enabled:
@@ -244,7 +246,16 @@ class TraitsPlugin(Plugin):
         if not rows:
             return
         heading = tr(profile_locale(self._require_context().cfg), "prompt.traits")
-        lines = [f"- {r['kind']} · {r['text']}" for r in reversed(rows)]
+        lines = []
+        for row in reversed(rows):
+            source = row.get("source")
+            if source in ("human", "panel"):
+                marker = " [user-provided]"
+            elif source == "self":
+                marker = ""
+            else:
+                marker = " [source unknown]"
+            lines.append(f"- {row['kind']}{marker} · {row['text']}")
         ev.data.setdefault("chunks", []).append("\n".join([heading, *lines]))
 
     @staticmethod
