@@ -20,6 +20,7 @@ from ely.core import quiet
 from ely.core.heavy import holder
 from ely.core.http import get_json, get_ok
 from ely.core.llm import LLM
+from ely.core.studio_store import atomic_write
 from ely.kernel import Context, Manifest, Plugin, Risk, tool
 from ely.kernel.config import configured_profile
 from ely.providers import managed_server
@@ -50,26 +51,41 @@ class ModelsPlugin(Plugin):
 
         self.lost: str = ""
         self._control_id = secrets.token_hex(16)
-        if self.statefile.exists() and self.local_controls():
-            previous = self.statefile.read_text(encoding="utf-8").strip()
-            prof = self.profiles.get(previous)
+        if self.local_controls() and (previous := self._saved_profile()):
+            prof = self.profiles[previous]
             if not self.alive():
                 self.lost = previous
-            elif prof and self.ready(prof.alias):
+            elif self.ready(prof.alias):
                 self.current = previous
                 self.cfg.model.name = prof.alias
                 self.cfg.model.ctx = prof.ctx
                 self.client.use_profile(prof)
 
+    def _saved_profile(self) -> str:
+        """A stale or unreadable launch hint must not disable local model controls."""
+        try:
+            saved = self.statefile.read_text(encoding="utf-8").strip()
+        except FileNotFoundError:
+            return ""
+        except (OSError, UnicodeError) as fault:
+            quiet.warn(_log, "Cannot read the current model marker: %s", type(fault).__name__)
+            return ""
+        resolved = configured_profile(saved, self.profiles)
+        coder = (getattr(self.cfg, "router", None) or {}).get("coder_profile")
+        return resolved if resolved != coder else ""
+
     def _remember_profile(self, profile: str) -> None:
         try:
-            self.statefile.write_text(profile, encoding="utf-8")
-        except OSError:
-            pass
+            atomic_write(self.statefile, profile)
+        except (OSError, ValueError) as fault:
+            quiet.warn(_log, "Cannot save the current model marker: %s", fault)
 
     def _forget_profile(self) -> None:
-        self.statefile.unlink(missing_ok=True)
         self.lost = ""
+        try:
+            self.statefile.unlink(missing_ok=True)
+        except OSError as fault:
+            quiet.warn(_log, "Cannot remove the current model marker: %s", fault)
 
     def expected_profile(self) -> str:
 
@@ -288,24 +304,31 @@ class ModelsPlugin(Plugin):
             self.logfile.replace(self.logfile.with_name(self.logfile.name + ".1"))
         fh = self.logfile.open("a", encoding="utf-8")
         try:
+            log_start = os.fstat(fh.fileno())
             self.proc = subprocess.Popen(cmd, stdout=fh, stderr=subprocess.STDOUT,
                                          start_new_session=True)
         finally:
             fh.close()
-        self.pidfile.write_text(str(self.proc.pid))
+        try:
+            atomic_write(self.pidfile, str(self.proc.pid))
+        except (OSError, ValueError) as error:
+            self.log.warning("Cannot publish model PID: %s", error)
+            return self._abort_launch("не удалось сохранить PID", published=False)
 
         deadline = time.time() + 600
         while time.time() < deadline:
             if self.proc.poll() is not None:
 
-                tail = self._log_tail()
-                self.pidfile.unlink(missing_ok=True)
+                tail = self._log_tail(log_start)
+                self._remove_pid(self.proc.pid)
                 self.proc = None
                 busy = "couldn't bind" in tail or "Address already in use" in tail
                 hint = ("\nПорт занят другим llama-server. Найди его: "
                         "ss -ltnp | grep 8000 — и останови." if busy else "")
                 return f"ОШИБКА: llama-server упал при запуске.{hint}\n{tail}"
             if self.ready(prof.alias):
+                if self.proc.poll() is not None:
+                    continue
                 self.current = profile
                 self.lost = ""
                 self._remember_profile(profile)
@@ -318,6 +341,22 @@ class ModelsPlugin(Plugin):
                 return f"модель «{profile}» поднята за {spent} с"
             time.sleep(3)
 
+        return self._abort_launch("модель не поднялась за 10 минут")
+
+    def _remove_pid(self, pid: int) -> None:
+        """An old process must not clear another launch's marker."""
+        try:
+            if self.pidfile.is_symlink() or not self.pidfile.is_file():
+                return
+            with self.pidfile.open("rb") as marker:
+                matches = marker.read(32) == str(pid).encode("ascii")
+            if matches:
+                self.pidfile.unlink(missing_ok=True)
+        except OSError as fault:
+            quiet.warn(_log, "Cannot remove the model PID marker: %s", fault)
+
+    def _abort_launch(self, reason: str, *, published: bool = True) -> str:
+        """Stop only the process created by the failed startup."""
         process = self.proc
         if process is not None and process.poll() is None:
             try:
@@ -333,10 +372,11 @@ class ModelsPlugin(Plugin):
             except OSError as fault:
                 self.log.warning("Остановка загрузки не удалась: %s", fault)
             if process.poll() is None:
-                return f"ОШИБКА: модель не загрузилась, процесс {process.pid} ещё работает"
+                return f"ОШИБКА: {reason}, процесс {process.pid} ещё работает"
         self.proc = None
-        self.pidfile.unlink(missing_ok=True)
-        return "ОШИБКА: модель не поднялась за 10 минут, процесс остановлен; смотри лог"
+        if published and process is not None:
+            self._remove_pid(process.pid)
+        return f"ОШИБКА: {reason}, процесс остановлен. См. журнал запуска."
 
     def wait_until_ready(self, deadline: float) -> bool:
         """Wait only for a startup already known to the supervisor."""
@@ -356,16 +396,14 @@ class ModelsPlugin(Plugin):
 
         if self.current:
             return self.current
-        if self.statefile.exists():
-            saved = self.statefile.read_text(encoding="utf-8").strip()
-            if saved in self.profiles:
-                return saved
-        router = str((getattr(self.cfg, "router", None) or {})
-                     .get("chat_profile") or "")
-        if resolved := configured_profile(router, self.profiles):
+        if saved := self._saved_profile():
+            return saved
+        router = getattr(self.cfg, "router", None) or {}
+        coder = router.get("coder_profile")
+        resolved = configured_profile(router.get("chat_profile"), self.profiles)
+        if resolved and resolved != coder:
             return resolved
-
-        return next(iter(self.profiles), "")
+        return next((name for name in self.profiles if name != coder), "")
 
     def server_pid(self) -> int | None:
         """Identify the owner of the configured port without trusting stale PID files."""
@@ -480,7 +518,7 @@ class ModelsPlugin(Plugin):
 
         self._wait_vram_free()
 
-        self.pidfile.unlink(missing_ok=True)
+        self._remove_pid(pid)
         self._after_stop(resume)
         self._require_context().bus.emit("model.down", reason=reason, planned=planned)
         free = self.free_vram_mb()
@@ -636,10 +674,19 @@ class ModelsPlugin(Plugin):
                 "/etc/systemd/system/user@.service.d/ и перелогиниться",
                 soft // 2**20, need // 2**20)
 
-    def _log_tail(self, n: int = 25) -> str:
-        if not self.logfile.exists():
-            return "(лог пуст)"
-        return "\n".join(self.logfile.read_text(errors="replace").splitlines()[-n:])
+    def _log_tail(self, start: os.stat_result, n: int = 25) -> str:
+        """Only include bytes appended by the current launch."""
+        try:
+            with self.logfile.open("rb") as log:
+                end = os.fstat(log.fileno())
+                if not os.path.samestat(start, end) or end.st_size <= start.st_size:
+                    return "(лог пуст)"
+                size = min(end.st_size - start.st_size, 16_384)
+                log.seek(end.st_size - size)
+                lines = log.read(size).decode("utf-8", errors="replace").splitlines()
+        except OSError:
+            return "(лог недоступен)"
+        return "\n".join(lines[-n:]) or "(лог пуст)"
 
 import json
 
