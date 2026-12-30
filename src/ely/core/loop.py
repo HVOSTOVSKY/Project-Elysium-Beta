@@ -26,6 +26,7 @@ from .causality import add_causal_episode, appraisal_for
 from .context import ContextManager
 from .http import HTTPError
 from .initiative import initiative_turn
+from .journal_edit import pending, reconcile
 from .llm import LLMError, Reply
 from .panel_history import record_turn
 from .panel_session import journal_name, restore_panel
@@ -218,6 +219,8 @@ class Agent:
         self.abort.clear()
         self._accepting_notes = True
         try:
+            if self._journal_pending():
+                self.resume_from_journal()
             with initiative_turn(self, text):
                 return self._ask_owned(text, preset=preset, images=images)
         finally:
@@ -1500,7 +1503,14 @@ class Agent:
             used += cost
         return wider
 
+    def _journal_pending(self) -> bool:
+        from .store import is_game_session
+        return is_game_session(self.history_id) and pending(self.store.db, self.history_id) is not None
+
     def resume_from_journal(self, limit: int | None = None) -> int:
+        if self._journal_pending():
+            reconcile(self.store.db, self.journal)
+            self.messages = []
 
         limit = self.cfg.agent.resume_last if limit is None else limit
         if self.history_id == "web-local":
@@ -1531,5 +1541,6 @@ class Agent:
 
     def close(self) -> None:
         self.bus.off(self._subscription_owner)
-        self.journal.complete()
+        if not self._journal_pending():
+            self.journal.complete()
         self.bus.emit("session.end", session=self.session_id)
