@@ -1,5 +1,6 @@
 """Exercise outgoing messages through the installed panel and Telegram plugin."""
 
+from threading import Event
 from unittest.mock import Mock
 
 import pytest
@@ -25,9 +26,14 @@ def test_reconnecting_same_owner_drops_old_progress_files_and_answer(
     report.parent.mkdir(exist_ok=True)
     report.write_text("{}")
 
+    disconnected, resume, reconnected = Event(), Event(), Event()
+
     def reconnect(*args, **kwargs):
-        panel.set_unified(False)
-        panel.set_unified(True)
+        assert not panel.set_unified(False)["unified"]
+        disconnected.set()
+        assert resume.wait(12)
+        assert panel.set_unified(True)["unified"]
+        reconnected.set()
         panel._agent.notify(
             "work_progress", {"work_id": 7, "sequence": 1, "text": "Old"}
         )
@@ -35,7 +41,15 @@ def test_reconnecting_same_owner_drops_old_progress_files_and_answer(
         return Reply(content="Private mix", finish="stop")
 
     model.side_effect = reconnect
-    result = wait_for_web_reply(panel, panel.chat_send("Old question")["job"])
+    job = panel.chat_send("Old question")["job"]
+    try:
+        assert disconnected.wait(12)
+        with pytest.raises(ValueError, match="нет такого хода"):
+            panel.chat_job(job)
+    finally:
+        resume.set()
+    assert reconnected.wait(12)
+    result = wait_for_web_reply(panel, job)
     assert result["text"] == "Private mix"
     assert not tg.bot.send_file.called
     assert not tg.bot.send.called
