@@ -14,6 +14,16 @@ Baseline commit `9273772` contains the public Linux checkpoint accepted at the e
 | Extension compatibility | Run identical fixtures against the shared API and the extended build. Compare state and events after each turn. Keep private fixtures and adapters outside the public package. | In progress |
 | Release gate | Run the full packaged test suite, native checks and installation scenarios. Record failures and skips by platform and distinguish simulated services from live runs. | In progress |
 
+## Release comics
+
+For each major public update, add a short chapter to *One More Fix*. Pick features that give people a new way to work or play with Eliza. Keep routine fixes and internal changes in the written release notes.
+
+1. Reproduce each story on the public build. Record the build, the scenario and its test in the release checklist. Use fictional projects and conversations.
+2. Give one character a goal. Show the snag, let the character try the feature and end on a joke. Add a short caption explaining what the reader can try.
+3. Keep previous issue numbers stable. Append the chapter to the contents in English, Russian, Japanese and Simplified Chinese. Adapt each punchline to its language.
+4. Check the art, lettering and navigation on a phone and desktop. Update the four README links, counts and file sizes. Link the chapter from the release notes alongside the full list of changes.
+5. Compare all four PDFs in the source archive with the reviewed copies. After publication, follow the download link in each README and verify its checksum.
+
 ## Evidence
 
 - Imagine now checks the explicit image generator path, then the configured ComfyUI working directory, then the profile engine directory. A model library is never taken as permission to run code from its parent. The regression is covered by `tests/test_studio_metrics.py::test_imagine_reuses_configured_comfy_workdir`.
