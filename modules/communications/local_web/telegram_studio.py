@@ -55,12 +55,18 @@ def _bundle_rows(value: Any) -> list:
         rows.append(clean)
     return rows
 
+ASSIST_FIELDS: dict[str, Callable[[Any], Any]] = {
+    "ask": _text(2000), "prompt": _text(6000), "model": _text(200), "loras": _text(2000),
+}
+
 FIELDS: dict[str, dict[str, Callable[[Any], Any]]] = {
     "catalog": {}, "techniques": {}, "installed": {},
     "job": {"job": _text(40)},
     "gallery": {"offset": _int, "limit": lambda v: max(1, min(60, _int(v))),
                 "by": _one_of("", "чат", "студия", "учёба", "ComfyUI")},
-    "assist": {"ask": _text(2000), "prompt": _text(6000), "model": _text(200), "loras": _text(2000)},
+    "assist": ASSIST_FIELDS,
+    "assist_start": {**ASSIST_FIELDS, "job": _text(33)},
+    "assist_status": {"job": _text(33)},
     "browse": {"kind": _one_of(*KINDS), "base": _text(40), "period": _text(12), "sort": _text(30),
                "query": _text(80), "cursor": _text(200)},
     "feed": {"image_id": _int, "sort": _text(30), "period": _text(12), "nsfw": _one_of("None", "Soft", "Mature", "X"),
@@ -125,12 +131,7 @@ class TelegramStudio:
         elif action == "gallery_delete":
             task = {"action": action, "path": str(self._own_picture(auth, str(data.get("path") or "")))}
         else:
-            if action == "assist_start":
-                fields = {**FIELDS["assist"], "job": _text(33)}
-            elif action == "assist_status":
-                fields = {"job": _text(33)}
-            else:
-                fields = FIELDS.get(action)
+            fields = FIELDS.get(action)
             if fields is None:
                 raise ValueError(f"нет действия «{action[:30]}»")
             task = {"action": action}

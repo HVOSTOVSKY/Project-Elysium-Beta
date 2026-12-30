@@ -110,3 +110,28 @@ def test_prompt_failure_retry_and_expiry(monkeypatch):
     now = time.monotonic()
     monkeypatch.setattr(time, "monotonic", lambda: now + 7200)
     assert send(web, key="b", op="status") == {"state": "missing"}
+
+
+def test_prompt_status_forwards_only_the_authenticated_ticket():
+    web = TelegramStudio()
+    web._imagine_call = lambda task: task
+    actor = web._scope_of({"user": {"id": 72}})
+    request = {"ask": "Sea", "model": "M", "prompt": "dusk", "_actor": "fake"}
+    assert send(web, op="status", **request) == {
+        "action": "assist_status",
+        "job": "a" * 32,
+        "_actor": actor,
+    }
+    assert send(web, owner=False, **request) == {
+        "action": "assist_start",
+        "job": "a" * 32,
+        "ask": "Sea",
+        "model": "M",
+        "prompt": "dusk",
+        "_actor": actor,
+        "_scope": actor,
+    }
+    with pytest.raises(ValueError):
+        send(web, op="unknown")
+    with pytest.raises(PermissionError):
+        send(web, owner=False, op="unknown")
