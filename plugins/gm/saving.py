@@ -115,6 +115,11 @@ def _valid_history(history, turn, *, restore):
     return True
 
 
+class _StaleSnapshot(ValueError):
+    def __init__(self):
+        super().__init__("stale")
+
+
 class SaveBusy(ValueError):
     def __init__(self):
         super().__init__("save_busy")
@@ -126,8 +131,11 @@ def saving(db, label):
         with db.busy_limit(400), db.transaction(label) as transaction:
             yield transaction
     except sqlite3.OperationalError as exc:
-        code = getattr(exc, "sqlite_errorcode", 0) & 255
-        if code not in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+        code = getattr(exc, "sqlite_errorcode", 0)
+        # A concurrent WAL commit invalidates the reader's conditional write.
+        if code == sqlite3.SQLITE_BUSY_SNAPSHOT and label in {"gm.sheet", "gm.turn", "gm.rewind"}:
+            raise _StaleSnapshot() from exc
+        if (code & 255) not in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
             raise
         raise SaveBusy() from exc
 
@@ -137,7 +145,7 @@ def json_write(fn):
     def call(*args, **kwargs):
         try:
             return fn(*args, **kwargs)
-        except SaveBusy:
-            return json.dumps({"error": "save_busy"})
+        except (_StaleSnapshot, SaveBusy) as exc:
+            return json.dumps({"error": str(exc)})
 
     return call

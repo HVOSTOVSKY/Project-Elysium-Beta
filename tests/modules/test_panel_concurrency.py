@@ -1,5 +1,7 @@
 """A stale panel must not change a newer save even during a nested operation."""
 
+from contextlib import nullcontext
+
 import pytest
 from test_campaign_employment import opened, restore, view
 
@@ -40,6 +42,15 @@ def test_concurrent_panel_actions(tmp_path, monkeypatch, action, data):
 
 @pytest.mark.parametrize("op", ["sheet", "turn", "undo"])
 def test_late_scene_must_survive_a_stale_write(tmp_path, monkeypatch, op):
+    _late_scene(tmp_path, monkeypatch, op, nested=False)
+
+
+@pytest.mark.parametrize("op", ["sheet", "turn", "undo"])
+def test_late_scene_survives_in_a_caller_transaction(tmp_path, monkeypatch, op):
+    _late_scene(tmp_path, monkeypatch, op, nested=True)
+
+
+def _late_scene(tmp_path, monkeypatch, op, *, nested):
     import json
 
     from ely.core.scope import current_scope
@@ -64,14 +75,15 @@ def test_late_scene_must_survive_a_stale_write(tmp_path, monkeypatch, op):
             return original(sql, params)
 
         monkeypatch.setattr(first.db, "execute", interleave)
-        if op == "turn":
-            assert json.loads(first.gm_act("bay", "wait 1m", revision)).get("error") == "stale"
-        else:
-            with pytest.raises(ValueError, match="stale"):
-                if op == "sheet":
-                    first.panel_action("bay", revision, "mirror", {"on": False})
-                else:
-                    first.rewind("bay", revision)
+        with first.db.transaction("client") if nested else nullcontext():
+            if op == "turn":
+                assert json.loads(first.gm_act("bay", "wait 1m", revision)).get("error") == "stale"
+            else:
+                with pytest.raises(ValueError, match="stale"):
+                    if op == "sheet":
+                        first.panel_action("bay", revision, "mirror", {"on": False})
+                    else:
+                        first.rewind("bay", revision)
         assert writes == [1]
         assert first._read("bay") == second._read("bay") == current
         assert first.can_undo("bay", revision)
