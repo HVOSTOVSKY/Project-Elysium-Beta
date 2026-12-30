@@ -43,14 +43,19 @@ def valid_proposal(data) -> bool:
 
 def documented_result(row: dict) -> bool:
     """A stored observation can support a draft, never approve it."""
-    if row['status'] not in ('validated', 'failed') or not row['summary'].strip():
+    summary = row.get('summary')
+    if (row.get('status') not in ('validated', 'failed')
+            or not isinstance(summary, str) or not summary.strip()
+            or not isinstance(row.get('next_step', ''), str)):
         return False
     try:
-        records = json.loads(row['evidence'])
-    except (TypeError, ValueError):
+        records = json.loads(row.get('evidence', ''))
+    except (TypeError, ValueError, RecursionError):
         return False
     return isinstance(records, list) and any(
-        isinstance(item, dict) and (item.get('ref') or item.get('checker')) for item in records)
+        isinstance(value, str) and value.strip()
+        for item in records if isinstance(item, dict)
+        for value in (item.get('ref'), item.get('checker')))
 
 
 class StudyLinkChanged(Exception):

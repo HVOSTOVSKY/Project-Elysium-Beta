@@ -156,3 +156,41 @@ def test_collected_evidence_does_not_consume_a_research_request(project):
     assert will.run_learning_step(key, now=102)["failures"] == 0
     assert calls == ["rule"]
     assert memory.db.execute("SELECT status FROM learning_lessons").fetchone()[0] == "candidate"
+
+
+@pytest.mark.parametrize("proof", [
+    {"ref": "   "}, {"ref": True}, {"ref": ["s:turn"]}, {"checker": 1}, {"checker": "   "},
+])
+def test_empty_or_malformed_proof_cannot_skip_research(project, proof):
+    will, memory, key, calls, _ = project
+    memory.db.execute("UPDATE learning_observations SET evidence=? WHERE scope='default'",
+                      (json.dumps([proof]),))
+    memory.db.commit()
+    assert will.run_learning_step(key, now=101)["failures"] == 0
+    assert calls == ["research"]
+
+
+def test_shared_observations_skip_broken_rows_without_consuming_them(project):
+    from plugins.will.learning_projects import shared_observations
+
+    _, memory, _, calls, _ = project
+    room = "tg:27"
+
+    def add(key, evidence, session="web-local"):
+        return memory.observe(Outcome(str(key), room, session, "turn", None, "tool", "failed",
+                                      evidence, "Cache file missing", "Check file", key))
+
+    for n in range(12):
+        add(n, [{"ref": "  "}, {"checker": False}])
+    add(12, [{"ref": "unrelated"}], "other-session")
+    for n, (column, value) in enumerate([
+        ("summary", b"not text"), ("next_step", b"not text"),
+        ("evidence", "[" * 2000 + "]" * 2000),
+    ], 13):
+        key = add(n, [{"ref": "s:turn"}])
+        memory.db.execute(f"UPDATE learning_observations SET {column}=? WHERE id=?", (value, key))
+    memory.db.commit()
+    valid = [add(16, [{"ref": "s:turn"}]), add(17, [{"checker": "artifact-format-v1"}])]
+    assert [row["id"] for row in shared_observations(memory, room, "web-local")] == valid
+    assert len(memory.pending(room, limit=50)) == 18
+    assert not calls
