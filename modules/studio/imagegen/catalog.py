@@ -11,6 +11,7 @@ from ely.kernel import Risk, tool
 
 from .choose import catalogue, plan, split_loras
 from .civitai import CivitaiMixin
+from .paths import library_paths
 from .registry import Entry, Registry
 from .studio import StudioMixin
 
@@ -23,11 +24,34 @@ SLIDER_HOWTO = ("Слайдер — LoRA-инструмент, а не стил�
 
 _scan_lock = threading.Lock()
 
+def _order_duplicates(entries: list[Entry], roots: tuple[Path, ...]) -> None:
+    """Resolve equal filenames in library order without moving unrelated entries."""
+    positions: dict[tuple[str, str], list[int]] = {}
+    for index, entry in enumerate(entries):
+        kind = "model" if entry.kind in ("checkpoints", "diffusion_models") else entry.kind
+        positions.setdefault((kind, entry.name.casefold()), []).append(index)
+
+    def rank(entry: Entry):
+        path = Path(entry.path)
+        for index, root in enumerate(roots):
+            if path.is_relative_to(root / entry.kind):
+                return index, len(path.parts), str(path)
+        return len(roots), 0, ""
+
+    for indices in positions.values():
+        if len(indices) > 1:
+            ordered = sorted((entries[i] for i in indices), key=rank)
+            for index, entry in zip(indices, ordered, strict=True):
+                entries[index] = entry
+
+
 class CatalogMixin(CivitaiMixin, StudioMixin):
 
     dir: Path
     log: logging.Logger
     registry: Registry
+    _requested_checkpoint: str = ""
+    default_checkpoint: str = ""
 
     if TYPE_CHECKING:
         def _allow_nsfw(self, scope: str = "") -> bool: ...
@@ -145,7 +169,18 @@ class CatalogMixin(CivitaiMixin, StudioMixin):
         with _scan_lock:
             return self._publish_registry()
 
-    def _publish_registry(self, folders: set[Path] | None = None) -> int:
+    def _arrange_registry(self, registry: Registry, scanned: tuple[Path, ...] = ()) -> str:
+        roots = library_paths(self._roots())
+        _order_duplicates(registry.entries, roots or scanned)
+        if self._requested_checkpoint:
+            try:
+                return registry.include_checkpoint(roots, self._requested_checkpoint)
+            except (OSError, ValueError, RuntimeError) as error:
+                self.log.warning("Could not register the configured checkpoint: %s", error)
+        return ""
+
+    def _publish_registry(self, folders: set[Path] | None = None,
+                          scanned: tuple[Path, ...] = ()) -> int:
         from . import qwen21
 
         raw = self.dir / "raw"
@@ -154,14 +189,18 @@ class CatalogMixin(CivitaiMixin, StudioMixin):
             raw / "files.jsonl", raw / "civitai-models.jsonl",
             raw / "civitai-loras.jsonl", cards=raw / "cards.jsonl")
         if folders is not None:
+            # A partial scan cannot restore old metadata for an unvisited library.
+            fresh.entries = [e for e in fresh.entries if Path(e.path).parent in folders]
             known = {entry.path for entry in fresh.entries}
             fresh.entries.extend(entry for entry in self.registry.entries if entry.path not in known)
         qwen21.register(fresh, self._roots())
         if folders is not None:
             fresh.forget_missing({p for p in folders if p.is_dir()}, save=False)
+        checkpoint = self._arrange_registry(fresh, scanned)
         if fresh.entries or folders is not None:
             fresh.save()
             self.registry.entries = fresh.entries
+            self.default_checkpoint = checkpoint
         return len(self.registry.entries)
 
     @tool("Rescan local image assets and refresh registry entries.", risk=Risk.WRITE)
@@ -174,19 +213,17 @@ class CatalogMixin(CivitaiMixin, StudioMixin):
             return self._rescan(limit, roots)
 
     def _rescan(self, limit: int, roots: list[str] | None) -> str:
-        from .scan import KINDS, Scanner
-        where = self._roots() if roots is None else roots
+        from .scan import Scanner
+        where = library_paths(self._roots() if roots is None else roots)
         if not where:
             return ("не задано, где искать модели. Пропиши в ely.toml:\n"
                     "[imagegen]\nroots = [\"/путь/к/ComfyUI/models\"]")
-        folders = {Path(root) / kind for root in where for kind in KINDS
-                   if (Path(root) / kind).is_dir()}
-        if not folders:
-            return "Папки моделей недоступны. Реестр сохранён без изменений."
         scanner = Scanner(self.dir.parent, where,
                           on_progress=lambda t: self.log.info("скан: %s", t))
         stats = scanner.scan(limit=limit)
-        total = self._publish_registry(folders)
+        if not scanner.scanned_dirs:
+            return "Папки моделей недоступны. Реестр сохранён без изменений."
+        total = self._publish_registry(scanner.scanned_dirs, where)
         parts = [f"{k}: {v}" for k, v in stats.items() if v]
         if not parts:
             return f"новых файлов нет, в реестре {total}"

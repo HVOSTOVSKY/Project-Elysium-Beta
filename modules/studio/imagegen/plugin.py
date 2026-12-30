@@ -145,16 +145,15 @@ class ImagegenPlugin(SelectionMixin, CatalogMixin):
         self.registry = Registry(self.dir / "registry.json")
         from . import qwen21
         self.registry.load()
-        self.default_checkpoint = ""
         section = self._section()
         self.default_backend = "imagine" if section.get("backend") == "imagine" else "comfy"
         requested = section.get("checkpoint") or getattr(ctx.cfg, "comfyui", {}).get("checkpoint")
-        if isinstance(requested, str) and requested.lower().endswith(".safetensors"):
-            try:
-                self.default_checkpoint = self.registry.include_checkpoint(self._roots(), requested)
-            except (OSError, ValueError, RuntimeError) as error:
-                self.log.warning("Could not register the configured checkpoint: %s", error)
+        self._requested_checkpoint = (
+            requested if isinstance(requested, str) and requested.lower().endswith(".safetensors")
+            else ""
+        )
         qwen21.register(self.registry, self._roots())
+        self.default_checkpoint = self._arrange_registry(self.registry)
         count = len(self.registry.entries)
         self._bundle_store()
         self.log.info("реестр картинок: %d записей", count)

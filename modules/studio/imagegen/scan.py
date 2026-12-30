@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 import re
 import struct
 import tempfile
@@ -15,7 +16,10 @@ from pathlib import Path
 
 from ely.core import quiet
 
+from .paths import file_present, library_paths
+
 _log = logging.getLogger("ely.imagegen.scan")
+_is_junction = getattr(os.path, "isjunction", lambda _: False)
 
 USER_AGENT = "Elysium/0.1 (image registry)"
 API = "https://civitai.com/api/v1"
@@ -81,7 +85,8 @@ class Scanner:
         self.dir = Path(home) / "imagegen"
         self.raw = self.dir / "raw"
         self.raw.mkdir(parents=True, exist_ok=True)
-        self.roots = [Path(r) for r in roots]
+        self.roots = library_paths([str(r) for r in roots])
+        self.scanned_dirs: set[Path] = set()
         self.cache_path = self.dir / "hash-cache.json"
         self.say = on_progress or (lambda text: None)
         try:
@@ -102,7 +107,7 @@ class Scanner:
         seen = set()
         broken = 0
         if path.exists():
-            for line in path.read_text(encoding="utf-8").splitlines():
+            for line in path.read_bytes().splitlines():
                 try:
                     row = json.loads(line)
                     seen.add((row[key], row.get("version")) if key == "path" else row[key])
@@ -116,20 +121,40 @@ class Scanner:
         return seen
 
     def _append(self, name: str, record: dict) -> None:
-        with (self.raw / name).open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+        payload = json.dumps(record, ensure_ascii=False).encode("utf-8") + b"\n"
+        with (self.raw / name).open("a+b") as handle:
+            # Leave an interrupted record untouched and start a new JSON line.
+            if handle.tell():
+                handle.seek(-1, os.SEEK_END)
+                if handle.read(1) != b"\n":
+                    payload = b"\n" + payload
+            handle.write(payload)
+
+    def _online_lookup(self, path: Path, kind: str) -> bool:
+        """Keep external hash queries limited to the original flat layout."""
+        return path.suffix == ".safetensors" and any(
+            path.parent == root / kind for root in self.roots
+        )
 
     def files(self) -> list[tuple[Path, str]]:
+        self.scanned_dirs.clear()
         found: list[tuple[Path, str]] = []
         for root in self.roots:
             for kind in KINDS:
-                folder = root / kind
-                if not folder.is_dir():
-                    continue
-                for path in sorted(folder.glob("*.safetensors")):
-                    if path.is_file():
-                        found.append((path, kind))
-        return list(dict.fromkeys(found))
+                for parent, dirs, names in os.walk(root / kind, followlinks=False):
+                    base = Path(parent)
+                    self.scanned_dirs.add(base)
+                    dirs[:] = sorted(d for d in dirs if not d.startswith(".")
+                                     and not _is_junction(base / d))
+                    for name in sorted(names):
+                        path = base / name
+                        if path.suffix.lower() not in (".safetensors", ".sft"):
+                            continue
+                        if not self._online_lookup(path, kind) and path.is_symlink():
+                            continue
+                        if file_present(path):
+                            found.append((path, kind))
+        return found
 
     def scan(self, limit: int = 0) -> dict:
 
@@ -137,45 +162,63 @@ class Scanner:
         done_cards = self._known("cards.jsonl", "modelId")
         stats = {"новых": 0, "опознано": 0, "не найдено": 0, "карточек": 0,
                  "осталось": 0}
-        pending = [(p, k) for p, k in self.files() if (str(p), _version(p)) not in done_paths]
-        if limit and len(pending) > limit:
-            stats["осталось"] = len(pending) - limit
-            pending = pending[:limit]
-
-        for path, kind in pending:
+        for path, kind in self.files():
+            try:
+                if (str(path), _version(path)) in done_paths:
+                    continue
+                if limit > 0 and stats["новых"] >= limit:
+                    stats["осталось"] += 1
+                    continue
+                size = path.stat().st_size
+                self.say(f"{path.name} ({size / 2**30:.1f} ГБ)")
+                digest = sha256(path, self.cache)
+            except OSError as error:
+                self.say(f"Файл недоступен: {path} ({error})")
+                stats["осталось"] += 1
+                continue
             stats["новых"] += 1
-            self.say(f"{path.name} ({path.stat().st_size / 2**30:.1f} ГБ)")
-            digest = sha256(path, self.cache)
             with tempfile.TemporaryDirectory(dir=self.dir) as temp:
                 tmp = Path(temp) / self.cache_path.name
                 tmp.write_text(json.dumps(self.cache), encoding="utf-8")
                 tmp.replace(self.cache_path)
-            data = by_hash(digest)
+            online = self._online_lookup(path, kind)
+            data = by_hash(digest) if online else {}
             if not isinstance(data, dict):
                 data = {"_error": "неверный ответ каталога"}
             meta = local_meta(path)
             version = self.cache[str(path)]["version"]
-            if _version(path) != version:
-                self.say(f"Файл изменён во время сканирования: {path}")
+            try:
+                size = path.stat().st_size
+                if _version(path) != version:
+                    raise OSError(f"Файл изменён во время сканирования: {path}")
+            except OSError as error:
+                self.say(str(error))
                 stats["осталось"] += 1
                 continue
             ok = bool(data) and not data.get("_error")
             stats["опознано" if ok else "не найдено"] += 1
             self._append("files.jsonl", {
                 "path": str(path), "name": path.name, "kind": kind,
-                "size_gb": round(path.stat().st_size / 2**30, 3),
+                "size_gb": round(size / 2**30, 3),
                 "sha256": digest, "version": version, "local": meta, "civitai": data})
             model_id = data.get("modelId") if ok else None
             if isinstance(model_id, int) and model_id not in done_cards:
                 card = model_card(model_id)
+                if not isinstance(card, dict):
+                    self.say(f"Некорректная карточка модели {model_id}")
+                    time.sleep(PAUSE)
+                    continue
                 done_cards.add(model_id)
                 stats["карточек"] += 1
                 text = re.sub(r"<[^>]+>", " ", str(card.get("description") or ""))
+                tags = card.get("tags")
+                tags = [t for t in tags if isinstance(t, str)] if isinstance(tags, list) else []
                 self._append("cards.jsonl", {
                     "modelId": model_id, "name": card.get("name"),
-                    "type": card.get("type"), "tags": card.get("tags") or [],
+                    "type": card.get("type"), "tags": tags,
                     "description": re.sub(r"\s+", " ", text).strip()[:1200],
                     "error": card.get("_error")})
                 time.sleep(PAUSE)
-            time.sleep(PAUSE)
+            if online:
+                time.sleep(PAUSE)
         return stats

@@ -6,6 +6,7 @@ import logging
 import re
 import statistics
 import tempfile
+from copy import deepcopy
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -257,17 +258,22 @@ class Registry:
         from ely.core.image_checkpoint import local_checkpoint
 
         path, kind, local = local_checkpoint(roots, selected)
-        for entry in self.entries:
+        # The drawing tool uses the filename. Keep the validated selection first
+        # among its namesakes without discarding their metadata.
+        namesakes = [i for i, entry in enumerate(self.entries)
+                     if entry.kind in ("checkpoints", "diffusion_models")
+                     and entry.name.casefold() == path.name.casefold()]
+        for i in namesakes:
+            entry = self.entries[i]
             if Path(entry.path) == path and entry.kind == kind:
+                first = namesakes[0]
+                self.entries[first], self.entries[i] = entry, self.entries[first]
                 return entry.name
-        if any(e.name.casefold() == path.name.casefold() and Path(e.path).is_file()
-               for e in self.entries if e.kind in ("checkpoints", "diffusion_models")):
-            raise ValueError("Duplicate checkpoint name in the library")
         entry = entry_from_raw({
             "path": str(path), "name": path.name, "kind": kind,
             "size_gb": round(path.stat().st_size / 2**30, 3), "local": local,
         })
-        self.entries.append(entry)
+        self.entries.insert(namesakes[0] if namesakes else len(self.entries), entry)
         return entry.name
 
     def load(self) -> int:
@@ -335,26 +341,33 @@ class Registry:
 
         by_id: dict[int, dict] = {}
         if cards and Path(cards).exists():
-            for line in Path(cards).read_text(encoding="utf-8").splitlines():
+            for line in Path(cards).read_bytes().splitlines():
                 try:
                     card = json.loads(line)
-                except json.JSONDecodeError:
+                except (ValueError, RecursionError):
                     continue
                 if isinstance(card, dict) and isinstance(card.get("modelId"), int):
                     by_id[card["modelId"]] = card
         seen: set[str] = set()
+        verified: dict[tuple[str, str], Entry] = {}
         entries: list[Entry] = []
         for source in paths:
             if not Path(source).exists():
                 continue
-            for line in reversed(Path(source).read_text(encoding="utf-8").splitlines()):
+            for line in reversed(Path(source).read_bytes().splitlines()):
                 try:
                     record = json.loads(line)
-                except json.JSONDecodeError:
+                except (ValueError, RecursionError):
                     continue
                 if not isinstance(record, dict) or not all(
                     isinstance(record.get(k), str) and record[k] for k in ("path", "name", "kind")
-                ) or record["path"] in seen:
+                ):
+                    continue
+                # A replaced path may still describe the bytes now in another folder.
+                digest = record.get("sha256")
+                reusable = isinstance(digest, str) and re.fullmatch("[0-9a-f]{64}", digest)
+                duplicate = record["path"] in seen
+                if duplicate and (not reusable or (record["kind"], digest) in verified):
                     continue
                 try:
                     entry = entry_from_raw(record)
@@ -364,9 +377,25 @@ class Registry:
                 seen.add(entry.path)
                 card = by_id.get(entry.model_id)
                 if card:
-                    entry.tags = [t for t in (card.get("tags") or []) if t]
-                    entry.about = _first_sentences(card.get("description") or "")
-                entries.append(entry)
+                    tags = card.get("tags")
+                    if isinstance(tags, list):
+                        entry.tags = [t for t in tags if isinstance(t, str) and t]
+                    description = card.get("description")
+                    if isinstance(description, str):
+                        entry.about = _first_sentences(description)
+                if reusable and entry.model_id:
+                    verified.setdefault((entry.kind, entry.sha256), entry)
+                if not duplicate:
+                    entries.append(entry)
+        for index, entry in enumerate(entries):
+            if entry.model_id or not isinstance(entry.sha256, str):
+                continue
+            cached = verified.get((entry.kind, entry.sha256))
+            if cached is not None:
+                moved = deepcopy(cached)
+                moved.path, moved.name, moved.size_gb = entry.path, entry.name, entry.size_gb
+                moved.nsfw = moved.nsfw or entry.nsfw
+                entries[index] = moved
         self.entries = sorted(entries, key=lambda e: (e.kind, e.name))
         return len(self.entries)
 
