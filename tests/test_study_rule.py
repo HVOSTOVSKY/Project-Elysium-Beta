@@ -280,3 +280,75 @@ def test_matching_review_completes_only_once(project, restore):
     will.reconcile_learning(goals, memory, 103)
     assert goals.projects.get(key) == done
     assert not calls
+
+
+def pending_experience(memory):
+    return memory.observe(Outcome("fresh", "default", "s", "fresh", None, "tool", "failed",
+                                  [], "Empty export", "Verify the file", 2))
+
+
+@pytest.mark.parametrize("fault", ["criteria", "session", "absent", "missing_id", "no_step"])
+def test_learning_queue_pauses_bad_project_and_picks_fresh_evidence(project, fault):
+    will, goals, memory, key, calls, context = reviewed_step(project)
+    if fault == "missing_id":
+        del context["lesson_id"]
+    elif fault == "absent":
+        context["lesson_id"] += 1
+    elif fault == "session":
+        context["session"] = "another"
+    elif fault == "no_step":
+        del context["lesson_id"]
+        memory.db.execute("DELETE FROM goal_steps WHERE goal_id=?", (key,))
+    raw = "[]" if fault == "criteria" else json.dumps(context)
+    memory.db.execute("UPDATE goals SET done_when=?, spent_steps=2 WHERE id=?", (raw, key))
+    memory.db.commit()
+    before = goals.projects.get(key)
+    fresh = pending_experience(memory)
+    chosen = will.learning_choice(101)
+    paused = goals.projects.get(key)
+    assert paused["status"] == "blocked" and paused["note"] and "another" not in paused["note"]
+    for field in ("done_when", "spent_steps", "budget_steps", "failures", "intention_id"):
+        assert paused[field] == before[field]
+    assert memory.db.execute("SELECT status FROM fact_candidates WHERE id=?",
+                             (paused["intention_id"],)).fetchone()[0] == "self_note"
+    assert chosen["id"] != key and json.loads(chosen["done_when"])["evidence"] == [fresh]
+    assert will.learning_choice(102)["id"] == chosen["id"]
+    assert goals.projects.get(key) == paused and not calls
+    if fault == "session":
+        context["session"] = "s"
+        memory.db.execute("UPDATE goals SET done_when=? WHERE id=?", (json.dumps(context), key))
+        memory.db.commit()
+        assert will.learning_choice(103)["id"] == chosen["id"]
+        assert goals.projects.get(key)["status"] == "done"
+
+
+def test_damaged_project_is_untouched_until_its_lease_expires(project):
+    will, memory, key, calls, _ = project
+    goals, _ = will._learning_services()
+    assert goals.projects.claim(key, now=101, ttl=100)
+    memory.db.execute("UPDATE goals SET done_when='null' WHERE id=?", (key,))
+    memory.db.commit()
+    fresh = pending_experience(memory)
+    leased = goals.projects.get(key)
+    assert not will.learning_choice(200)
+    assert goals.projects.get(key) == leased
+    assert fresh in {r["id"] for r in memory.pending("default")}
+    chosen = will.learning_choice(201)
+    paused = goals.projects.get(key)
+    assert paused["status"] == "blocked" and not paused["lease_token"] and not paused["lease_until"]
+    assert paused["spent_steps"] == leased["spent_steps"]
+    assert json.loads(chosen["done_when"])["evidence"] == [fresh]
+    assert not calls
+
+
+def test_valid_study_retry_keeps_its_priority(project):
+    will, memory, key, calls, _ = project
+    goals, _ = will._learning_services()
+    memory.db.execute("UPDATE goals SET retry_at=130 WHERE id=?", (key,))
+    memory.db.commit()
+    fresh = pending_experience(memory)
+    before = goals.projects.get(key)
+    assert not will.learning_choice(129)
+    assert will.learning_choice(130)["id"] == key
+    assert goals.projects.get(key) == before
+    assert fresh in {r["id"] for r in memory.pending("default")} and not calls

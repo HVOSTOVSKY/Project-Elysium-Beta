@@ -58,6 +58,21 @@ def documented_result(row: dict) -> bool:
         for value in (item.get('ref'), item.get('checker')))
 
 
+def _study_step(learning, row: dict) -> tuple[dict, int]:
+    """Use the same eligibility check for scheduling and claiming a step."""
+    context = _study_context(row.get('done_when'))
+    if row.get('scope') != 'will' or not context:
+        return {}, 0
+    step = learning.db.execute(
+        "SELECT n FROM goal_steps WHERE goal_id=? AND status='todo' ORDER BY n LIMIT 1",
+        (row['id'],)).fetchone()
+    if not step or step[0] not in (1, 2, 3):
+        return {}, 0
+    if (step[0] == 3 or 'lesson_id' in context) and not _project_lesson(learning, context):
+        return {}, 0
+    return context, step[0]
+
+
 class StudyLinkChanged(Exception):
     "The private observation must return to its original queue."
 
@@ -146,15 +161,27 @@ class LearningProjects(LearningRecovery):
         goals.projects.abandon_closed()
         self.reconcile_learning(goals, learning, now)
 
-        active = goals.projects.db.execute("SELECT id FROM goals WHERE scope='will' AND status='active' "
-                                         "ORDER BY created,id LIMIT 1").fetchone()
-        if active:
-            row = goals.projects.get(active[0])
-            if row['spent_steps'] >= row['budget_steps'] and (row['lease_until'] or 0) <= now:
-                goals.projects.db.execute("UPDATE goals SET status='blocked',note='бюджет попыток исчерпан' WHERE id=?", (row['id'],))
-                goals.projects.db.commit()
-            else:
-                return next(iter(goals.projects.ready('will', now)), {})
+        with learning.db.transaction('выбор учебного проекта'):
+            active = learning.db.execute(
+                "SELECT * FROM goals WHERE scope='will' AND status='active' ORDER BY created,id")
+            for item in list(active):
+                row = dict(item)
+                if (row['lease_until'] or 0) > now:
+                    return {}
+                if row['spent_steps'] >= row['budget_steps']:
+                    reason = 'бюджет попыток исчерпан'
+                elif not _study_step(learning, row)[1]:
+                    reason = 'Проект на паузе. Проверь условия, шаги и связь с уроком.'
+                else:
+                    return row if (row['retry_at'] or 0) <= now else {}
+                # Keep the criteria and the underlying intention available for repair.
+                paused = learning.db.execute(
+                    "UPDATE goals SET status='blocked',note=?,updated=?,lease_token='',lease_until=0 "
+                    "WHERE id=? AND scope='will' AND status='active' AND coalesce(lease_until,0)<=? "
+                    "AND lease_token IS ? AND done_when IS ?",
+                    (reason, now, row['id'], now, row['lease_token'], row['done_when']))
+                if not paused.rowcount:
+                    return {}
         used = {r[0] for r in learning.db.execute("SELECT intention_id FROM goals WHERE scope='will' AND intention_id IS NOT NULL")}
         wishes = [(i, t) for i, t in self.intentions() if i not in used]
 
@@ -255,16 +282,8 @@ class LearningProjects(LearningRecovery):
             return goals.projects.get(goal_id)
         with learning.db.transaction('проверка учебного шага'):
             original = goals.projects.get(goal_id)
-            context = _study_context(original.get('done_when'))
-            if original.get('scope') != 'will' or not context:
-                return original
-            next_step = learning.db.execute(
-                "SELECT n FROM goal_steps WHERE goal_id=? AND status='todo' ORDER BY n LIMIT 1",
-                (goal_id,)).fetchone()
-            if not next_step:
-                return original
-            n = next_step[0]
-            if (n == 3 or 'lesson_id' in context) and not _project_lesson(learning, context):
+            context, n = _study_step(learning, original)
+            if not n:
                 return original
             token = goals.projects.claim(goal_id, now=now, ttl=1800)
             goal = goals.projects.get(goal_id)
