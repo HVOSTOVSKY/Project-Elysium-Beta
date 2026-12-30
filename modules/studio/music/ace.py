@@ -76,15 +76,20 @@ class AceService:
         done = subprocess.run(
             [str(self.binary), "service", "start", "--staged", "--loop-depth", "3",
              "--kv-cache-memory-bytes", "700000000", "--out", str(self.out)],
-            capture_output=True, text=True, timeout=1800)
+            capture_output=True, encoding="utf-8", errors="replace", timeout=1800)
         if done.returncode:
             raise AceError((done.stderr or done.stdout).strip()[-1200:] or "служба не поднялась")
 
     def stop(self) -> None:
         if not self.available():
             return
-        done = subprocess.run([str(self.binary), "service", "stop"],
-                              capture_output=True, text=True, timeout=90)
+        try:
+            done = subprocess.run([str(self.binary), "service", "stop"],
+                                  capture_output=True, encoding="utf-8", errors="replace", timeout=90)
+        except (OSError, subprocess.SubprocessError) as error:
+            # Cleanup must not replace a saved result or hide the generation error.
+            self.log.warning("ACE не остановился: %s", error)
+            return
         if done.returncode:
             self.log.warning("ACE не остановился: %s", (done.stderr or done.stdout).strip()[-500:])
 
@@ -436,7 +441,7 @@ class AceGenerator:
                     binary = getattr(self.service, "binary", None) or AceService(self.home, self.log).binary
                     done = subprocess.run(
                         [str(binary), "score", session, "--format", "midi", "-o", str(target)],
-                        capture_output=True, text=True, timeout=900)
+                        capture_output=True, encoding="utf-8", errors="replace", timeout=900)
                     if done.returncode or not target.is_file():
                         detail = (done.stderr or done.stdout).strip()
                         raise AceError("MIDI не экспортирован: " + (detail[-800:] or "нет партитуры"))
@@ -536,9 +541,14 @@ class AceGenerator:
                             self._update(ident, cancelled=True)
                             self.transport.call("POST", f"/api/sessions/{session}/stop", {})
                             raise AceError("остановлено")
-                        self._wait(ident, session)
+                        outcome = self._wait(ident, session)
                         with self.lock:
                             self._check_cancelled(ident)
+                            if outcome == "paused":
+                                # Retake needs the saved session, not a final audio download.
+                                self._update(ident, status="paused")
+                                self._save(ident)
+                                return
                             self._update(ident, phase="saving")
                         if request.get("abc") and not self.get(ident).get("score"):
                             try:
@@ -575,7 +585,7 @@ class AceGenerator:
         return {"file": str(master), "url": f"/music/{preview.name}",
                 "master_url": f"/music/{master.name}"}
 
-    def _wait(self, ident: str, session: str) -> None:
+    def _wait(self, ident: str, session: str) -> str:
         seen = 0
         while True:
             self._check_cancelled(ident)
@@ -598,8 +608,8 @@ class AceGenerator:
                 if event.get("event") == "error":
                     self._update(ident, error=str(event.get("message") or ""))
             status = str(page.get("status") or "running")
-            if status == "complete":
-                return
+            if status in {"complete", "paused"}:
+                return status
             with self.lock:
                 self._check_cancelled(ident)
                 self._update(ident, status=status)
