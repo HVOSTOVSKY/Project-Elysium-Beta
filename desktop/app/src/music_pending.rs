@@ -230,6 +230,17 @@ mod tests {
     }
 
     #[test]
+    fn piano_edit_conflict_archives_exact_clip_speed() {
+        let root = crate::atomic_file::Scratch::beside(&std::env::temp_dir().join("speed")).unwrap();
+        let piece = json!({"id":"speed", "clips":[{"speed":0.9886364936828613_f64}]});
+        put(&root.0, "speed", &piece).unwrap();
+        let bytes = std::fs::read(file(&root.0, "speed")).unwrap();
+        assert!(settle(&root.0, "speed", &piece, &Sent::Conflict(3.0)).unwrap());
+        assert_eq!(std::fs::read(root.0.join("speed.rejected.json")).unwrap(), bytes);
+        assert!(get(&root.0, "speed").is_none());
+    }
+
+    #[test]
     fn recovery_identity_checks_both_score_and_base_revision() {
         let root = crate::atomic_file::Scratch::beside(&std::env::temp_dir().join("mix")).unwrap();
         let live = json!({"id":"mix","created":10.0,"updated":20.0,"title":"saved"});
@@ -396,13 +407,29 @@ mod tests {
 
     #[test]
     fn an_http_denial_is_not_a_disconnected_daemon() {
-        use std::io::{Read, Write};
+        use std::io::{BufRead, BufReader, Read, Write};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
         let worker = std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
-            let mut data = [0; 4096];
-            let _ = stream.read(&mut data).unwrap();
+            stream.set_read_timeout(Some(std::time::Duration::from_secs(5))).unwrap();
+            // Closing with unread body bytes can reset the socket before the client sees the 400.
+            let mut input = BufReader::new(&stream);
+            let count = input
+                .by_ref()
+                .lines()
+                .map(Result::unwrap)
+                .take_while(|line| !line.is_empty())
+                .filter_map(|line| {
+                    let (name, value) = line.split_once(':')?;
+                    name.eq_ignore_ascii_case("content-length")
+                        .then(|| value.trim().parse::<usize>().unwrap())
+                })
+                .last()
+                .unwrap();
+            let mut request = vec![0; count];
+            input.read_exact(&mut request).unwrap();
+            assert_eq!(serde_json::from_slice::<Value>(&request).unwrap()["action"], "save");
             let body = r#"{"error":"Ссылка вместо каталога проекта"}"#;
             write!(stream,"HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",body.len(),body).unwrap();
         });

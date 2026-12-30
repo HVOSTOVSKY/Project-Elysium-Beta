@@ -658,9 +658,23 @@ pub fn preview_notes(p: &Value, pid: i64, offset: f64, len: f64, only: Option<us
 }
 
 pub fn preview_wave(path: &str, offset_secs: f64, len_secs: f64) -> Vec<Box4> {
-    let Some(s) = sample(path) else {
-        return Vec::new();
-    };
+    use super::file_cache::Previews;
+    type Waves = Previews<(u64, u64), Vec<Box4>>;
+    thread_local! {
+        static WAVES: std::cell::RefCell<Waves> = std::cell::RefCell::new(Waves::new());
+    }
+    let range = (offset_secs.to_bits(), len_secs.to_bits());
+    WAVES.with_borrow_mut(|cache| {
+        cache
+            .get(super::model::samples_root().join(path), range, || {
+                let s = sample(path)?;
+                Some(wave_boxes(&s, offset_secs, len_secs))
+            })
+            .unwrap_or_default()
+    })
+}
+
+fn wave_boxes(s: &super::model::Sample, offset_secs: f64, len_secs: f64) -> Vec<Box4> {
     let a = (offset_secs.max(0.0) * s.sr as f64) as usize;
     let b = (((offset_secs + len_secs) * s.sr as f64) as usize).min(s.l.len());
     if b <= a {

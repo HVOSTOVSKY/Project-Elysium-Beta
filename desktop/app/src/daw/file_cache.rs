@@ -77,6 +77,50 @@ impl<T> Files<T> {
     }
 }
 
+/// Small derived values outlive the decoded audio, but never its file revision.
+pub(super) struct Previews<K, V> {
+    entries: HashMap<(PathBuf, K), (Stamp, V)>,
+    order: std::collections::VecDeque<(PathBuf, K)>,
+}
+
+impl<K: Copy + Eq + std::hash::Hash, V: Clone> Previews<K, V> {
+    pub(super) fn new() -> Self {
+        Self {
+            entries: HashMap::new(),
+            order: std::collections::VecDeque::new(),
+        }
+    }
+
+    pub(super) fn get(
+        &mut self,
+        path: PathBuf,
+        range: K,
+        load: impl FnOnce() -> Option<V>,
+    ) -> Option<V> {
+        let stamp = Stamp::read(&path)?;
+        let key = (path, range);
+        if let Some((saved, value)) = self.entries.get(&key)
+            && *saved == stamp
+        {
+            return Some(value.clone());
+        }
+        let value = load()?;
+        if Stamp::read(&key.0)? != stamp {
+            return None;
+        }
+        if !self.entries.contains_key(&key) {
+            if self.order.len() >= 1024
+                && let Some(expired) = self.order.pop_front()
+            {
+                self.entries.remove(&expired);
+            }
+            self.order.push_back(key.clone());
+        }
+        self.entries.insert(key, (stamp, value.clone()));
+        Some(value)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

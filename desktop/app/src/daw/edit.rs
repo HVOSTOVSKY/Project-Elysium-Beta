@@ -795,6 +795,25 @@ fn populate_library(app: &AppWindow) {
     });
 }
 
+fn install_edit(current: &mut Value, before: &Value, mut after: Value) {
+    // A save can finish between pointer-down and pointer-up.
+    if current["id"] == before["id"]
+        && current["created"] == before["created"]
+        && current["id"] == after["id"]
+        && current["created"] == after["created"]
+        && current["updated"].as_f64() > after["updated"].as_f64()
+        && before.as_object().is_some_and(|base| {
+            current.as_object().is_some_and(|now| {
+                now.len() == base.len()
+                    && base.iter().all(|(k, v)| k == "updated" || now.get(k) == Some(v))
+            })
+        })
+    {
+        after["updated"] = current["updated"].clone();
+    }
+    *current = after;
+}
+
 fn commit(app: &AppWindow, before: Value, after: Value) {
     st(|x| {
         x.work = None;
@@ -813,6 +832,7 @@ fn commit(app: &AppWindow, before: Value, after: Value) {
         show(app);
         return;
     }
+    install_edit(&mut PIECE.lock().unwrap()["piece"], &before, after);
     st(|x| {
         x.undo.push(before);
         if x.undo.len() > 60 {
@@ -820,7 +840,6 @@ fn commit(app: &AppWindow, before: Value, after: Value) {
         }
         x.redo.clear();
     });
-    PIECE.lock().unwrap()["piece"] = after;
     push_engine();
     show(app);
     save(app, &client());
@@ -2838,7 +2857,7 @@ fn undo(app: &AppWindow, back: bool) {
         x.sel_clips.clear();
         x.automation = None;
     });
-    PIECE.lock().unwrap()["piece"] = prev;
+    install_edit(&mut PIECE.lock().unwrap()["piece"], &cur, prev);
     push_engine();
     show(app);
     save(app, &client());
@@ -3621,6 +3640,46 @@ fn place_clip(p: &mut Value, src: &Source, start: f64, lane: i64) -> Option<usiz
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn piano_edit_keeps_acknowledgement_that_arrived_during_drag() {
+        use serde_json::json;
+        let before = json!({"id":"score", "created":1, "updated":2, "notes":[1]});
+        let mut live = before.clone();
+        let mut drag = before.clone();
+        drag["notes"] = json!([1, 2]);
+        live["updated"] = json!(3);
+        super::install_edit(&mut live, &before, drag);
+        assert_eq!(live["updated"], 3);
+        assert_eq!(live["notes"], json!([1, 2]));
+    }
+
+    #[test]
+    fn piano_edit_ack_between_pointer_snapshot_and_drag_start() {
+        use serde_json::json;
+        let mut edit = json!({"id":"score", "created":1, "updated":2, "notes":[1]});
+        let mut live = edit.clone();
+        live["updated"] = json!(3);
+        let drag_start = live.clone();
+        edit["notes"] = json!([1, 2]);
+        super::install_edit(&mut live, &drag_start, edit);
+        assert_eq!(live["updated"], 3);
+    }
+
+    #[test]
+    fn piano_edit_does_not_adopt_an_unrelated_revision() {
+        use serde_json::json;
+        let base = json!({"id":"score", "created":1, "updated":2, "notes":[1]});
+        for key in ["created", "notes", "id"] {
+            let mut live = base.clone();
+            live[key] = json!(7);
+            live["updated"] = json!(9);
+            let mut draft = base.clone();
+            draft["notes"] = json!([2]);
+            super::install_edit(&mut live, &base, draft);
+            assert_eq!(live["updated"], 2);
+        }
+    }
+
     #[test]
     fn take_is_pulled_back_by_round_trip_latency() {
         assert_eq!(

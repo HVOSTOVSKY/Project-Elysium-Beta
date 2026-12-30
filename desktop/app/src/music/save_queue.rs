@@ -115,8 +115,10 @@ impl Job {
                         pending::put(&dir, &id, &snapshot)
                     };
                     let backup = backup.and_then(|()| {
-                        if matches!(sent, Sent::Rejected(_) | Sent::Conflict(_)) {
-                            pending::settle(&dir, &id, &snapshot, &sent)?;
+                        if matches!(sent, Sent::Rejected(_) | Sent::Conflict(_))
+                            && !pending::settle(&dir, &id, &snapshot, &sent)?
+                        {
+                            return Err(std::io::Error::other("Recovery copy changed"));
                         }
                         Ok(())
                     });

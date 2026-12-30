@@ -1195,11 +1195,21 @@ pub fn clip_beats(p: &Value, c: &Value) -> f64 {
     if c.get("pattern").is_some() {
         return pattern_len(p, c["pattern"].as_i64().unwrap_or(-1));
     }
-    if c.get("path").is_some()
-        && let Some(s) = sample(&txt(&c["path"]))
-    {
-        let secs = s.l.len() as f64 / s.sr as f64;
-        return secs * p["tempo"].as_f64().unwrap_or(120.0) / 60.0;
+    if let Some(path) = c["path"].as_str().filter(|s| !s.is_empty()) {
+        use super::file_cache::Previews;
+        thread_local! {
+            static LENGTHS: std::cell::RefCell<Previews<(), f64>> =
+                std::cell::RefCell::new(Previews::new());
+        }
+        let seconds = LENGTHS.with_borrow_mut(|cache| {
+            cache.get(samples_root().join(path), (), || {
+                let s = sample(path)?;
+                Some(s.l.len() as f64 / s.sr as f64)
+            })
+        });
+        if let Some(secs) = seconds {
+            return secs * p["tempo"].as_f64().unwrap_or(120.0) / 60.0;
+        }
     }
     bpb
 }
@@ -1220,7 +1230,14 @@ pub fn sample(rel: &str) -> Option<Arc<Sample>> {
     SAMPLES.get(&samples_root().join(rel), |p| read_wav(p).ok())
 }
 
+#[cfg(test)]
+thread_local! {
+    static WAV_DECODES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 pub(super) fn read_wav(path: &std::path::Path) -> Result<Sample, String> {
+    #[cfg(test)]
+    WAV_DECODES.with(|n| n.set(n.get() + 1));
     let mut reader = hound::WavReader::open(path).map_err(|e| e.to_string())?;
     let spec = reader.spec();
     let ch = usize::from(spec.channels);
@@ -1646,6 +1663,32 @@ mod tests {
         }
         wav.finalize().unwrap();
         path
+    }
+
+    #[test]
+    fn piano_edit_reuses_clip_previews_and_invalidates_replaced_files() {
+        let path = cache_fixture("clip-preview", 4800);
+        let file = path.to_str().unwrap();
+        let p = json!({"tempo":120});
+        let clip = json!({"path":file});
+        let preview = |start, len| super::super::project::preview_wave(file, start, len);
+        let original = preview(0.0, 0.1);
+        assert_eq!(original.len(), 160);
+        assert_eq!(clip_beats(&p, &clip), 0.2);
+        let decodes = WAV_DECODES.with(|n| n.get());
+        for _ in 0..4 {
+            assert_eq!(preview(0.0, 0.1), original);
+            assert_eq!(clip_beats(&p, &clip), 0.2);
+        }
+        assert_eq!(WAV_DECODES.with(|n| n.get()), decodes);
+        assert!(preview(0.15, 0.05).is_empty());
+        assert_ne!(preview(0.0, 0.2), original);
+        cache_fixture("clip-preview", 2400);
+        assert_ne!(preview(0.0, 0.1), original);
+        assert_eq!(clip_beats(&p, &clip), 0.1);
+        std::fs::remove_file(path.clone()).unwrap();
+        assert!(preview(0.0, 0.1).is_empty());
+        assert_eq!(clip_beats(&p, &clip), 4.0);
     }
 
     #[test]
