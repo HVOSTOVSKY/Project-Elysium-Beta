@@ -21,7 +21,13 @@ def read_point(raw, current):
         return None
     if any(state.get(k) != current.get(k) for k in ("seed", "created_at")):
         return None
-    return state if state["turn"] < current["turn"] else None
+    # A move appends one journal ID. Rewinds advance the revision without
+    # renumbering earlier events, so compare actual IDs, not consecutive numbers.
+    live = list(dict.fromkeys(entry["turn"] for entry in current["history"]))
+    if not live or state["turn"] >= live[-1]:
+        return None
+    previous = [entry["turn"] for entry in state["history"]]
+    return state if (previous + [live[-1]])[-journal.RECENT_TURNS:] == live else None
 
 
 def _restore_context(state, boundary, target):
@@ -205,8 +211,16 @@ class Rewind:
             prior = read_point(row[1], current)
             if prior is None:
                 break
-            last = current["history"][-1] if current["history"] else {}
-            yield revision, prior, last
+            # journal.restore truncates the archive at the first restored ID.
+            # Only one older ID may move back into the live window per undo.
+            first = current["history"][0]["turn"]
+            cutoff = prior["history"][0]["turn"] if prior["history"] else 0
+            if cutoff < first and self.db.execute(
+                "SELECT 1 FROM gm_journal WHERE scope=? AND campaign=? AND turn>? AND turn<? LIMIT 1",
+                (current_scope(), key, cutoff, first),
+            ).fetchone():
+                break
+            yield revision, prior, current["history"][-1]
             revision, current = prior["turn"], prior
 
     def snapshots(self, key, revision):

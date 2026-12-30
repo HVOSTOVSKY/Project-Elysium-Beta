@@ -214,3 +214,43 @@ def test_can_undo_only_confirms_a_live_restore_point(tmp_path):
         damage(gm, 4, b"\xff")
         assert not gm.can_undo("bay", 4)
         assert not web.game_state("bay")["can_undo"]
+
+
+@pytest.mark.parametrize("damage_kind", ["empty", "gap", "wrong_turn"])
+def test_rewind_checks_the_previous_turns_before_pruning_the_archive(tmp_path, damage_kind):
+    with open_party(tmp_path) as (gm, _):
+        gm.gm_create("bay", "Quay", "Pilot", "Iris")
+        for revision in range(75):
+            result = json.loads(gm.gm_act("bay", "wait 1m", revision))
+            assert result["revision"] == revision + 1
+        prior = json.loads(records(gm)[-1][1])
+        expected = gm._read_snapshot("bay")[0]
+        archive = gm.journal_page("bay", 16, 75)
+        assert len(archive["entries"]) == 15
+        if damage_kind == "empty":
+            prior["history"].clear()
+        elif damage_kind == "gap":
+            del prior["history"][25]
+        else:
+            prior["history"][0]["turn"] -= 1
+        damage(gm, 75, json.dumps(prior))
+        points = records(gm)
+    with open_party(tmp_path) as (gm, web):
+        for replacement in (None, "look"):
+            with pytest.raises(ValueError, match="no matching snapshot"):
+                gm.rewind("bay", 75, replacement)
+            assert gm._read_snapshot("bay")[0] == expected
+            assert records(gm) == points
+            assert gm.journal_page("bay", 16, 75) == archive
+        assert not web.game_state("bay")["can_undo"]
+
+
+def test_empty_history_is_valid_when_rewinding_the_first_move_of_a_new_branch(tmp_path):
+    with open_party(tmp_path) as (gm, _):
+        gm.gm_create("bay", "Quay", "Pilot", "Iris")
+        gm.gm_act("bay", "wait 1m", 0)
+        gm.rewind("bay", 1)
+        assert gm._read("bay")["history"] == []
+        gm.gm_act("bay", "wait 1m", 2)
+        gm.rewind("bay", 3)
+        assert gm._read("bay")["history"] == []
