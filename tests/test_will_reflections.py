@@ -169,3 +169,72 @@ def test_distinct_diary_days_may_be_restored_out_of_order(reflections):
     for day in ["2026-03-08", "2026-03-05", "2026-03-06"]:
         note(will, day)
     assert kept == [(VIEW, "дневник 2026-03-06")]
+
+
+@pytest.mark.parametrize("broken", [
+    b'"not an entry"', b"null", b"[]", b'{"day":"2026-12-02"}',
+    b'{"day":"2026-12-02","text":42}', b'{"day":"2026-12-02","text":"   "}',
+    b'{"day":"2026-12-02","text":"x","at":"broken"}',
+    b'{"day":"2026-12-02","text":"x","at":1e999}',
+    b'{"day":"2026-12-02","text":"\\ud800"}',
+    b'{"day":"2026-12-02","text":"\xd0', b"[" * 2000, b'{"day":',
+])
+def test_bad_diary_row_cannot_hide_a_valid_entry_or_claim_an_evening(tmp_path, broken):
+    from plugins.will.diary import Diary
+
+    diary = Diary(tmp_path)
+    item = diary.record("2026-12-01", BODY, [PLAN])
+    with diary.path.open("ab") as stream:
+        stream.write(broken + b"\n")
+    original = diary.path.read_bytes()
+    again = Diary(tmp_path)
+    assert not again.written("2026-12-02")
+    assert again.written(item["day"])
+    assert again.last() == item
+    recent = again.record("2026-12-03", BODY, [], "joy")
+    assert again.entries(limit=2) == [recent, item]
+    assert again.path.read_bytes().startswith(original)
+
+
+def test_diary_preserves_unicode_prose_and_older_dates_outside_the_panel(tmp_path):
+    from plugins.will.diary import Diary
+
+    diary = Diary(tmp_path)
+    first = diary.record("2026-12-07", "Слушала\u2028припев\u2029ещё раз", ["сравнить\x85дубли"])
+    assert diary.last() == first
+    for i in range(1, 7):
+        diary.record(f"2026-12-{i:02}", BODY, [])
+    assert diary.written("2026-12-07")
+    assert diary.entries(0) == []
+    assert diary.entries(1)[0]["day"] == "2026-12-06"
+
+
+@pytest.mark.parametrize("tail", [b"", b'\n{"day":"2026-12-02","text":"', b'\n{"text":"\xe2\x80', b"\r"])
+def test_diary_append_after_interrupted_line_keeps_both_days(tmp_path, tail):
+    from plugins.will.diary import Diary
+
+    diary = Diary(tmp_path)
+    first = diary.record("2026-12-01", BODY, [PLAN])
+    old = diary.path.read_bytes()[:-1] + tail
+    diary.path.write_bytes(old)
+    fresh = Diary(tmp_path).record("2026-12-03", "Переслушала и выбрала дубль", [], "радость")
+    assert Diary(tmp_path).entries() == [fresh, first]
+    saved = diary.path.read_bytes()
+    assert saved.startswith(old + b"\n") and saved.endswith(b"\n")
+    # A normal append needs no blank separator.
+    Diary(tmp_path).record("2026-12-04", "В следующий раз запишу акустическую версию", [])
+    assert not diary.path.read_bytes()[len(saved):].startswith(b"\n")
+
+
+@pytest.mark.parametrize("unsafe", [b'"wants":["\\udcff"]', b'"mood":NaN', b'"extra":1e999'])
+def test_damaged_optional_fields_do_not_break_journal_panel(reflections, unsafe):
+    import json
+
+    will, _, _ = reflections
+    entry = will.diary.record("2026-12-01", BODY, [PLAN])
+    with will.diary.path.open("ab") as stream:
+        stream.write(b'{"day":"2026-12-02","text":"x",' + unsafe + b'}\n')
+        stream.write(b'{"day":"2026-12-03","text":"legacy"}\r\n')
+    panel = will.panel()
+    encoded = json.dumps(panel, ensure_ascii=False, allow_nan=False).encode("utf-8")
+    assert json.loads(encoded)["diary"] == [{"day": "2026-12-03", "text": "legacy"}, entry]

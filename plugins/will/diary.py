@@ -3,9 +3,13 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import re
 import time
-from datetime import datetime, timedelta
+from collections import deque
+from collections.abc import Generator
+from contextlib import closing
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from ely.core.store import GAME_MARK
@@ -93,21 +97,40 @@ class Diary:
     def __init__(self, home: Path) -> None:
         self.path = Path(home) / "diary.jsonl"
 
-    def entries(self, limit: int = 30) -> list[dict]:
+    def _rows(self) -> Generator[dict, None, None]:
+        """Decode each physical JSONL row independently, preserving Unicode in prose."""
         try:
-            lines = self.path.read_text(encoding="utf-8").splitlines()
-        except OSError:
+            with self.path.open("rb") as stream:
+                for line in stream:
+                    try:
+                        row = json.loads(line.decode("utf-8"))
+                        if not isinstance(row, dict):
+                            continue
+                        day, text = row.get("day"), row.get("text")
+                        if not isinstance(day, str) or date.fromisoformat(day).isoformat() != day:
+                            continue
+                        if not isinstance(text, str) or not text.strip():
+                            continue
+                        if not math.isfinite(float(row.get("at") or 0)):
+                            continue
+                        # The panel serializes the whole row, including optional fields.
+                        json.dumps(row, ensure_ascii=False, allow_nan=False).encode("utf-8")
+                    except (ValueError, TypeError, OverflowError, RecursionError):
+                        continue
+                    yield row
+        except FileNotFoundError:
+            return
+        except OSError as fault:
+            _log.warning("Cannot read diary: %s", fault)
+
+    def entries(self, limit: int = 30) -> list[dict]:
+        if limit <= 0:
             return []
-        out = []
-        for line in lines:
-            try:
-                out.append(json.loads(line))
-            except ValueError:
-                continue
-        return list(reversed(out))[:limit]
+        return list(reversed(deque(self._rows(), maxlen=limit)))
 
     def written(self, day: str) -> bool:
-        return any(e.get("day") == day for e in self.entries(limit=5))
+        with closing(self._rows()) as rows:
+            return any(row["day"] == day for row in rows)
 
     def last(self) -> dict | None:
         got = self.entries(limit=1)
@@ -116,8 +139,14 @@ class Diary:
     def record(self, day: str, text: str, wants: list[str], mood: str = "") -> dict:
         item = {"day": day, "at": time.time(), "text": text, "wants": wants, "mood": mood}
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        with self.path.open("a", encoding="utf-8") as fh:
-            fh.write(json.dumps(item, ensure_ascii=False) + "\n")
+        line = json.dumps(item, ensure_ascii=False, allow_nan=False).encode("utf-8") + b"\n"
+        with self.path.open("a+b") as stream:
+            # Never splice a new entry onto a partial line from an interrupted write.
+            if stream.seek(0, 2):
+                stream.seek(-1, 2)
+                if stream.read(1) != b"\n":
+                    line = b"\n" + line
+            stream.write(line)
         return item
 
 def campaign_totals(store, owner_scopes, start, end):
