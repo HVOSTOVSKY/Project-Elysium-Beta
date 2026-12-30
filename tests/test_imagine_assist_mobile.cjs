@@ -4,15 +4,16 @@ const assert = require("node:assert/strict");
 const cfg = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
 
 async function check(browser) {
-  const page = await browser.newPage({ locale: "ru-RU", viewport: { width: 360, height: 760 } });
-  page.setDefaultTimeout(12000);
+  const context = await browser.newContext({ locale: "ru-RU", viewport: { width: 360, height: 760 } });
+  const page = await context.newPage();
+  context.setDefaultTimeout(12000);
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   let starts = 0, polls = 0;
-  await page.route("**/*", async route => {
+  await context.route("**/*", async route => {
     const request = route.request();
     if (!request.url().startsWith(cfg.url)) return route.fulfill({ body: "", contentType: "application/javascript" });
-    if (request.url().endsWith("/api/studio") && request.method() === "POST") {
+    if (cfg.scenario === "gateway" && request.url().endsWith("/api/studio") && request.method() === "POST") {
       const { action } = request.postDataJSON();
       if (action === "assist_start" && ++starts === 2) {
         // The server accepted the work but the initial acknowledgement was lost.
@@ -24,16 +25,16 @@ async function check(browser) {
     }
     return route.continue();
   });
-  await page.addInitScript(init => {
+  await context.addInitScript(init => {
     window.Telegram = { WebApp: { initData: init, initDataUnsafe: { user: { id: 72, language_code: "ru" } },
       ready() {}, expand() {}, isVersionAtLeast() { return false; } } };
   }, cfg.init);
 
-  async function open() {
-    await page.goto(cfg.url);
-    await page.waitForFunction(() => S.me?.owner);
-    await page.evaluate(() => { S.imgSeg = "draw"; go("imagine"); });
-    await page.locator("#imPrompt").waitFor();
+  async function open(tab = page) {
+    await tab.goto(cfg.url);
+    await tab.waitForFunction(() => S.me?.owner);
+    await tab.evaluate(() => { S.imgSeg = "draw"; go("imagine"); });
+    await tab.locator("#imPrompt").waitFor();
   }
   async function ask(text) {
     await page.locator(".ai-chip").click();
@@ -42,6 +43,73 @@ async function check(browser) {
     await page.waitForFunction(() => IF.assist?.job);
   }
   await open();
+  if (cfg.scenario === "controls") {
+    // Choosing a frame size re-renders the form while the status timer is pending.
+    await ask("Море");
+    await page.evaluate(() => {
+      const changes = setInterval(() => {
+        if (!IF.assist) return clearInterval(changes);
+        imSize(IF.size === "1:1" ? "3:4" : "1:1");
+      }, 450);
+    });
+    await page.waitForFunction(() => !IF.assist, undefined, { timeout: 6000 });
+    assert.equal(await page.locator("#imPrompt").inputValue(), "harbor at sunset");
+    assert.deepEqual(errors, []);
+    return;
+  }
+  if (cfg.scenario === "overlap") {
+    // The old WebView receives the answer after the reopened one saved a new draft.
+    let release;
+    const hold = new Promise(resolve => { release = resolve; });
+    await page.route("**/api/studio", async route => {
+      if (route.request().postDataJSON()?.action === "assist_status") await hold;
+      return route.continue();
+    });
+    await ask("Море");
+    const other = await context.newPage();
+    await open(other);
+    await other.locator("#imPrompt").fill("Из второго окна");
+    await other.close();
+    release();
+    await page.waitForFunction(() => !IF.assist);
+    await open();
+    assert.equal(await page.locator("#imPrompt").inputValue(), "Из второго окна");
+    assert.match(await page.locator("#imProposal").textContent(), /harbor at sunset/);
+    assert.deepEqual(errors, []);
+    return;
+  }
+  if (cfg.scenario === "stalled") {
+    // The server completed both requests but the WebView never received the responses.
+    await page.evaluate(() => {
+      const fetch = window.fetch.bind(window);
+      window.attempts = [];
+      window.fetch = async (url, options) => {
+        const response = await fetch(url, options);
+        if (url !== "/telegram/api/studio" || !options?.body) return response;
+        const { action, job } = JSON.parse(options.body);
+        if (!action.startsWith("assist_")) return response;
+        window.attempts.push({ action, job });
+        if (window.attempts.length <= 2) {
+          await new Promise((_, reject) => {
+            const abort = () => reject(new DOMException("No response", "AbortError"));
+            if (options.signal?.aborted) abort();
+            else options.signal?.addEventListener("abort", abort, { once: true });
+          });
+        }
+        return response;
+      };
+    });
+    await ask("Море");
+    await page.waitForFunction(() => window.attempts.length === 1);
+    await page.locator("#imPrompt").fill("Свой текст");
+    await page.locator("#imProposal").waitFor({ timeout: 42000 });
+    assert.equal(await page.locator("#imPrompt").inputValue(), "Свой текст");
+    const attempts = await page.evaluate(() => window.attempts);
+    assert.deepEqual(attempts.map(r => r.action), ["assist_start", "assist_status", "assist_status"]);
+    assert.equal(new Set(attempts.map(r => r.job)).size, 1);
+    assert.deepEqual(errors, []);
+    return;
+  }
   const timeout = page.waitForResponse(response => response.status() === 524);
   await ask("Море");
   await timeout;

@@ -19,10 +19,20 @@ const I = {
   shop: { kind: "lora", base: "", period: "Week", sort: "Most Downloaded", query: "", items: null, cursor: "", busy: false },
   inst: { by: "", items: null, confirm: "" },
 };
+const imDraftKey = jobKey + ".draft";
+function imReadDraft() {
+  try { return JSON.parse(localStorage.getItem(imDraftKey)); } catch (_) { return null; }
+}
 const IF = Object.assign({ prompt: "", negative: "", model: "", engine: "imagine", size: "", w: "", h: "", seed: "", steps: "",
-  on: [], weights: {}, reference: "", refSrc: "", hold: "" }, (() => { try { return JSON.parse(localStorage.getItem(jobKey+".draft") || "{}"); } catch (_) { return {}; } })());
-const imSave = () => { try { localStorage.setItem(jobKey+".draft", JSON.stringify(IF)); } catch (_) { /* Private mode */ } };
-const st = (action, body = {}) => api("studio", {}, { action, ...body });
+  on: [], weights: {}, reference: "", refSrc: "", hold: "" }, imReadDraft());
+let imDraftSaved = true;
+function imSave() {
+  try {
+    localStorage.setItem(imDraftKey, JSON.stringify(IF));
+    imDraftSaved = true;
+  } catch (_) { imDraftSaved = false; }
+}
+const st = (action, body = {}, signal) => api("studio", {}, { action, ...body }, signal);
 
 const BASES = ["", "Illustrious", "Pony", "NoobAI", "SDXL 1.0", "Qwen", "Anima", "MOSS Image", "Flux.1 D", "SD 1.5"];
 const RATIOS = ["1:1", "16:9", "9:16", "2:3", "3:4", "4:3"];
@@ -309,26 +319,63 @@ function imChoosePrompt(apply) {
 }
 
 let assistTimer, assistStarting = false, assistPolling = false, assistRetries = 0;
+// A suspended mobile connection may never deliver an HTTP error.
+// Abort only this exchange. Recovery always checks the original ticket.
+async function imAssistRequest(action, body) {
+  if (typeof AbortController !== "function") return st(action, body);
+  const controller = new AbortController();
+  const deadline = setTimeout(() => controller.abort(), 10000);
+  try {
+    return await st(action, body, controller.signal);
+  } finally {
+    clearTimeout(deadline);
+  }
+}
+
 function imAssistStatus(message) {
   I.status = message;
   const note = $("#imStatus");
   if (note) note.textContent = message;
 }
 
-function imAssistFinish(message, failed = false) {
+function imAssistFinish({ error, text }) {
   clearTimeout(assistTimer);
+  assistTimer = undefined;
+  const pending = IF.assist;
+  // Another WebView can edit or finish the same draft while this request is in flight.
+  // Keep local changes if storage rejected our last write.
+  const saved = imDraftSaved && imReadDraft();
+  if (saved && typeof saved.prompt === "string" && Array.isArray(saved.on)) {
+    delete IF.assist;
+    delete IF.assistAsk;
+    delete IF.proposal;
+    Object.assign(IF, saved);
+  }
+  if (IF.assist?.job !== pending.job) {
+    I.aiBusy = !!IF.assist;
+    imAssistStatus("Черновик обновлён в другом окне.");
+    if (S.tab === "imagine" && S.imgSeg === "draw") render();
+    return;
+  }
+  let message = error || "Промпт готов";
+  if (text) {
+    if (pending.before !== imAssistSnapshot()) {
+      IF.proposal = text;
+      message = "Промпт готов. Твои изменения сохранены отдельно от варианта Элизы.";
+    } else Object.assign(IF, text);
+    delete IF.assistAsk;
+  }
   delete IF.assist;
-  if (!failed) delete IF.assistAsk;
   I.aiBusy = false;
   imSave();
   imAssistStatus(message);
-  toast(message, failed);
+  toast(message, !!error);
   if (S.tab === "imagine" && S.imgSeg === "draw") render();
 }
 
 function imAssistReconnect(error) {
   if (error.status >= 400 && error.status < 500 && ![408, 429].includes(error.status)) {
-    return imAssistFinish(error.message, true);
+    return imAssistFinish({ error: error.message });
   }
   assistRetries++;
   imAssistStatus("Восстанавливаю связь с Элизой. Идею повторно отправлять не нужно.");
@@ -336,15 +383,15 @@ function imAssistReconnect(error) {
 }
 
 function imAssistPoll() {
-  if (!IF.assist || assistStarting || assistPolling) return;
-  clearTimeout(assistTimer);
+  if (!IF.assist || assistStarting || assistPolling || assistTimer !== undefined) return;
   assistTimer = setTimeout(async () => {
+    assistTimer = undefined;
     const pending = IF.assist;
     if (!pending || assistPolling) return;
     assistPolling = true;
     let reply;
     try {
-      reply = await st("assist_status", { job: pending.job });
+      reply = await imAssistRequest("assist_status", { job: pending.job });
     } catch (error) {
       assistPolling = false;
       return imAssistReconnect(error);
@@ -357,15 +404,9 @@ function imAssistPoll() {
       return imAssistPoll();
     }
     if (reply.state !== "done" || !reply.prompt) {
-      return imAssistFinish(reply.message || "Задача недоступна. Идея сохранена, можно попробовать снова.", true);
+      return imAssistFinish({ error: reply.message || "Задача недоступна. Идея сохранена, можно попробовать снова." });
     }
-    const text = { prompt: reply.prompt, negative: reply.negative || "" };
-    if (pending.before !== imAssistSnapshot()) {
-      IF.proposal = text;
-      return imAssistFinish("Промпт готов. Твои изменения сохранены отдельно от варианта Элизы.");
-    }
-    Object.assign(IF, text);
-    imAssistFinish("Промпт готов");
+    imAssistFinish({ text: { prompt: reply.prompt, negative: reply.negative || "" } });
   }, Math.min(20000, 1800 * 2 ** Math.min(assistRetries, 4)));
 }
 
@@ -384,7 +425,7 @@ async function imAssistGo(rework, ask = null, prompt = null) {
   assistStarting = true;
   closeSheet(); I.aiBusy = true; I.status = "Элиза готовит промпт…"; S.imgSeg = "draw"; go("imagine");
   try {
-    await st("assist_start", body);
+    await imAssistRequest("assist_start", body);
   } catch (error) {
     // The acknowledgement may have been lost. Poll the saved ticket, never resubmit.
     assistStarting = false;

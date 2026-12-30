@@ -17,7 +17,8 @@ from ely.workstation import backend
 @pytest.mark.skipif(
     os.environ.get("ELY_TEST_MINIAPP_BROWSER") != "1", reason="optional Chromium test"
 )
-def test_prompt_reconnect_and_manual_changes(tmp_path, monkeypatch):
+@pytest.mark.parametrize("scenario", ["gateway", "stalled", "overlap", "controls"])
+def test_prompt_reconnect_and_manual_changes(tmp_path, monkeypatch, scenario):
     cfg = prepare(tmp_path, monkeypatch, "telegram local_web miniapp comfyui imagegen")
     cfg.telegram.admin_chats = ["72"]
     with closing(App(cfg)) as app, backend(app):
@@ -45,6 +46,7 @@ def test_prompt_reconnect_and_manual_changes(tmp_path, monkeypatch):
             try:
                 config = {
                     "url": f"http://127.0.0.1:{server.server_port}/telegram",
+                    "scenario": scenario,
                     "init": auth(72)["X-Telegram-Init-Data"],
                 }
                 subprocess.run(
@@ -57,4 +59,4 @@ def test_prompt_reconnect_and_manual_changes(tmp_path, monkeypatch):
             finally:
                 server.shutdown()
                 thread.join(5)
-        assert calls == ["Море", "Маяк"]
+        assert calls == (["Море", "Маяк"] if scenario == "gateway" else ["Море"])
