@@ -76,6 +76,40 @@ pub fn field_height(n: usize) -> f32 {
     (140.0 + n as f32 * 7.0).clamp(280.0, 520.0)
 }
 
+fn space_flowers(flowers: &mut [Flower], height: f32) {
+    // Start with the newest blooms. Keep the original position whenever it is clear.
+    // The narrow desktop layout leaves 800 logical pixels between the side insets.
+    let scale = (110.0 / flowers.len().max(1) as f32).sqrt().min(1.0);
+    for i in 0..flowers.len() {
+        let (placed, rest) = flowers.split_at_mut(i);
+        let current = &mut rest[0];
+        current.size *= scale;
+        let margin = 1.5 * current.size + 5.0;
+        current.y = current.y.clamp(margin, height - margin);
+        let mut best = (0.0, current.x);
+        for k in 0..48 {
+            let x = (current.x + k as f32 * 0.618_034).fract();
+            let mut clearance = f32::INFINITY;
+            for prev in placed.iter().rev() {
+                let dy = current.y - prev.y;
+                let dx = (x - prev.x) * 800.0;
+                let radius = current.size + prev.size + 6.0;
+                clearance = clearance.min((dx * dx + dy * dy) / (radius * radius));
+                if clearance <= best.0 {
+                    break;
+                }
+            }
+            if clearance > best.0 {
+                best = (clearance, x);
+            }
+            if clearance >= 1.0 {
+                break;
+            }
+        }
+        current.x = best.1;
+    }
+}
+
 pub fn flowers(moments: &[Value]) -> Vec<Flower> {
     let h = field_height(moments.len());
     let n = moments.len();
@@ -109,6 +143,7 @@ pub fn flowers(moments: &[Value]) -> Vec<Flower> {
             }
         })
         .collect();
+    space_flowers(&mut out, h);
     out.sort_by(|p, q| p.y.partial_cmp(&q.y).unwrap_or(std::cmp::Ordering::Equal));
     out
 }
@@ -342,6 +377,29 @@ pub fn moment_text(mo: &Value) -> GardenMoment {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dense_garden_has_distinct_stable_centers() {
+        for n in [11, 114, 240] {
+            let memories = vec![serde_json::json!({"seed": 17, "warmth": 1.15}); n];
+            let field = flowers(&memories);
+            assert_eq!(field.len(), n);
+            let mut seen = vec![false; n];
+            for (i, a) in field.iter().enumerate() {
+                assert!((0.0..=1.0).contains(&a.x));
+                seen[a.idx as usize] = true;
+                for b in &field[..i] {
+                    let dx = (a.x - b.x) * 800.0;
+                    let dy = a.y - b.y;
+                    assert!(dx.hypot(dy) > a.size.max(b.size) + 2.0);
+                }
+            }
+            assert!(seen.iter().all(|found| *found));
+            for (a, b) in field.iter().zip(flowers(&memories)) {
+                assert_eq!((a.idx, a.x, a.y), (b.idx, b.x, b.y));
+            }
+        }
+    }
 
     #[test]
     fn mulberry_matches_js() {

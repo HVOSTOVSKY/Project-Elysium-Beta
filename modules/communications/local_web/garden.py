@@ -4,7 +4,7 @@ from __future__ import annotations
 import hashlib
 import random
 import re
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ely.core.personal import owner_scopes
 
@@ -62,15 +62,25 @@ def moment(row: dict) -> dict:
     }
 
 class GardenMixin:
-    """Serve garden flowers for static/garden.js through /api/garden."""
+    """Build the desktop garden from the owner’s connected conversations."""
 
     app: Any
+    role: str
+
+    if TYPE_CHECKING:
+        def owner_scope(self) -> str: ...
+        def shared_destination(self, scope: str, *, epoch: str | None = None) -> Any: ...
 
     def owner_scopes(self) -> list[str]:
         return sorted(owner_scopes(self.app))
 
     def garden(self) -> dict:
+        if self.role != "admin":
+            return {"moments": [], "count": 0}
         scopes = self.owner_scopes()
+        conversation = self.owner_scope()
+        if conversation.startswith("tg:") and self.shared_destination(conversation):
+            scopes.append(conversation)
         marks = ",".join("?" * len(scopes))
         rows = self.app.store.db.execute(
             f"SELECT id, scope, title, summary, sentiment, outcome, turns, created, why, mood "

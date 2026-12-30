@@ -91,10 +91,10 @@ export component GardenView inherits Rectangle {
                 }
                 Text { text: root.count + UiLang.t("moments"); font-size: 12px; color: Theme.faint; vertical-alignment: center; }
             }
-            field := Tile {
+            Tile {
                 order: 0;
                 height: root.field-height;
-                Rectangle {
+                bed := Rectangle {
                     clip: true;
                     border-radius: Theme.r;
                     background: @linear-gradient(180deg, #070512 0%, #120c26 45%, #23163a 80%, #2d1c40 100%);
@@ -131,19 +131,23 @@ export component GardenView inherits Rectangle {
                     Rectangle { x: parent.width * 0.4; y: parent.height * 0.56; width: parent.width * 0.9; height: self.width; border-radius: self.width / 2; background: @linear-gradient(180deg, #2c1f4c 0%, #191129 30%); opacity: 0.7; }
                     Rectangle { x: parent.width * 0.05; y: parent.height * 0.7; width: parent.width * 1.1; height: self.width; border-radius: self.width / 2; background: @linear-gradient(180deg, #241838 0%, #140d22 25%); opacity: 0.9; }
                     for f in root.flowers: Rectangle {
-                        opacity: 0.45 + 0.55 * clamp(f.y / (root.field-height / 1px), 0, 1);
+                        opacity: hot ? 1 : 0.45 + 0.55 * clamp(f.y / (root.field-height / 1px), 0, 1);
                         property <float> sw: sin((root.t * 0.8 + f.sway) * 1rad) * 2;
                         property <bool> hot: root.hover == f.idx;
+                        property <length> margin: min(f.size * 1.5px + 5px, min(bed.width, bed.height) / 2);
+                        property <length> inset-x: min(50px, bed.width / 2);
+                        property <length> stem-x: inset-x + f.x * (bed.width - 2 * inset-x);
+                        property <length> stem-y: clamp(f.y * 1px, margin, bed.height - margin);
                         Rectangle {
-                            x: f.x * field.width - 0.6px;
-                            y: f.y * 1px;
+                            x: stem-x - 0.6px;
+                            y: stem-y;
                             width: 1.2px;
-                            height: max(0px, root.field-height - f.y * 1px);
+                            height: max(0px, bed.height - stem-y);
                             background: @linear-gradient(180deg, #a0beaa70 0%, #a0beaa20 100%);
                         }
                         Bloom {
-                            x: f.x * field.width + sw * 1px - self.width / 2;
-                            y: f.y * 1px - self.height / 2;
+                            x: stem-x + sw * 1px - self.width / 2;
+                            y: stem-y - self.height / 2;
                             s: f.size * (hot ? 1.25 : 1);
                             c1: f.c1;
                             c2: f.c2;
@@ -158,15 +162,15 @@ export component GardenView inherits Rectangle {
                             }
                         }
                         if hot: Rectangle {
-                            x: max(6px, min(field.width - self.width - 6px, f.x * field.width - self.width / 2));
-                            y: max(6px, f.y * 1px - f.size * 1.6px - 34px);
-                            width: tip.preferred-width + 20px;
+                            x: max(6px, min(bed.width - self.width - 6px, stem-x - self.width / 2));
+                            y: max(6px, stem-y - f.size * 1.6px - 34px);
+                            width: min(bed.width - 12px, tip.preferred-width + 20px);
                             height: 28px;
                             border-radius: 10px;
                             background: Theme.panel-solid;
                             border-width: 1px;
                             border-color: Theme.line-2;
-                            tip := Text { text: f.title; font-size: 12px; color: Theme.ink; }
+                            tip := Text { x: 10px; width: parent.width - 20px; overflow: elide; text: f.title; font-size: 12px; color: Theme.ink; }
                         }
                     }
                     Rectangle {
