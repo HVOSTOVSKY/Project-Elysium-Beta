@@ -205,7 +205,7 @@ async function timedGameApi(name, query, body, ms) {
   finally { clearTimeout(timeout); }
 }
 
-async function gameView(key="", section=10, hero="", opened=[], reply="", snapshot=null) {
+async function gameView(key="", section=10, hero="", opened=[], reply="", snapshot=null, receipt=null) {
   const root=document.getElementById("view");
   if (!root) return;
   const request=++gameRequest;
@@ -213,7 +213,8 @@ async function gameView(key="", section=10, hero="", opened=[], reply="", snapsh
   root.classList.add("gm-view");
   root.inert=true;
   const checks=moveDrafts.get(key)?.checks;
-  const check=hero ? checks?.get(hero) : checks?.values().next().value;
+  // A polled snapshot only describes the receipt sent with that request.
+  const check=receipt ?? (snapshot ? null : hero ? checks?.get(hero) : checks?.values().next().value);
   let s;
   try {
     const query=key?{party:key,hero}:{};
@@ -282,7 +283,7 @@ async function gameView(key="", section=10, hero="", opened=[], reply="", snapsh
     receipts.delete(check.hero);
     if (s.move_revision===check.revision+1) {
       if (check.action==="say" && drafts.get(check.hero)?.trim()===check.text) drafts.delete(check.hero);
-      toast(mini.gm_move_saved);
+      if (!check.accepted) toast(mini.gm_move_saved);
     } else {
       toast(mini.gm_move_changed,true);
     }
@@ -314,7 +315,7 @@ async function gameView(key="", section=10, hero="", opened=[], reply="", snapsh
         if (visible() && updated && state.hero && Number.isInteger(state.revision)) {
           const field=root.querySelector("[data-gm-move]");
           const cursor=field && field===document.activeElement && [field.selectionStart,field.selectionEnd];
-          await gameView(key,section,target,[],"",state);
+          await gameView(key,section,target,[],"",state,pending);
           const next=root.querySelector("[data-gm-move]");
           if (cursor && next && next.value===field.value) {
             next.focus({preventScroll:true});
@@ -368,9 +369,11 @@ async function gameView(key="", section=10, hero="", opened=[], reply="", snapsh
       accepted=true;
       const current=submitted && receipts.get(h.name)===turn && root.isConnected &&
         epoch===gameEpoch && !root.inert;
-      if (current && turn) receipts.delete(h.name);
+      // A second client may already have undone this move. Keep the original
+      // draft until the refreshed history confirms this exact receipt.
+      if (current && turn) turn.accepted=true;
       if (current && action==="say") {
-        if (drafts.get(h.name)?.trim()===params.text) drafts.delete(h.name);
+        if (!turn && drafts.get(h.name)?.trim()===params.text) drafts.delete(h.name);
         const input=body.querySelector("[data-gm-move]");
         if (input && input.value.trim()===params.text) input.value="";
       }
@@ -384,7 +387,7 @@ async function gameView(key="", section=10, hero="", opened=[], reply="", snapsh
           .map(el=>el.dataset.gmDetail) : [];
         if(action==="home_move" && params.section.startsWith("r")) expanded.push("room:"+params.section);
         refreshHero=nextHero;
-        await gameView(key,section,nextHero,expanded,assistantAction ? result.result : "");
+        await gameView(key,section,nextHero,expanded,assistantAction ? result.result : "",null,turn);
       }
     } catch(e) {
       if (epoch===gameEpoch && root.isConnected) {
@@ -418,7 +421,7 @@ async function gameView(key="", section=10, hero="", opened=[], reply="", snapsh
           refresh.disabled=false;
           refresh.focus();
           if (uncertain) followScene(h.name,turn);
-          else if (accepted && (submitted || retry)) followScene(refreshHero);
+          else if (accepted && (submitted || retry)) followScene(refreshHero,turn);
         }
         toast(uncertain ? mini.gm_move_unknown : (accepted ? t[17] : t[52])+" · "+e.message,true);
       }
