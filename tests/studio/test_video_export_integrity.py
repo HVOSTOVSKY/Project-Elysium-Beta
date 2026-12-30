@@ -81,3 +81,54 @@ def test_success_exit_does_not_publish_incomplete_media(tmp_path, monkeypatch, f
     assert reached == [{"join": "movie.mp4", "part": "render.mov"}.get(failure, "render.mp4")]
     assert dest.read_bytes() == previous
     assert set(tmp_path.iterdir()) == {source, dest}
+
+
+@pytest.mark.parametrize("change", ["source", "replaced", "truncated", "missing"])
+def test_preview_reuses_only_unchanged_files(tmp_path, monkeypatch, change):
+    import os
+    from unittest.mock import Mock
+
+    from modules.studio.video import studio
+
+    source = tmp_path / "take.mp4"
+    make_clip(source, 2)
+    session = Studio(tmp_path)
+    session.call({"action": "import", "paths": [str(source)]})
+    render = Mock(wraps=video.render)
+    monkeypatch.setattr(studio, "render", render)
+
+    def preview():
+        session.call({"action": "preview"})
+        assert session._finished.wait(15)
+        return session.call({"action": "state"})["play"]
+
+    result = Path(preview())
+    assert video.probe(result)["length"] == 2
+    assert preview() == str(result)
+    assert render.call_count == 1
+    keep = result.read_bytes()
+    if change == "source":
+        stamp = source.stat()
+        fresh = tmp_path / "shorter.mp4"
+        make_clip(fresh, 1)
+        os.utime(fresh, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+        fresh.replace(source)
+        assert source.stat().st_mtime_ns == stamp.st_mtime_ns
+        assert not preview()
+        assert not session.status.startswith("Готово")
+        assert result.read_bytes() == keep
+        make_clip(source, 2)
+    elif change == "replaced":
+        stamp = result.stat()
+        replacement = tmp_path / "replacement.mp4"
+        replacement.write_bytes(bytes(len(keep)))
+        os.utime(replacement, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+        replacement.replace(result)
+    elif change == "truncated":
+        result.write_bytes(b"")
+    else:
+        result.unlink()
+    assert preview() == str(result)
+    assert video.probe(result)["length"] == 2
+    assert preview() == str(result)
+    assert render.call_count == (3 if change == "source" else 2)

@@ -15,7 +15,7 @@ from ely.core.creative import creative
 from ely.core.studio_store import atomic_write, write_guard
 
 from . import enhance, storyboard, timing, tracks
-from .render import probe, render, thumbnail
+from .render import file_stamp, probe, render, thumbnail
 
 
 def number(value, low, high):
@@ -618,23 +618,29 @@ class Studio:
                     else self.exports / (self.job + ".mp4")
                 )
                 if preview:
-
                     key = (
                         self.p["format"],
                         self.p["fade"],
                         self.p.get("muted", []),
                         self.p["clips"],
-                        [Path(c["path"]).stat().st_mtime_ns for c in self.p["clips"]],
+                        [file_stamp(Path(c["path"])) for c in self.p["clips"]],
                     )
-                    if self.preview_key != key or not path.is_file():
+                    try:
+                        cached = file_stamp(path)
+                    except FileNotFoundError:
+                        cached = None
+                    if cached is None or self.preview_key != (key, cached):
                         render(self.p, path, True, self.cancel)
+                        if self.cancel.is_set():
+                            return
+                        cached = file_stamp(path)
                 else:
                     render(enhance.project(self, d), path, False, self.cancel)
                 with self.lock:
                     if self.cancel.is_set():
                         return
                     if preview:
-                        self.preview_key = copy.deepcopy(key)
+                        self.preview_key = (copy.deepcopy(key), cached)
                         self.play = str(path)
                     self.status = "Готово · " + str(path)
         except Exception as exc:
