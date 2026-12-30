@@ -459,7 +459,7 @@ class StudioMixin(ShopMixin, Plugin):
     def _models_query(self, params: dict) -> list[dict]:
         from . import civitai_api as api
         allow = True
-        got = api.get("/models", {**params, "limit": params.get("limit", 12)})
+        got = api.get("/models", {**params, "limit": params.get("limit", 12)}, profile=self)
         if got.get("_error"):
             raise ValueError(f"Civitai не ответил: {got['_error']}")
         return [o for o in (self._offer(i, allow) for i in got.get("items") or []) if o]
@@ -489,7 +489,7 @@ class StudioMixin(ShopMixin, Plugin):
         for e in [*self.registry.models(), *self.registry.loras()]:
             if not e.model_id:
                 continue
-            card = api.get(f"/models/{e.model_id}")
+            card = api.get(f"/models/{e.model_id}", profile=self)
             versions = card.get("modelVersions") or []
             if card.get("_error") or not versions:
                 continue

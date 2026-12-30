@@ -96,7 +96,7 @@ class CivitaiMixin(Plugin):
         params = {"imageId": number, "withMeta": "true"}
         if allow:
             params["nsfw"] = "X"
-        data = api.get("/images", params)
+        data = api.get("/images", params, profile=self)
         if data.get("_error"):
             return f"Civitai не ответил: {data['_error']}"
         items = data.get("items") or []
@@ -162,7 +162,7 @@ class CivitaiMixin(Plugin):
                 budget -= 1
                 path = (f"/model-versions/{res['version_id']}" if res["version_id"]
                         else f"/model-versions/by-hash/{res['hash']}")
-                version = api.get(path)
+                version = api.get(path, profile=self)
                 if version.get("_error"):
                     version = {}
                 f = api.primary_file(version)
@@ -206,7 +206,7 @@ class CivitaiMixin(Plugin):
 
     def _model_reference(self, model_id: int, version_id: int, allow: bool) -> str:
         if not version_id:
-            model = api.get(f"/models/{model_id}")
+            model = api.get(f"/models/{model_id}", profile=self)
             if model.get("_error"):
                 return f"Civitai не ответил: {model['_error']}"
             versions = model.get("modelVersions") or []
@@ -219,7 +219,7 @@ class CivitaiMixin(Plugin):
                            model={"name": model.get("name"), "type": model.get("type"),
                                   "nsfw": model.get("nsfw")})
         else:
-            version = api.get(f"/model-versions/{version_id}")
+            version = api.get(f"/model-versions/{version_id}", profile=self)
             if version.get("_error"):
                 return f"Civitai не ответил: {version['_error']}"
         if (version.get("model") or {}).get("nsfw") and not allow:
@@ -239,7 +239,7 @@ class CivitaiMixin(Plugin):
                   "sort": "Most Downloaded", "limit": 10}
         if not allow:
             params["nsfw"] = "false"
-        data = api.get("/models", params)
+        data = api.get("/models", params, profile=self)
         if data.get("_error"):
             return f"Civitai не ответил: {data['_error']}"
         rows = []
@@ -276,7 +276,7 @@ class CivitaiMixin(Plugin):
             return "\n".join(f"{v}: {t}" for v, t in jobs.items()) or "закачек нет"
         if not self._allow_nsfw(scope):
             return "качать модели может только хозяин и только в его чате"
-        version = api.get(f"/model-versions/{int(version_id)}")
+        version = api.get(f"/model-versions/{int(version_id)}", profile=self)
         if version.get("_error"):
             return f"Civitai не ответил: {version['_error']}"
         kind = str((version.get("model") or {}).get("type") or "")
@@ -300,7 +300,7 @@ class CivitaiMixin(Plugin):
 
         _, jobs = self._civitai_state()
         if version is None:
-            version = api.get(f"/model-versions/{int(version_id)}")
+            version = api.get(f"/model-versions/{int(version_id)}", profile=self)
             if version.get("_error"):
                 return f"Civitai не ответил: {version['_error']}"
 
@@ -309,7 +309,7 @@ class CivitaiMixin(Plugin):
             if file_id else api.primary_file(version)
         if not folder or not f.get("name"):
             return "этот тип Imagine не подключает — качать незачем"
-        tok = api.token()
+        tok = api.token(self)
         if not tok:
             return (f"нет ключа Civitai: хозяин кладёт {api.TOKEN_ENV}=… в "
                     f"$ELY_HOME/.env сам и перезапускает Элизиум. Ключ в чат не "

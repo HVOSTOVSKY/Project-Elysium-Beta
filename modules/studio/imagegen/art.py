@@ -84,7 +84,7 @@ def study(plug, *, draw: bool, vision: bool, deadline: float) -> dict:
     entry, item = None, None
     seen = book.seen()
     for candidate in models[:4]:
-        feed = api.get("/images", {**FEED, "modelId": candidate.model_id})
+        feed = api.get("/images", {**FEED, "modelId": candidate.model_id}, profile=plug)
         if feed.get("_error"):
             return {"ok": False, "why": f"Civitai не ответил: {feed['_error']}"}
         item = choose_item(feed.get("items") or [], seen)

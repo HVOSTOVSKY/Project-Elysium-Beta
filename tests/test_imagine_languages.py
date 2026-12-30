@@ -169,7 +169,12 @@ def test_study_targets_profile(studio, monkeypatch):
 
     art = import_module(".art", type(image).__module__.rsplit(".", 1)[0])
     item = {"id": 55, "meta": {"prompt": "a lake at sunset"}}
-    monkeypatch.setattr(art.api, "get", lambda *a: {"items": [item]})
+
+    def feed(path, params, *, profile):
+        assert profile is image
+        return {"items": [item]}
+
+    monkeypatch.setattr(art.api, "get", feed)
     sent = []
 
     def describe(messages, *args, **kw):

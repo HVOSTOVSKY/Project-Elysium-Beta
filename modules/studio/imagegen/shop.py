@@ -123,7 +123,7 @@ class ShopMixin:
 
     def install_with_parts(self, version_id: int) -> str:
 
-        version = api.get(f"/model-versions/{int(version_id)}")
+        version = api.get(f"/model-versions/{int(version_id)}", profile=self)
         if version.get("_error"):
             return f"Civitai не ответил: {version['_error']}"
         said = [self.civitai_install(int(version_id), version)]
@@ -175,7 +175,7 @@ class ShopMixin:
                   "cursor": str(data.get("cursor") or "")}
         if params["query"]:
             params.pop("period")
-        got = api.get("/models", params)
+        got = api.get("/models", params, profile=self)
         if got.get("_error"):
             raise ValueError(f"Civitai не ответил: {got['_error']}")
         rows = [r for r in (self._shop_row(m) for m in got.get("items") or []) if r]
@@ -185,7 +185,7 @@ class ShopMixin:
         model_id = int(data.get("model_id") or 0)
         if not model_id:
             raise ValueError("нет model_id")
-        got = api.get(f"/models/{model_id}")
+        got = api.get(f"/models/{model_id}", profile=self)
         if got.get("_error"):
             raise ValueError(f"Civitai не ответил: {got['_error']}")
         versions = []
@@ -225,7 +225,7 @@ class ShopMixin:
         if not version_id:
             return []
         got = api.get("/images", {"modelVersionId": version_id, "limit": limit * 2,
-                                  "nsfw": "X", "withMeta": "true", "sort": "Most Reactions"})
+                                  "nsfw": "X", "withMeta": "true", "sort": "Most Reactions"}, profile=self)
         return [r for r in (self._image_row(x) for x in got.get("items") or []) if r][:limit]
 
     def _image_row(self, x: dict) -> dict | None:
@@ -262,7 +262,7 @@ class ShopMixin:
         ident = int(data.get("image_id") or 0)
         if ident:
             params = {"imageId": ident, "withMeta": "true", "nsfw": params["nsfw"]}
-        got = api.get("/images", params)
+        got = api.get("/images", params, profile=self)
         if got.get("_error"):
             raise ValueError(f"Civitai не ответил: {got['_error']}")
         rows = [r for r in (self._image_row(x) for x in got.get("items") or []) if r]
@@ -283,9 +283,9 @@ class ShopMixin:
                 continue
             version: dict = {}
             if res.get("version_id"):
-                version = api.get(f"/model-versions/{int(res['version_id'])}")
+                version = api.get(f"/model-versions/{int(res['version_id'])}", profile=self)
             elif res.get("hash"):
-                version = api.get(f"/model-versions/by-hash/{res['hash']}")
+                version = api.get(f"/model-versions/by-hash/{res['hash']}", profile=self)
             if version.get("_error"):
                 version = {}
             model = version.get("model") or {}
@@ -342,7 +342,7 @@ class ShopMixin:
             except (OSError, ValueError) as error:
                 self.log.info("кэш карточки %s не прочитался: %s", model_id, error)
         if not card:
-            card = api.get(f"/models/{model_id}", {"nsfw": "true"})
+            card = api.get(f"/models/{model_id}", {"nsfw": "true"}, profile=self)
             if card.get("_error"):
                 raise ValueError(f"Civitai не ответил: {card['_error']}")
             card_path.write_text(json.dumps(card, ensure_ascii=False), encoding="utf-8")

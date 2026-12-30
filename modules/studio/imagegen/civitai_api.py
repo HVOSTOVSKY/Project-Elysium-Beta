@@ -26,18 +26,32 @@ _IMAGE = re.compile(r"civitai\.(?:com|red)/images/(\d+)", re.I)
 _MODEL = re.compile(r"civitai\.(?:com|red)/models/(\d+)", re.I)
 _VERSION = re.compile(r"modelVersionId=(\d+)", re.I)
 
-def token() -> str:
-    return os.environ.get(TOKEN_ENV, "").strip()
+def token(profile=None) -> str:
+    """Use the loaded profile snapshot, even when it has no credential."""
+    cfg = getattr(getattr(profile, "ctx", None), "cfg", None)
+    env = getattr(cfg, "environment", None)
+    value = (os.environ if env is None else env).get(TOKEN_ENV)
+    return value.strip() if isinstance(value, str) else ""
 
-def get(path: str, params: dict | None = None) -> dict:
 
+def _request(url: str, tok: str) -> urllib.request.Request:
+    origin = urllib.parse.urlsplit(url)
+    if origin.scheme != "https" or origin.netloc.lower() not in {
+        "civitai.com", "civitai.com:443", "www.civitai.com", "www.civitai.com:443",
+    }:
+        raise ValueError("Unexpected Civitai origin")
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    if tok:
+        # Only the initial request needs the key. Storage redirects are signed.
+        request.add_unredirected_header("Authorization", f"Bearer {tok}")
+    return request
+
+
+def get(path: str, params: dict | None = None, *, profile=None) -> dict:
     query = urllib.parse.urlencode({k: v for k, v in (params or {}).items() if v not in ("", None)})
     url = f"{API}{path}" + (f"?{query}" if query else "")
-    headers = {"User-Agent": USER_AGENT}
-    if token():
-        headers["Authorization"] = f"Bearer {token()}"
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=30) as resp:
+        with urllib.request.urlopen(_request(url, token(profile)), timeout=30) as resp:
             return json.load(resp)
     except urllib.error.HTTPError as error:
         return {"_error": f"HTTP {error.code}"}
@@ -148,8 +162,7 @@ def fetch_image(url: str, dest: Path) -> bool:
     return True
 
 def _open(url: str, tok: str):
-    headers = {"User-Agent": USER_AGENT, "Authorization": f"Bearer {tok}"}
-    return urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60)
+    return urllib.request.urlopen(_request(url, tok), timeout=60)
 
 def _download_target(dest: Path, digest: str) -> tuple[Path, bool]:
     """Choose an unused filename or verify the existing file by its full digest."""
@@ -202,5 +215,5 @@ def download(url: str, dest: Path, sha256: str, token: str,
     except urllib.error.HTTPError as error:
         hint = " (ключ не подошёл или нет доступа)" if error.code in (401, 403) else ""
         return False, f"Civitai ответил HTTP {error.code}{hint}"
-    except OSError as error:
+    except (OSError, ValueError) as error:
         return False, f"закачка оборвалась: {type(error).__name__}"
