@@ -283,8 +283,10 @@ pub fn wire(app: &AppWindow, client: Client) {
     }
 }
 
+type PartyRows = Vec<(String, String, String)>;
+
 struct GameData {
-    parties: Vec<(String, String, String)>,
+    parties: PartyRows,
     key: String,
     info: Value,
     turns: Vec<(bool, String)>,
@@ -357,12 +359,28 @@ fn load_game_as(app: &AppWindow, client: &Client, want: String, hero: String) {
     let weak = app.as_weak();
     let client = client.clone();
     std::thread::spawn(move || {
-        let fail = |message: String| {
+        let initial = want.is_empty();
+        let fail = |message: String, available: Option<(Value, PartyRows)>| {
             let _ = weak.upgrade_in_event_loop(move |app| {
                 if request == GAME_REQUEST.load(Ordering::Relaxed) {
                     app.set_game_loading(false);
-                    GAME_TARGET.with(|p| *p.borrow_mut() = app.get_game_selected().to_string());
-                    crate::toast(&app, &format!("{} · {message}", tr("gm_sheet_failed")), true);
+                    let selected = app.get_game_selected();
+                    GAME_TARGET.with(|p| *p.borrow_mut() = selected.to_string());
+                    let mut notice = true;
+                    if let Some((catalog, rows)) = available {
+                        // A failed sheet must not discard the list or take over the active draft.
+                        *crate::game_extra::PARTIES.lock().unwrap() = catalog;
+                        show_parties(&app, &rows, selected.as_str());
+                        if selected.is_empty() && !rows.is_empty() {
+                            let mut info = app.get_game_info();
+                            notice = !initial || message != tr("gm_pick_failed");
+                            info.title = s(tr("gm_pick_campaign"));
+                            app.set_game_info(info);
+                        }
+                    }
+                    if notice {
+                        crate::toast(&app, &format!("{} · {message}", tr("gm_sheet_failed")), true);
+                    }
                     app.set_master_busy(false);
                 }
             });
@@ -370,7 +388,7 @@ fn load_game_as(app: &AppWindow, client: &Client, want: String, hero: String) {
         let d = match client.get("/api/game/parties") {
             Ok(data) => data,
             Err(e) => {
-                fail(e);
+                fail(e, None);
                 return;
             }
         };
@@ -378,7 +396,7 @@ fn load_game_as(app: &AppWindow, client: &Client, want: String, hero: String) {
             return;
         }
         let Some(mut list) = d["parties"].as_array().cloned().filter(|_| d.get("error").is_none()) else {
-            fail(tr("gm_sheet_mismatch").into());
+            fail(tr("gm_sheet_mismatch").into(), None);
             return;
         };
         list.sort_by(|a, b| {
@@ -387,7 +405,7 @@ fn load_game_as(app: &AppWindow, client: &Client, want: String, hero: String) {
                 .unwrap_or(0.0)
                 .total_cmp(&a["last"].as_f64().unwrap_or(0.0))
         });
-        let parties: Vec<(String, String, String)> = list
+        let parties: PartyRows = list
             .iter()
             .map(|p| {
                 let sub = [
@@ -433,7 +451,7 @@ fn load_game_as(app: &AppWindow, client: &Client, want: String, hero: String) {
             data.info = match client.get(&format!("/api/game/state?party={}{hq}{dq}", enc(&key))) {
                 Ok(data) => data,
                 Err(e) => {
-                    fail(e);
+                    fail(e, Some((d, data.parties)));
                     return;
                 }
             };
@@ -441,20 +459,24 @@ fn load_game_as(app: &AppWindow, client: &Client, want: String, hero: String) {
                 return;
             }
             {
+                if data.info.get("error").is_some() {
+                    fail(tr("gm_pick_failed").into(), Some((d, data.parties)));
+                    return;
+                }
                 let h = if let Some(recent) = data.info.get_mut("recent_moves") {
                     recent.take()
                 } else {
                     match client.get(&format!("/api/game/history?party={}&after=0", enc(&key))) {
                         Ok(data) => data,
                         Err(e) => {
-                            fail(e);
+                            fail(e, Some((d, data.parties)));
                             return;
                         }
                     }
                 };
                 data.busy = h["busy"].as_bool().unwrap_or(false);
                 if !sheet_matches(&data.info, &h, &hero) {
-                    fail(crate::labels::t("gm_sheet_mismatch").into());
+                    fail(tr("gm_sheet_mismatch").into(), Some((d, data.parties)));
                     return;
                 }
                 data.hist = h;
@@ -532,18 +554,22 @@ fn retry_scene_button(st: &Value) -> Option<QuickAction> {
     })
 }
 
-fn show_game(app: &AppWindow, d: GameData) {
+fn show_parties(app: &AppWindow, rows: &PartyRows, selected: &str) {
     app.set_parties(model(
-        d.parties
+        rows
             .iter()
             .map(|(k, t, sub)| PartyItem {
                 key: s(k),
                 title: s(t),
                 sub: s(sub),
-                current: *k == d.key,
+                current: k == selected,
             })
             .collect(),
     ));
+}
+
+fn show_game(app: &AppWindow, d: GameData) {
+    show_parties(app, &d.parties, &d.key);
     let draft = app.get_game_draft();
     let next = DRAFTS.with(|drafts| {
         drafts.borrow_mut().change(&d.key, &d.info, draft.as_str(), &d.parties)
@@ -722,7 +748,7 @@ fn show_game(app: &AppWindow, d: GameData) {
     app.set_game_info(GameInfo {
         has_party: !d.key.is_empty(),
         title: s(if d.key.is_empty() {
-            "Партий пока нет".into()
+            tr("none_yet").into()
         } else {
             txt(&st["title"])
         }),

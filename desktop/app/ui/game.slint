@@ -746,6 +746,107 @@ export component SheetLine inherits VerticalLayout {
     }
 }
 
+component CampaignRow inherits Rectangle {
+    in property <PartyItem> item;
+    in property <bool> enabled;
+    callback pick();
+    height: 74px;
+    border-radius: 14px;
+    background: hover.has-hover && root.enabled ? Theme.panel-2 : Theme.panel;
+    border-width: 1px;
+    border-color: hover.has-hover && root.enabled ? Theme.accent : Theme.line;
+    hover := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.pick(); }
+    }
+    HorizontalLayout {
+        padding-left: 20px;
+        padding-right: 14px;
+        spacing: 16px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            min-width: 0px;
+            alignment: center;
+            spacing: 4px;
+            Text {
+                text: root.item.title == "" ? root.item.key : root.item.title;
+                color: Theme.ink;
+                font-size: 17px;
+                font-weight: 600;
+                overflow: elide;
+            }
+            if root.item.sub != "" && root.item.sub != "—": Text {
+                text: root.item.sub;
+                color: Theme.dim;
+                font-size: 13px;
+                overflow: elide;
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 0;
+            alignment: center;
+            Button {
+                text: UiLang.t("open");
+                kind: "secondary";
+                enabled: root.enabled;
+                clicked => { root.pick(); }
+            }
+        }
+    }
+}
+
+export component CampaignRecovery inherits Rectangle {
+    in property <[PartyItem]> parties;
+    in property <bool> loading;
+    callback pick(string);
+    callback create();
+    VerticalLayout {
+        width: min(parent.width - 64px, 780px);
+        x: (parent.width - self.width) / 2;
+        padding-top: 38px;
+        padding-bottom: 32px;
+        spacing: 12px;
+        HorizontalLayout {
+            height: 44px;
+            spacing: 12px;
+            Text {
+                text: UiLang.t("gm_pick_campaign");
+                font-family: Theme.head-font;
+                font-size: 26px;
+                color: Theme.ink;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            Button {
+                text: UiLang.t("new_plus");
+                enabled: !root.loading;
+                clicked => { root.create(); }
+            }
+        }
+        Text {
+            text: root.loading ? UiLang.t("loading") : UiLang.t("gm_pick_recovery");
+            color: Theme.dim;
+            font-size: 15px;
+            wrap: word-wrap;
+            min-height: 28px;
+        }
+        Flickable {
+            vertical-stretch: 1;
+            content-height: max(self.height, items.preferred-height);
+            items := VerticalLayout {
+                spacing: 8px;
+                alignment: start;
+                for p in root.parties: CampaignRow {
+                    item: p;
+                    enabled: !root.loading;
+                    pick => { root.pick(p.key); }
+                }
+            }
+        }
+    }
+}
+
 export component GamePage inherits Rectangle {
     in property <bool> loading;
     in-out property <string> draft;

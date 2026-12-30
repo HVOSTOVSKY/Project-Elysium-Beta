@@ -145,3 +145,59 @@ def test_snapshot_cannot_pass_before_script_runs(tmp_path, monkeypatch):
         status = json.loads(report.read_text())
         assert run.returncode == 1
         assert not status["ok"] and "deadline" in status["errors"][0]
+
+
+@pytest.mark.skipif(not os.environ.get("ELY_TEST_GM_DESKTOP"), reason="optional native window test")
+def test_unreadable_bookmark_keeps_other_campaigns_reachable(tmp_path, monkeypatch):
+    cfg = prepare(tmp_path, monkeypatch, "gm local_web")
+    with closing(App(cfg)) as app, backend(app) as env:
+        web = app.registry.plugins["local_web"].instance
+        gm = web._gm()
+        for key in ("port", "pier"):
+            gm.gm_create(key, "Bay", "Find the key", "Iris", title=key)
+        saved = gm._read_snapshot("port")[0]
+        with gm.db.transaction():
+            gm.db.execute("UPDATE gm_campaign SET world='{' WHERE campaign='port'")
+        bookmark = tmp_path / "game-selection.json"
+        bookmark.write_text(json.dumps("port"))
+        requests = []
+        original = web.game_state
+
+        def seen(key, *args, **kwargs):
+            requests.append((key, json.loads(bookmark.read_text())))
+            return original(key, *args, **kwargs)
+
+        monkeypatch.setattr(web, "game_state", seen)
+        script = [
+            "page:2", expect(""),
+            # Click the first available card in the window, without a direct game-pick.
+            "p:down:745:235", "p:up:745:235", expect("pier"),
+            *field("Draft"), expect("pier", "Draft"),
+            "game-pick:" + encoded("port"), expect("pier", "Draft"),
+        ]
+        shot = tmp_path / "recovery.png"
+        run = subprocess.run(
+            [os.environ["ELY_TEST_GM_DESKTOP"], "--snapshot", str(shot), "--page", "2",
+             "--play", "1", "--at", "9500", "--chat-do", ";".join(script)],
+            env={**os.environ, **env}, timeout=45,
+        )
+        assert shot.stat().st_size > 18000
+        assert ("port", "port") in requests
+        assert ("pier", "port") in requests
+        assert ("port", "pier") in requests
+        assert run.returncode == 0
+        assert json.loads(bookmark.read_text()) == "pier"
+        assert gm.db.execute(
+            "SELECT CAST(world AS BLOB) FROM gm_campaign WHERE campaign='port'"
+        ).fetchone()[0] == b"{"
+        assert gm._read("pier")["turn"] == 0
+        with gm.db.transaction():
+            gm.db.execute("UPDATE gm_campaign SET world=? WHERE campaign='port'", (saved,))
+        restored = ["page:2", expect("pier"), "game-pick:" + encoded("port"), expect("port")]
+        subprocess.run(
+            [os.environ["ELY_TEST_GM_DESKTOP"], "--snapshot", str(shot), "--page", "2",
+             "--play", "1", "--at", "6200", "--chat-do", ";".join(restored)],
+            env={**os.environ, **env}, timeout=45, check=True,
+        )
+        assert json.loads(bookmark.read_text()) == "port"
+        assert gm._read_snapshot("port")[0] == saved

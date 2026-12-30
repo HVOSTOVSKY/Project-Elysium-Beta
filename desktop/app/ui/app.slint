@@ -49,7 +49,7 @@ import { DesignHome, DesignView, DzDoc, DzLayer, DzBox, DzSwatch, DzProps, DzSha
 import { DArrange, DBox, DChan, DPat, DPick, DLane, DWin, DEcho, DSeg, DFxWin, DBranch, DPItem, DClip, DMarker, DNote, DIns, DSlot, DParam, DPad, DSet, DLive, ForgeLive, DawView, DFit, DawHint } from "daw.slint";
 import { ChatPage, ChatMsg, MdBlock, MdRow, Attach, Sticker, MdLinks } from "chat.slint";
 import { SystemPage, Profile, Check, PluginInfo, PluginRow, SysInfo } from "system.slint";
-import { GamePage, PartyItem, Turn, Npc, GameInfo, SheetRow, SheetTab, SheetTile, QuickAction } from "game.slint";
+import { GamePage, CampaignRecovery, PartyItem, Turn, Npc, GameInfo, SheetRow, SheetTab, SheetTile, QuickAction } from "game.slint";
 import { MemoryPage, MusicPage, MemItem, ThumbRow, PieceItem } from "memory.slint";
 import { MeshPage, MeshStudio, MeshView } from "mesh3d.slint";
 export { MeshStudio, MeshView }
@@ -960,7 +960,13 @@ export component AppWindow inherits Window {
                     if root.play-tab == 2: GameLibrary { }
                     if root.play-tab == 2 && Games.open: GameSheet { }
                     if root.play-tab >= 2 && Games.ask-kind != "": PlayAsk { }
-                    if root.play-tab == 1: GamePage {
+                    if root.play-tab == 1 && !root.game-info.has-party && root.parties.length > 0: CampaignRecovery {
+                        parties: root.parties;
+                        loading: root.game-loading;
+                        pick(key) => { root.game-pick(key); }
+                        create => { root.game-act("newparty", ""); }
+                    }
+                    if root.play-tab == 1 && (root.game-info.has-party || root.parties.length == 0): GamePage {
                         info: root.game-info;
                         loading: root.game-loading;
                         draft <=> root.game-draft;
