@@ -254,3 +254,22 @@ def test_empty_history_is_valid_when_rewinding_the_first_move_of_a_new_branch(tm
         gm.gm_act("bay", "wait 1m", 2)
         gm.rewind("bay", 3)
         assert gm._read("bay")["history"] == []
+
+
+@pytest.mark.parametrize("field", ["text", "action", "actor", "minute", "resolved"])
+def test_same_turn_number_does_not_allow_replacing_a_retained_event(tmp_path, field):
+    with open_party(tmp_path) as (gm, _):
+        play(gm)
+        point = json.loads(records(gm)[-1][1])
+        change = 59 if field == "minute" else "Other"
+        point["history"][1][field] = change
+        damage(gm, 4, json.dumps(point))
+        saved = gm._read_snapshot("bay")[0], records(gm)
+    with open_party(tmp_path) as (gm, web):
+        for replacement in (None, "look"):
+            with pytest.raises(ValueError, match="no matching snapshot"):
+                gm.rewind("bay", 4, replacement)
+            assert (gm._read_snapshot("bay")[0], records(gm)) == saved
+        assert not web.game_state("bay")["can_undo"]
+        assert json.loads(gm.gm_act("bay", "look", 4))["revision"] == 5
+        assert [r["revision"] for r in gm.snapshots("bay", 5)] == [5]

@@ -2,8 +2,11 @@
 
 import json
 import shutil
+import sqlite3
+from contextlib import closing
 
 import pytest
+from test_campaign_restore_points import damage, records
 from test_campaign_resume import open_party
 
 
@@ -219,3 +222,117 @@ def test_unicode_names_and_literal_player_text_survive_archive_gaps(tmp_path, vo
         assert update["text"] == gm.lines["panel"]["timeline"]["roster_name"].format(
             name=name
         )
+
+
+@pytest.mark.parametrize("field", ["text", "action", "actor", "minute", "resolved"])
+def test_rewind_stops_at_the_first_conflicting_archive_entry(tmp_path, voyage, field):
+    shutil.copyfile(voyage, tmp_path / "party.db")
+    with open_party(tmp_path) as (gm, _):
+        point = json.loads(dict(records(gm))[88])
+        oldest = point["history"][0]
+        assert oldest["turn"] == 28
+        if field == "resolved":
+            del oldest[field]
+        else:
+            oldest[field] = 59 if field == "minute" else "Other"
+        damage(gm, 88, json.dumps(point))
+        saved = gm._read_snapshot("bay")[0], records(gm), rows(gm)
+    with open_party(tmp_path) as (gm, web):
+        for replacement in (None, "look"):
+            with pytest.raises(ValueError, match="no matching snapshot"):
+                gm.rewind("bay", 90, replacement, steps=3)
+            assert (gm._read_snapshot("bay")[0], records(gm), rows(gm)) == saved
+        assert [r["revision"] for r in gm.snapshots("bay", 90)] == [90, 89]
+        assert web.game_state("bay")["can_undo"]
+        gm.rewind("bay", 90, steps=2)
+    with open_party(tmp_path) as (gm, web):
+        assert not web.game_state("bay")["can_undo"]
+        assert rows(gm) == saved[2][:-2]
+        assert gm.journal_page("bay", 29, 91)["entries"][0]["action"] == "Row 28"
+
+
+@pytest.mark.parametrize("raw", [b"\xff", "{", "null", "[" * 2000])
+def test_rewind_cannot_erase_an_unreadable_archive_entry(tmp_path, voyage, raw):
+    shutil.copyfile(voyage, tmp_path / "party.db")
+    with open_party(tmp_path) as (gm, web):
+        replace(gm, 30, raw)
+        gm.db.commit()
+        saved = gm._read_snapshot("bay")[0], records(gm), rows(gm)
+        with pytest.raises(ValueError, match="no matching snapshot"):
+            gm.rewind("bay", 90)
+        assert (gm._read_snapshot("bay")[0], records(gm), rows(gm)) == saved
+        assert not web.game_state("bay")["can_undo"]
+        assert web.game_journal("bay", 31, 90)["entries"][0]["turn"] == 29
+
+
+def test_rewind_restores_a_private_note_without_publishing_it(tmp_path):
+    with open_party(tmp_path) as (gm, _):
+        gm.gm_create("bay", "Port", "Pilot", "Iris")
+        assert json.loads(gm.gm_note("bay", "Hidden map"))["revision"] == 1
+        for n in range(1, 61):
+            assert json.loads(gm.gm_act("bay", "look", n))["revision"] == n + 1
+        assert not rows(gm)
+    with open_party(tmp_path) as (gm, web):
+        gm.rewind("bay", 61)
+        assert gm._read("bay")["history"][0]["action"] == "gm_note"
+        assert web.game_journal("bay", 2, 62)["entries"] == []
+        assert not rows(gm)
+
+
+def test_rewind_requires_the_archived_copy_of_a_visible_event(tmp_path, voyage):
+    shutil.copyfile(voyage, tmp_path / "party.db")
+    with open_party(tmp_path) as (gm, web):
+        gm.db.execute("DELETE FROM gm_journal WHERE turn=30")
+        gm.db.commit()
+        saved = gm._read_snapshot("bay")[0], records(gm), rows(gm)
+        with pytest.raises(ValueError, match="no matching snapshot"):
+            gm.rewind("bay", 90, "look")
+        assert (gm._read_snapshot("bay")[0], records(gm), rows(gm)) == saved
+        assert not web.game_state("bay")["can_undo"]
+
+
+@pytest.mark.parametrize("turn", [31, 90, 102])
+def test_rewind_never_prunes_an_archive_overlapping_live_turns(tmp_path, voyage, turn):
+    shutil.copyfile(voyage, tmp_path / "party.db")
+    with open_party(tmp_path) as (gm, _):
+        entry = {"turn": turn, "action": "look", "text": "A different branch"}
+        gm.db.execute(
+            "INSERT INTO gm_journal VALUES('default', 'bay', ?, ?)",
+            (turn, json.dumps(entry)),
+        )
+        gm.db.commit()
+        saved = gm._read_snapshot("bay")[0], records(gm), rows(gm)
+    with open_party(tmp_path) as (gm, web):
+        with pytest.raises(ValueError, match="no matching snapshot"):
+            gm.rewind("bay", 90)
+        assert (gm._read_snapshot("bay")[0], records(gm), rows(gm)) == saved
+        assert not web.game_state("bay")["can_undo"]
+
+
+@pytest.mark.parametrize("replacement", [None, "look"])
+def test_archive_repaired_after_validation_survives_a_concurrent_rewind(
+    tmp_path, voyage, replacement, monkeypatch
+):
+    database = tmp_path / "party.db"
+    shutil.copyfile(voyage, database)
+    with open_party(tmp_path) as (gm, _):
+        chain = gm._chain
+        before = gm._read_snapshot("bay")[0], records(gm)
+        archive = rows(gm)
+        repaired = json.loads(archive[-1][1])
+        repaired["text"] = "Recovered entry"
+        raw = json.dumps(repaired)
+
+        def concurrent_repair(key, current):
+            yield from chain(key, current)
+            with closing(sqlite3.connect(database)) as writer, writer:
+                writer.execute("UPDATE gm_journal SET entry=? WHERE turn=30", (raw,))
+
+        monkeypatch.setattr(gm, "_chain", concurrent_repair)
+        with pytest.raises(ValueError, match="stale"):
+            gm.rewind("bay", 90, replacement)
+        assert not gm.db.in_transaction
+    with open_party(tmp_path) as (gm, web):
+        assert (gm._read_snapshot("bay")[0], records(gm)) == before
+        assert rows(gm) == [*archive[:-1], (30, raw.encode())]
+        assert not web.game_state("bay")["can_undo"]

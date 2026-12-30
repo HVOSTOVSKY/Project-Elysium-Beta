@@ -1,5 +1,6 @@
 """Six per-party restore points with monotonic revisions across branches."""
 
+import json
 import re
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -21,13 +22,42 @@ def read_point(raw, current):
         return None
     if any(state.get(k) != current.get(k) for k in ("seed", "created_at")):
         return None
-    # A move appends one journal ID. Rewinds advance the revision without
-    # renumbering earlier events, so compare actual IDs, not consecutive numbers.
-    live = list(dict.fromkeys(entry["turn"] for entry in current["history"]))
-    if not live or state["turn"] >= live[-1]:
+    live, previous = current["history"], state["history"]
+    if not live or len(previous) > journal.RECENT_TURNS:
         return None
-    previous = [entry["turn"] for entry in state["history"]]
-    return state if (previous + [live[-1]])[-journal.RECENT_TURNS:] == live else None
+    last = live[-1]["turn"]
+    if state["turn"] >= last:
+        return None
+    # A move can have several fragments. Only its own fragments may disappear.
+    retained = [row for row in live if row["turn"] != last]
+    shared = previous[1:] if len(previous) == journal.RECENT_TURNS else previous
+    return state if shared == retained else None
+
+
+def _archive_matches(row, previous):
+    """Compare the public fields saved by journal.save_overflow at the window edge."""
+    if not previous:
+        return row is None
+    event = previous[0]
+    if event["action"] == "gm_note" and "minute" not in event:
+        return row is None
+    if row is None or row[0] != event["turn"]:
+        return False
+    try:
+        entry = json.loads(row[1].decode("utf-8"))
+    except (ValueError, RecursionError):
+        return False
+    return (
+        isinstance(entry, dict)
+        and type(entry.get("turn")) is int
+        and type(entry.get("minute", 0)) is int
+        and isinstance(entry.get("actor", ""), str)
+        and entry.get("spoken", False) is ("resolved" in event)
+        and all(
+            entry.get(key) == event.get(key)
+            for key in ("turn", "action", "text", "actor", "minute")
+        )
+    )
 
 
 def _restore_context(state, boundary, target):
@@ -200,6 +230,15 @@ class Rewind:
         )
 
     def _chain(self, key, current):
+        if current.get("mode") != "open" or not current["history"]:
+            return
+        # restore() removes the entire suffix. An overlapping archive may
+        # belong to another branch, even if the immediate predecessor agrees.
+        if self.db.execute(
+            "SELECT 1 FROM gm_journal WHERE scope=? AND campaign=? AND turn>=? LIMIT 1",
+            (current_scope(), key, current["history"][0]["turn"]),
+        ).fetchone():
+            return
         revision = current["turn"]
         for row in self.db.execute(
             """SELECT revision,CAST(world AS BLOB) FROM gm_snapshots
@@ -215,11 +254,15 @@ class Rewind:
             # Only one older ID may move back into the live window per undo.
             first = current["history"][0]["turn"]
             cutoff = prior["history"][0]["turn"] if prior["history"] else 0
-            if cutoff < first and self.db.execute(
-                "SELECT 1 FROM gm_journal WHERE scope=? AND campaign=? AND turn>? AND turn<? LIMIT 1",
-                (current_scope(), key, cutoff, first),
-            ).fetchone():
-                break
+            if cutoff < first:
+                archived = self.db.execute(
+                    """SELECT turn, CAST(entry AS BLOB) FROM gm_journal
+                       WHERE scope=? AND campaign=? AND turn>=? AND turn<?
+                       ORDER BY turn DESC LIMIT 1""",
+                    (current_scope(), key, cutoff, first),
+                ).fetchone()
+                if not _archive_matches(archived, prior["history"]):
+                    break
             yield revision, prior, current["history"][-1]
             revision, current = prior["turn"], prior
 
@@ -245,7 +288,8 @@ class Rewind:
         ):
             raise ValueError("invalid restore point")
         scope = current_scope()
-        with saving(self.db, "gm.rewind"):
+        # Pin the same SQLite snapshot for validation and the conditional write.
+        with saving(self.db, "gm.rewind"), self.db.savepoint():
             source, current = self._read_snapshot(key)
             if not current or current["turn"] != revision:
                 raise ValueError("stale")
