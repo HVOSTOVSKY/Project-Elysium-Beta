@@ -36,7 +36,16 @@ def test_move_ack(tmp_path, monkeypatch):
             gm.gm_create(key, "Bay", "Find the key", "Iris", title=key)
             gm.panel_action(key, 0, "hero_add", {"name": "Kai"})
         original = web.game_say
+        card = web.game_state
         requests = []
+        delayed = []
+
+        def delayed_card(key, hero="", *args, **kwargs):
+            # Exercise a real sheet load longer than the snapshot driver's 400 ms step.
+            if key == "port" and not hero and len(requests) == 1:
+                delayed.append(key)
+                time.sleep(0.75)
+            return card(key, hero, *args, **kwargs)
 
         def competing_turn(data):
             requests.append(dict(data))
@@ -46,16 +55,18 @@ def test_move_ack(tmp_path, monkeypatch):
             time.sleep(1.8)
             return result
 
+        monkeypatch.setattr(web, "game_state", delayed_card)
         monkeypatch.setattr(web, "game_say", competing_turn)
         port, pier = ["game-pick:" + encoded(k) for k in ("port", "pier")]
-        kai = "game-hero:" + encoded("Kai")
+        # Hero selection is disabled until the party's default sheet has loaded.
+        choose_kai = [port, expect("port"), "game-hero:" + encoded("Kai")]
         script = [
-            "page:2", port, kai, expect("port"), *field("wait 1h"), expect("port", "wait 1h"),
+            "page:2", *choose_kai, expect("port"), *field("wait 1h"), expect("port", "wait 1h"),
             "key:Return", expect("port", "wait 1h"), pier, expect("pier"),
-            *field("B"), port, kai, expect("port", "wait 1h"),
+            *field("B"), *choose_kai, expect("port", "wait 1h"),
             "p:down:250:770", "p:up:250:770", "key:Return", "key:Return", pier, expect("pier", "B"),
             expect("pier", "B"), expect("pier", "B"), expect("pier", "B"),
-            port, kai, expect("port"), pier, expect("pier", "B"),
+            *choose_kai, expect("port"), pier, expect("pier", "B"),
         ]
         shot = tmp_path / "result.png"
         subprocess.run(
@@ -64,6 +75,7 @@ def test_move_ack(tmp_path, monkeypatch):
             env={**os.environ, **env}, timeout=65, check=True,
         )
         assert shot.stat().st_size > 50000
+        assert delayed
         assert requests == [
             {"hero": "Kai", "party": "port", "text": "wait 1h", "revision": n}
             for n in [1, 2]
