@@ -28,6 +28,7 @@ from ely.providers import managed_server
 _log = logging.getLogger("ely.models.plugin")
 
 SIGTERM_GRACE = 3.0
+RECOVERY_UBATCH = 128
 
 class ModelsPlugin(Plugin):
     manifest = Manifest(name="models", version="0.1.0",
@@ -42,6 +43,7 @@ class ModelsPlugin(Plugin):
         self.profiles = ctx.cfg.profiles
         self.proc: subprocess.Popen | None = None
         self._starting = threading.Event()
+        self._smaller_batches: dict[str, bytes] = {}
         self._lifecycle_lock = threading.RLock()
         self.current: str = ""
         self.pidfile: Path = ctx.cfg.paths.home / "llama-server.pid"
@@ -272,9 +274,8 @@ class ModelsPlugin(Plugin):
             return f"ОШИБКА: порт {port} по-прежнему занят, запуск отменён"
 
         cmd, extras = self._engine_command(prof, profile)
-        result = self._launch(profile, prof, cmd)
-        crashed = result.startswith("ОШИБКА: llama-server упал")
-        if crashed and extras:
+        result, retry_extras = self._launch_plan(profile, prof, cmd, port)
+        if retry_extras and extras:
 
             lighter, more = self._engine_command(prof, profile, attempt=2)
             if more and lighter != cmd:
@@ -282,19 +283,68 @@ class ModelsPlugin(Plugin):
                                  "(%s) — пробую план полегче", " ".join(extras))
                 if not self._wait_port_free(port, timeout=30):
                     return f"ОШИБКА: порт {port} занят, повторный запуск отменён"
-                result = self._launch(profile, prof, lighter)
-                crashed = result.startswith("ОШИБКА: llama-server упал")
+                result, retry_extras = self._launch_plan(profile, prof, lighter, port)
                 extras = more or extras
-        if crashed and extras:
+        if retry_extras and extras:
             self.log.warning("модель не поднялась с добавками движка (%s) — "
                              "пробую без них", " ".join(extras))
             if not self._wait_port_free(port, timeout=30):
                 return f"ОШИБКА: порт {port} занят, повторный запуск отменён"
-            result = self._launch(profile, prof, self._command(prof))
+            result, _ = self._launch_plan(profile, prof, self._command(prof), port)
             if not result.startswith("ОШИБКА"):
                 result += (f" (без добавок движка: с ними сервер падал — "
                            f"{' '.join(extras)})")
         return result
+
+    @staticmethod
+    def _batch_key(cmd: list[str], weights: str) -> bytes | None:
+        """Honor user settings and avoid retrying with the same effective batch size."""
+        if "LLAMA_ARG_UBATCH" in os.environ:
+            return None
+        batch = os.environ.get("LLAMA_ARG_BATCH")
+        for i, arg in enumerate(cmd):
+            flag, sep, value = arg.partition("=")
+            flag = flag.replace("_", "-")
+            if flag in ("--ubatch-size", "-ub"):
+                return None
+            if flag in ("--batch-size", "-b"):
+                batch = value if sep else (cmd[i + 1] if i + 1 < len(cmd) else "")
+        if batch is not None:
+            try:
+                if int(batch) <= RECOVERY_UBATCH:
+                    return None
+            except ValueError:
+                return None
+        try:
+            info = Path(weights).expanduser().stat()
+        except OSError:
+            return None
+        revision = (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns)
+        command = "\0".join([*cmd, batch or "", str(revision)])
+        return hashlib.sha256(os.fsencode(command)).digest()
+
+    def _launch_plan(self, profile: str, prof, cmd: list[str], port: int) -> tuple[str, bool]:
+        """Return the launch outcome and whether an engine fallback is still applicable."""
+        key = self._batch_key(cmd, prof.gguf)
+        reduced = [*cmd, "--ubatch-size", str(RECOVERY_UBATCH)]
+        remembered = key is not None and self._smaller_batches.get(profile) == key
+        result = self._launch(profile, prof, reduced if remembered else cmd)
+        if remembered and result.startswith("ОШИБКА"):
+            self._smaller_batches.pop(profile, None)
+        if not result.startswith("ОШИБКА: llama-server упал"):
+            return result, False
+        if ("cudaMalloc failed: out of memory" not in result
+                or "failed to allocate compute pp buffers" not in result):
+            return result, True
+        if remembered or key is None:
+            return result, False
+        if not self._wait_port_free(port, timeout=30):
+            return f"ОШИБКА: порт {port} занят, повторный запуск отменён", False
+        self.log.warning("CUDA prompt allocation failed. Retrying with --ubatch-size %d", RECOVERY_UBATCH)
+        result = self._launch(profile, prof, reduced)
+        if not result.startswith("ОШИБКА") and self.current == profile:
+            self._smaller_batches[profile] = key
+        return result, False
 
     def _launch(self, profile: str, prof, cmd: list[str]) -> str:
         """Start the prepared command and wait for readiness."""
@@ -400,7 +450,7 @@ class ModelsPlugin(Plugin):
             return saved
         router = getattr(self.cfg, "router", None) or {}
         coder = router.get("coder_profile")
-        resolved = configured_profile(router.get("chat_profile"), self.profiles)
+        resolved = configured_profile(router.get("chat_profile") or "", self.profiles)
         if resolved and resolved != coder:
             return resolved
         return next((name for name in self.profiles if name != coder), "")
