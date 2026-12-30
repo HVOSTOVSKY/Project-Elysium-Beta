@@ -313,6 +313,9 @@ async function run(page) {
   assert.equal(late.revision,2);
   await turn(2);
   assert.equal(await field.inputValue(),"  wait 1h  ");
+  // Losing a manual refresh must not cancel the receipt watch on the still visible sheet.
+  await attempt("game", () => button(page,"↻ "+t[17]).click());
+  assert.equal(await field.inputValue(),"  wait 1h  ");
   await commitOnServer(late);
   await turn(3);
   assert.equal(await field.inputValue(),"","the late receipt did not clear its original draft");
@@ -368,17 +371,28 @@ async function run(page) {
     await paused;
     await route.continue();
   },{times:1});
-  let finished;
+  // Deliver the old receipt either during navigation or after the next sheet opens.
+  const inTransit=cfg.lang==="en";
+  let showList;
+  const holdList=new Promise(resolve=>{showList=resolve;});
+  if (inTransit) await page.route(cfg.url+"/api/game",async route=>{
+    await holdList;
+    await route.continue();
+  },{times:1});
   try {
     await lookup;
     await commitOnServer(pending);
     await back();
-    await open("port");
-    finished=page.waitForResponse(response=>match(new URL(response.url())));
-  } finally { resume(); }
-  const snapshot=await (await finished).json();
-  assert.equal(snapshot.move_revision,6);
-  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    if (inTransit) await page.locator("#view[inert]").waitFor();
+    else await open("port");
+    const finished=page.waitForResponse(response=>match(new URL(response.url())));
+    resume();
+    const snapshot=await (await finished).json();
+    assert.equal(snapshot.move_revision,6);
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    if (inTransit) assert.equal(await page.locator("#view[inert]").count(),1,"receipt interrupted navigation");
+  } finally { resume(); showList(); }
+  if (inTransit) await open("port");
   assert.equal(await page.locator(".gm-hero h2").textContent(),"port");
   await back();
   await open("quay");

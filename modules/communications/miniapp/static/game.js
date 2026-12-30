@@ -292,11 +292,13 @@ async function gameView(key="", section=10, hero="", opened=[], reply="", snapsh
   // the same revision. Never replay the player's action in either case.
   let sceneWatch=0;
   function followScene(target, pending) {
-    const view=gameRequest, watch=++sceneWatch;
+    const watch=++sceneWatch;
     const until=pending?.until ?? Date.now()+120000;
-    const current=()=>watch===sceneWatch && view===gameRequest && epoch===gameEpoch && root.isConnected &&
-      S.party===key && !busy && (!pending || receipts.get(pending.hero)===pending);
-    const visible=()=>section===10 && !document.hidden;
+    // A failed navigation leaves this sheet in place. Pause while loading,
+    // and retire the watch only when the sheet or its receipt is replaced.
+    const current=()=>watch===sceneWatch && epoch===gameEpoch && root.isConnected &&
+      S.party===key && (!pending || receipts.get(pending.hero)===pending);
+    const visible=()=>section===10 && !document.hidden && !root.inert && !busy;
     const query={party:key,hero:target};
     if (pending) query.receipt=pending.id;
     async function poll(delay) {
