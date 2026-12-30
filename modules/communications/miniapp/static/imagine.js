@@ -2,11 +2,12 @@
 "use strict";
 
 const jobKey = "ely.imagine.job." + (globalThis.Telegram?.WebApp?.initDataUnsafe?.user?.id || "local");
-function imPending(job) {
+function imPending(job, finished) {
   try {
     if (job === undefined) return localStorage.getItem(jobKey);
     if (job) localStorage.setItem(jobKey, job);
-    else localStorage.removeItem(jobKey);
+    // A second window may have saved a newer drawing during the preview request.
+    else if (localStorage.getItem(jobKey) === finished) localStorage.removeItem(jobKey);
   } catch (_) { /* Use window state when storage is unavailable. */ }
   return job || null;
 }
@@ -209,13 +210,20 @@ async function qeUpload(files) {
   } catch(e) { toast(e.message,true); }
   finally { QE.loading=false; render(); }
 }
+function imTrackDrawing(job) {
+  I.job = imPending(job);
+  I.retries = 0;
+  I.jobSec = 0;
+  I.last = "";
+  I.lastSrc = "";
+}
 async function qeGo() {
   if (I.job || I.starting || QE.loading) return;
   if (!QE.photos.length || !QE.prompt.trim()) return toast("Добавь фото и напиши, что изменить",true);
   I.starting=true;
   try {
     const r=await st("draw",{prompt:QE.prompt.trim(),references:QE.photos.map(p=>p.id),width:QE.size,height:QE.size});
-    I.job=imPending(r.job); I.retries=0; I.jobSec=0; I.lastSrc=""; I.status="Редактирую в Qwen Image 2.1…"; render();
+    imTrackDrawing(r.job); I.status="Редактирую в Qwen Image 2.1…"; render();
   } catch(e) { toast(e.message,true); }
   finally { I.starting=false; }
 }
@@ -321,18 +329,18 @@ function imChoosePrompt(apply) {
 let assistTimer, assistStarting = false, assistPolling = false, assistRetries = 0;
 // A suspended mobile connection may never deliver an HTTP error.
 // Abort only this exchange. Recovery always checks the original ticket.
-async function imAssistRequest(action, body) {
-  if (typeof AbortController !== "function") return st(action, body);
+async function imTimedRequest(request, ms = 10000) {
+  if (typeof AbortController !== "function") return request();
   const controller = new AbortController();
-  const deadline = setTimeout(() => controller.abort(), 10000);
+  const deadline = setTimeout(() => controller.abort(), ms);
   try {
-    return await st(action, body, controller.signal);
+    return await request(controller.signal);
   } finally {
     clearTimeout(deadline);
   }
 }
 
-function imAssistStatus(message) {
+function imStatusNote(message) {
   I.status = message;
   const note = $("#imStatus");
   if (note) note.textContent = message;
@@ -353,7 +361,7 @@ function imAssistFinish({ error, text }) {
   }
   if (IF.assist?.job !== pending.job) {
     I.aiBusy = !!IF.assist;
-    imAssistStatus("Черновик обновлён в другом окне.");
+    imStatusNote("Черновик обновлён в другом окне.");
     if (S.tab === "imagine" && S.imgSeg === "draw") render();
     return;
   }
@@ -368,7 +376,7 @@ function imAssistFinish({ error, text }) {
   delete IF.assist;
   I.aiBusy = false;
   imSave();
-  imAssistStatus(message);
+  imStatusNote(message);
   toast(message, !!error);
   if (S.tab === "imagine" && S.imgSeg === "draw") render();
 }
@@ -378,7 +386,7 @@ function imAssistReconnect(error) {
     return imAssistFinish({ error: error.message });
   }
   assistRetries++;
-  imAssistStatus("Восстанавливаю связь с Элизой. Идею повторно отправлять не нужно.");
+  imStatusNote("Восстанавливаю связь с Элизой. Идею повторно отправлять не нужно.");
   imAssistPoll();
 }
 
@@ -391,7 +399,7 @@ function imAssistPoll() {
     assistPolling = true;
     let reply;
     try {
-      reply = await imAssistRequest("assist_status", { job: pending.job });
+      reply = await imTimedRequest(signal => st("assist_status", { job: pending.job }, signal));
     } catch (error) {
       assistPolling = false;
       return imAssistReconnect(error);
@@ -400,7 +408,7 @@ function imAssistPoll() {
     if (pending !== IF.assist) return;
     assistRetries = 0;
     if (reply.state === "running") {
-      imAssistStatus("Элиза готовит промпт. Можно вернуться позже.");
+      imStatusNote("Элиза готовит промпт. Можно вернуться позже.");
       return imAssistPoll();
     }
     if (reply.state !== "done" || !reply.prompt) {
@@ -425,7 +433,7 @@ async function imAssistGo(rework, ask = null, prompt = null) {
   assistStarting = true;
   closeSheet(); I.aiBusy = true; I.status = "Элиза готовит промпт…"; S.imgSeg = "draw"; go("imagine");
   try {
-    await imAssistRequest("assist_start", body);
+    await imTimedRequest(signal => st("assist_start", body, signal));
   } catch (error) {
     // The acknowledgement may have been lost. Poll the saved ticket, never resubmit.
     assistStarting = false;
@@ -453,44 +461,54 @@ async function imStartDraw() {
   }
   try {
     const r = await st("draw", body);
-    I.job = imPending(r.job); I.retries = 0; I.jobSec = 0; I.lastSrc = ""; haptic("success");
+    imTrackDrawing(r.job); haptic("success");
     I.status = comfy ? "Рисую в ComfyUI… первый раз он ещё поднимается; Элиза на это время молчит" : "Рисую… 2K может занять десятки минут; Элиза на это время молчит";
     render();
   } catch (e) { I.status = e.message; toast(e.message, true); render(); }
 }
 function imPoll() {
-  clearTimeout(I.timer);
+  if (!I.job || I.polling || I.timer !== undefined) return;
   I.timer = setTimeout(async () => {
+    I.timer = undefined;
     const job = I.job;
-    if (!job || I.polling) return;
+    if (!job) return;
     I.polling = true;
     try {
-      const j = await st("job", { job });
+      const j = await imTimedRequest(signal => st("job", { job }, signal));
       if (I.job !== job) return;
       if (!j.state) throw new Error("Нет ответа студии");
-      if (I.retries && j.state === "идёт") {
-        I.status = "Рисую…"; const note = $("#imStatus"); if (note) note.textContent = I.status;
-      }
-      I.retries = 0;
       I.jobSec = j.seconds;
-      if (j.state === "идёт") { const s = $("#imSec"); if (s) s.textContent = j.position ? "очередь №"+j.position+" · "+j.seconds : j.seconds; return imPoll(); }
+      if (j.state === "идёт") {
+        if (I.retries) imStatusNote("Рисую…");
+        I.retries = 0;
+        const seconds = $("#imSec");
+        if (seconds) seconds.textContent = j.position ? "очередь №" + j.position + " · " + j.seconds : j.seconds;
+        return;
+      }
       if (j.path) {
-        I.last = j.path; I.lastSrc = (await api("image", { path: j.path })).src; I.gal.loaded = false;
+        const preview = await imTimedRequest(signal => api("image", { path: j.path }, null, signal), 20000);
+        if (I.job !== job) return;
+        if (!preview.src) throw new Error("Нет миниатюры");
+        I.last = j.path;
+        I.lastSrc = preview.src;
+        I.gal.loaded = false;
         I.status = clip(String(j.text || "").split("\n").filter((l) => !/^(Картинка|файл:|MEDIA:|готово, картинок)/.test(l)).join(" · "), 300) || "Готово.";
         toast("Готово");
       } else { I.status = clip(j.text || "не вышло", 600); toast("Не вышло", true); }
-      I.job = imPending(null);
+      I.job = imPending(null, job);
     } catch (e) {
       if (I.job !== job) return;
       if ([400, 403, 404, 422].includes(e.status) || /нет такой задачи/i.test(e.message)) {
-        I.job = imPending(null); I.status = e.message; toast(e.message, true);
+        I.job = imPending(null, job); I.status = e.message; toast(e.message, true);
       } else {
         I.retries++;
-        I.status = "Восстанавливаю связь со студией. Повторно запускать рисунок не нужно.";
-        const note = $("#imStatus"); if (note) note.textContent = I.status;
-        return imPoll();
+        imStatusNote("Восстанавливаю связь со студией. Повторно запускать рисунок не нужно.");
+        return;
       }
-    } finally { I.polling = false; }
+    } finally {
+      I.polling = false;
+      if (I.job) imPoll();
+    }
     if (S.tab === "imagine" && ["draw","edit"].includes(S.imgSeg)) render();
   }, Math.min(30000, 2500 * 2 ** Math.min(I.retries, 4)));
 }
