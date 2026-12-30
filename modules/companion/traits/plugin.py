@@ -188,6 +188,34 @@ class TraitsPlugin(Plugin):
         self._changed("added", trait_id, clean)
         return trait_id
 
+    def _owner_conversation(self, scope: str, session: str) -> bool:
+        """Only the local panel or its verified private Telegram conversation."""
+        if scope == "web:local":
+            return session == "web-local"
+        if not scope.startswith(("tg:", "telegram:")):
+            return False
+        registry = getattr(getattr(self, "app", None), "registry", None)
+        channels = getattr(registry, "channels", {})
+        panel, tg = channels.get("local_web"), channels.get("telegram")
+        if not panel or not tg or not panel.enabled or panel.role != "admin":
+            return False
+        linked = panel.owner_scope()
+        if not linked.startswith("tg:") or scope not in (linked, "telegram:" + linked[3:]):
+            return False
+        destination = panel.shared_destination(linked)
+        if not destination or destination[0] is not tg:
+            return False
+        room = str(destination[1])
+        queue = getattr(tg, "work_queue", None)
+        if queue is not None:
+            if not queue.panel_link(room):
+                return False
+            if scope == f"telegram:{room}":
+                return session == queue.work_session(room)
+        elif getattr(tg, "private_scope_prefix", None) != "tg":
+            return False
+        return scope == f"tg:{room}" and session == panel.WEB_SESSION == "web-local"
+
     @hook("prompt.build", priority=50)
     def tell_traits(self, ev) -> None:
         if not self.enabled:
@@ -201,7 +229,18 @@ class TraitsPlugin(Plugin):
             self.log.warning("черты: не понять, игра ли %s: %s", session, fault)
             return
         scope = str(ev.get("scope") or OWN_SCOPE)
+        if scope == OWN_SCOPE and ev.get("role", "admin") != "admin":
+            return
         rows = self.store.traits(scope)[:PROMPT_TRAITS]
+        if ev.get("role") == "admin" and self._owner_conversation(scope, session):
+            # Incorporate active traits at prompt time only. Origins and diary
+            # entries stay private, and unlinking takes effect on the next turn.
+            rows.extend(self.store.traits(OWN_SCOPE)[:PROMPT_TRAITS])
+            rows.sort(key=lambda row: (row["created"], row["id"]), reverse=True)
+            distinct = {}
+            for row in rows:
+                distinct.setdefault(row["text"].strip().casefold(), row)
+            rows = list(distinct.values())[:PROMPT_TRAITS]
         if not rows:
             return
         heading = tr(profile_locale(self._require_context().cfg), "prompt.traits")

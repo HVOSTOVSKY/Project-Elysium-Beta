@@ -531,3 +531,48 @@ def test_will_remembers_only_linked_panel_episodes_and_respects_mood_pin(owner):
     t.rich.tg.owner_work_chat = "72"
     panel.set_unified(False)
     assert not activity.memory(will, 2500)
+
+
+@pytest.mark.parametrize("owner", ["telegram will local_web traits"], indirect=True)
+def test_diary_traits_follow_only_the_explicit_owner_link(owner):
+    t, will = owner
+    app = t.chat.app
+    panel = will._web()
+    plug = app.registry.plugins["traits"].instance
+    room = "tg:72"
+    thought = "Сначала слушаю оба варианта мелодии"
+    trait = plug.keep(thought, "дневник 2026-12-30")
+    assert trait
+    app.store.trait_add(room, "preference", "Только для этой комнаты")
+    app.store.trait_add("telegram:73", "decision", "Не для общего разговора")
+
+    def prompt(scope, session="web-local", role="admin"):
+        chunks, _, tail = app.prompt._extras(scope, role, session=session)
+        return "\n".join(chunks + tail)
+
+    panel.set_unified(False)
+    assert thought in prompt("web:local")
+    assert thought not in prompt(room)
+    panel.set_unified(True)
+    assert t.inbox.panel_link("72")
+    text = prompt(room)
+    assert thought in text and "Только для этой комнаты" in text
+    assert "Не для общего разговора" not in text and "дневник 2026-12-30" not in text
+    assert thought not in prompt("tg:73")
+    assert thought not in prompt(room, role="guest")
+    assert thought not in prompt(room, session="other")
+    assert thought not in prompt(room, session="test-игра-1")
+    assert thought not in prompt("web:guest")
+    assert thought not in prompt("telegram:72", session="other")
+    assert thought in prompt("telegram:72", session=t.inbox.work_session("72"))
+    panel.set_unified(False)
+    assert thought not in prompt(room)
+    assert thought not in prompt("telegram:72", session=t.inbox.work_session("72"))
+    panel.set_unified(True)
+    t.rich.tg.admin_chats = ["73", "72"]
+    assert thought not in prompt(room)
+    assert thought not in prompt("tg:73")
+    t.rich.tg.admin_chats = ["72", "73"]
+    assert thought in prompt(room)
+    app.store.trait_set_status(trait, "retired")
+    assert thought not in prompt(room)
