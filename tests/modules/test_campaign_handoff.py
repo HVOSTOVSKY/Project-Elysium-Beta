@@ -117,3 +117,45 @@ def test_equipment_and_addressing_are_unambiguous(tmp_path):
         assert not handoff.available(state)
         with pytest.raises(ValueError):
             advance(state, move, gm.lines)
+
+
+@pytest.mark.parametrize("player,hero,person,address", [
+    ("Фёдор", "Кай", "Федор", "Федору"),
+    ("Фёдор", "Кай", "Федор", "Фёдор"),
+    ("Pilot", "Лена", "Лене", "Лене"),
+    ("Pilot", "Лия", "Лия Ветрова", "Лии"),
+    ("Pilot", "Лия Ветрова", "Лия", "Лия"),
+])
+def test_spoken_handoff_does_not_choose_between_shadowed_names(
+    tmp_path, player, hero, person, address
+):
+    with opened(tmp_path, "ru") as gm:
+        gm.gm_create("bay", "Port", "Find a pilot", "Iris", era="modern")
+        gm.gm_hero("bay", player, hero)
+        gm.gm_npc("bay", person)
+        gm.gm_item("bay", "Компас", "Iris")
+        before = gm._read("bay")
+        result = json.loads(gm.play("bay", f"Передать {address}: Компас", before["turn"], hero="Iris"))
+        assert result.get("error") == "illegal"
+        assert gm._read("bay") == before
+        state = view(gm)
+        choice = next(c for c in state["handoff"]["recipients"] if c["name"] == hero)
+        move = gm.panel_command("bay", "handoff_move", {
+            "hero": "Iris", "target": choice["token"], "item": "Компас", "revision": state["revision"],
+        })
+        act(gm, move)
+        assert view(gm, hero)["bag"]["Компас"] == 1
+        assert not gm._read("bay")["npcs"][person].get("inventory")
+
+
+def test_normalized_unambiguous_name_works_without_guessing_a_prefix(tmp_path):
+    with opened(tmp_path, "ru") as gm:
+        gm.gm_create("bay", "Port", "Find a pilot", "Iris", era="modern")
+        gm.gm_hero("bay", "Pilot", "Фёдор")
+        gm.gm_npc("bay", "Федотов")
+        gm.gm_item("bay", "Компас", "Iris")
+        old = view(gm)
+        assert json.loads(gm.play("bay", "Передать Фед: Компас", old["revision"], hero="Iris")).get("error")
+        assert view(gm) == old
+        gm.play("bay", "Передать Федору: Компас", old["revision"], hero="Iris")
+        assert view(gm, "Фёдор")["bag"].get("Компас") == 1

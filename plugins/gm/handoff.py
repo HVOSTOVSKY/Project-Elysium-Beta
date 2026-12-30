@@ -63,29 +63,20 @@ def command(s, token, items):
 
 
 def _address(s, raw):
-    target = raw.strip().casefold()
+    from .knowledge import roster_key
+
+    target = roster_key(raw)
     if not target:
         raise ValueError("missing recipient")
     actors = [s, *s.get("heroes", {}).values(), *npc_items.contacts(s)]
-    names = [
-        (h, [
-            str(value or "").casefold()
-            for value in (h["name"], h.get("player"), *h.get("former_names", [h.get("aka")]))
-        ])
-        for h in actors
-    ]
-    exact = [h for h, aliases in names if target in aliases]
-    if exact:
-        return _unique(exact)
-    endings = {"а": "е", "я": "е", "й": "ю", "ь": "ю", "ия": "ии"}
-
-    def dative(alias):
-        if not re.fullmatch("[а-яё]{2,}", alias):
-            return False
-        suffix = "ия" if alias.endswith("ия") else alias[-1]
-        return target == alias[: -len(suffix)] + endings.get(suffix, suffix + "у")
-
-    return _unique([h for h, aliases in names if any(dative(a) for a in aliases)])
+    matches = []
+    for h in actors:
+        full, possible = npc_items.address_forms(h)
+        if target in full:
+            matches.append(h)
+        elif target in possible:
+            raise ValueError("incomplete recipient")
+    return _unique(matches)
 
 
 def spoken(s, message, goods):

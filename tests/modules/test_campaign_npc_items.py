@@ -309,3 +309,101 @@ def test_list_round_trip_and_preview():
     assert row["inventory"] == entries
     npc_items.assign(row, npc_items.listing([".token"]))
     assert row["inventory"] == [".token"]
+
+
+@pytest.mark.parametrize("renamed", [False, True])
+@pytest.mark.parametrize("lang,name,sent,returned", [
+    ("ru", "Ирис", "Ты передала Ирису Компас.", "Ирис вернула тебе Компас."),
+    ("en", "Pilot", "You handed Compass to Pilot.", "Pilot returned Compass to you."),
+    ("ja", "アダ", "あなたはアダに羅針盤を渡した。", "アダはあなたに羅針盤を返した。"),
+    ("zh", "艾达", "你把指南针交给了艾达。", "艾达把指南针还给了你。"),
+])
+def test_ambiguous_narration_keeps_possessions_until_explicit_selection(
+    tmp_path, renamed, lang, name, sent, returned
+):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    item = {"ru": "Компас", "en": "Compass", "ja": "羅針盤", "zh": "指南针"}[lang]
+    with opened(tmp_path, lang) as gm:
+        gm.gm_create("bay", "Port", "Find a pilot", "Iris", era="modern")
+        if renamed:
+            gm.gm_hero("bay", "Sailor", name)
+            gm.gm_hero("bay", "Sailor", "Kai")
+            assert name in gm._read("bay")["heroes"]["Kai"]["former_names"]
+        else:
+            gm.gm_hero("bay", name, "Kai")
+        gm.gm_npc("bay", name)
+        gm.gm_item("bay", item, "Iris")
+        gm.gm_mode("bay", "narrated")
+
+        def narrate(line):
+            model = Mock(return_value={"narration": line})
+            gm.ctx.llm = SimpleNamespace(chat_json=model)
+            before = view(gm)["revision"]
+            result = json.loads(gm._resolve_turn("bay", "look", before, hero="Iris"))
+            assert result["revision"] == before + 1
+            assert gm._read("bay")["history"][-1]["text"].startswith(line)
+
+        narrate(sent)
+        assert view(gm)["bag"][item] == 1
+        assert not items(gm, name)
+        state = view(gm)
+        target = next(r for r in state["handoff"]["recipients"] if r["name"] == name)
+        command = gm.panel_command("bay", "handoff_move", {
+            "hero": "Iris", "revision": state["revision"], "item": item, "target": target["token"],
+        })
+        gm.ctx.llm = SimpleNamespace(chat_json=Mock(return_value={"narration": "OK."}))
+        gm._resolve_turn("bay", command, state["revision"], hero="Iris")
+        assert items(gm, name) == [item]
+        narrate(returned)
+        assert items(gm, name) == [item]
+        assert not view(gm)["bag"].get(item)
+        assert not view(gm, "Kai")["bag"].get(item)
+    with opened(tmp_path, lang) as gm:
+        assert items(gm, name) == [item]
+        gm.rewind("bay", view(gm)["revision"])
+        assert items(gm, name) == [item]
+        gm.rewind("bay", view(gm)["revision"])
+        assert view(gm)["bag"][item] == 1
+        assert not items(gm, name)
+
+
+def test_same_first_name_contacts_need_an_unambiguous_exchange(tmp_path):
+    from copy import deepcopy
+
+    from plugins.gm import npc_items
+
+    with opened(tmp_path, "ru") as gm:
+        start(gm)
+        gm.gm_npc("bay", "Лия", card="inventory: Компас")
+        gm.gm_npc("bay", "Лия Ветрова", card="inventory: Ключ")
+        state = gm._read("bay")
+    state["bag"] = {"Письмо": 1}
+    before = deepcopy(state)
+    for text in ("Ты передала Лии Письмо.", "Лия вернула тебе Компас."):
+        assert npc_items.observe(state, {"text": text}, {}) == []
+        assert state == before
+    assert npc_items.observe(state, {"text": "Лия Ветрова передала тебе Ключ."}, {})
+    assert state["bag"] == {"Письмо": 1, "Ключ": 1}
+
+
+@pytest.mark.parametrize("previous", [["Лия Ветрова"], "Лия Ветрова", 42])
+def test_incomplete_or_malformed_contact_history_never_selects_a_namesake(tmp_path, previous):
+    from copy import deepcopy
+
+    from plugins.gm import handoff, npc_items
+
+    with opened(tmp_path, "ru") as gm:
+        start(gm)
+        gm.gm_npc("bay", "Лия")
+        gm.gm_npc("bay", "Марина")
+        state = gm._read("bay")
+    state["npcs"]["Марина"]["former_names"] = previous
+    state["bag"] = {"Ключ": 1}
+    before = deepcopy(state)
+    assert handoff.spoken(state, "Передать Лии: Ключ", {}) == "handoff invalid"
+    assert npc_items.observe(state, {"text": "Ты передала Лии Ключ."}, {}) == []
+    assert state == before
+    chosen = next(r for r in handoff.card(state, {})["recipients"] if r["name"] == "Лия")
+    assert handoff.command(state, chosen["token"], ["Ключ"]).startswith("handoff ")

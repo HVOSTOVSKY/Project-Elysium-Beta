@@ -2,6 +2,7 @@
 
 import json
 import re
+from collections import Counter
 
 from . import inventory
 
@@ -133,6 +134,50 @@ def _dative(who):
     )
 
 
+def address_forms(person):
+    """Return valid addresses and all spellings that could cause a collision."""
+    from .knowledge import roster_key
+
+    record = person.get("contact", person)
+    past = record.get("former_names", [])
+    if isinstance(past, str):
+        past = [past]
+    if not isinstance(past, list) or any(not isinstance(old, str) for old in past):
+        raise ValueError("invalid name history")
+    full = {roster_key(person["name"])}
+    former = {roster_key(old) for old in past if old.strip()}
+    if "contact" not in person:
+        if person.get("player"):
+            full.add(roster_key(str(person["player"])))
+        if not past and person.get("aka"):
+            full.add(roster_key(str(person["aka"])))
+        full.update(former)
+    # A first name or a contact's earlier identity cannot authorize a transfer.
+    possible = full | former
+    possible.update(name.partition(" ")[0] for name in tuple(possible))
+    return full | {_dative(n) for n in full}, possible | {_dative(n) for n in possible}
+
+
+def _unambiguous_contacts(s, people):
+    from .knowledge import roster_key
+
+    # Count people before looking at possessions. One person may have several
+    # aliases that normalize to the same name.
+    names: Counter[str] = Counter()
+    try:
+        for person in (s, *s.get("heroes", {}).values(), *people):
+            _, possible = address_forms(person)
+            names.update(possible)
+    except ValueError:
+        return []
+    recipients = []
+    for person in people:
+        key = roster_key(person["name"])
+        if names[key] == names[_dative(key)] == 1:
+            recipients.append(person)
+    return recipients
+
+
 def _phrases(line, actor, who):
     """Match a complete sentence with one explicit donor, recipient and object."""
     if match := VERBS.fullmatch(line):
@@ -179,6 +224,7 @@ def observe(s, last, goods, *, inventory_labels=None):
     people = contacts(s)
     if not people and not inventory_labels:
         return []
+    recipients = _unambiguous_contacts(s, people)
     heroes = {roster_key(name) for name in (s["name"], *s.get("heroes", {}))}
     heroes.update(_dative(name) for name in tuple(heroes))
     people = [
@@ -202,7 +248,7 @@ def observe(s, last, goods, *, inventory_labels=None):
                 notes.append(receipt)
                 continue
         choices = set()
-        for person in people:
+        for person in recipients:
             who = person["name"]
             for outgoing, raw in _phrases(
                 line, roster_key(actor_name), roster_key(who)
