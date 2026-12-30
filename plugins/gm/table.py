@@ -147,7 +147,7 @@ def record(fn):
             )
             if changed.rowcount != 1:
                 return text({"error": "stale"})
-            self.remember_turn(campaign, before, s["turn"])
+            self.remember_turn(campaign, before, s)
             self.capture_turn(campaign, before, s)
         if fn.__name__ == "gm_note":
             self._party_facts(campaign, s)

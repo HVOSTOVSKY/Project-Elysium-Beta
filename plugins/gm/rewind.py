@@ -135,7 +135,50 @@ class Rewind:
     def journal_page(self, key, before, revision):
         return journal.page(self, key, before, revision)
 
-    def remember_turn(self, key, before, revision):
+    def _sync_focus(self, key, before, after):
+        """Follow the selected character across renames, including multi-step undo."""
+        old = before.get("heroes", {})
+        new = after.get("heroes", {})
+        if before["name"] == after["name"] and old.keys() == new.keys() and all(
+            actor.get("player") == new[name].get("player") for name, actor in old.items()
+        ):
+            return
+
+        # A name can change owners in one undo. Read seats before changing any of them.
+        game = (current_scope(), key, before.get("created_at", 0))
+        seats = self.db.execute(
+            "SELECT channel,participant,hero FROM gm_player_focus "
+            "WHERE scope=? AND campaign=? AND created=?", game,
+        ).fetchall()
+        for channel, participant, hero in seats:
+            target = None
+            if hero == before["name"] and not after.get("awaiting_hero"):
+                target = after["name"]
+            elif hero in old:
+                player = old[hero].get("player")
+                if player:
+                    names = [name for name, h in new.items() if h.get("player") == player]
+                    if len(names) == 1:
+                        target = names[0]
+                elif hero in new and not new[hero].get("player"):
+                    target = hero
+            if target == hero:
+                continue
+            address = (*game, channel, participant)
+            if target is None:
+                self.db.execute(
+                    "DELETE FROM gm_player_focus WHERE scope=? AND campaign=? "
+                    "AND created=? AND channel=? AND participant=?", address,
+                )
+            else:
+                self.db.execute(
+                    "UPDATE gm_player_focus SET hero=? WHERE scope=? AND campaign=? "
+                    "AND created=? AND channel=? AND participant=?", (target, *address),
+                )
+
+    def remember_turn(self, key, before, after):
+        revision = after["turn"]
+        self._sync_focus(key, before, after)
         self._record_move(current_scope(), key, before, revision)
         journal.save_overflow(self.db, key, before)
         scope = current_scope()
@@ -243,6 +286,7 @@ class Rewind:
                 "DELETE FROM gm_snapshots WHERE scope=? AND campaign=? AND revision>?",
                 (scope, key, selected if replacement is not None else boundary),
             )
+            self._sync_focus(key, current, state)
             journal.restore(self.db, key, state)
             self.reviews.clear(key)
             self.capture_turn(key, before, state, boundary=boundary)

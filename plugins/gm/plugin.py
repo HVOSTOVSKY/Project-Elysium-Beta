@@ -441,7 +441,7 @@ class GameMaster(Selection, Album, Rewind, Panel, GameSession, Director, Plugin)
                 return encode(error="stale")
             self.track_turn(campaign, revision + 1)
             if old.get("mode") == "open":
-                self.remember_turn(campaign, old, revision + 1)
+                self.remember_turn(campaign, old, state)
                 self.capture_turn(campaign, old, state)
         if requested:
             return self._complete_scene(campaign, state, saved_turn, preview)
