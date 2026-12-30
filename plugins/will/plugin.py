@@ -32,7 +32,7 @@ from .diary import (
     parse,
     trait_of,
 )
-from .learning_projects import LearningProjects
+from .learning_projects import RULE_SCHEMA, LearningProjects
 from .music import MusicTime
 from .music import wanted as music_wanted
 from .pastimes import Pastimes, may_talk_game, playing
@@ -820,7 +820,7 @@ class WillPlugin(Body, LearningProjects, ArtTime, MusicTime, Pastimes, Plugin):
         finally:
             self._lab_busy = False
 
-    def _ask(self, session: str, prompt: str, tools: list[str] | None = None):
+    def _ask(self, session: str, prompt: str, tools: list[str] | None = None, *, lesson: bool = False):
 
         agent = self.app.agent(session_id=session, scope="will", role="admin")
         learning = session.startswith('will-learning-')
@@ -832,7 +832,23 @@ class WillPlugin(Body, LearningProjects, ArtTime, MusicTime, Pastimes, Plugin):
 
             self.app.bus.emit("tools.activate", names=list(tools), scope="will", session=session)
         try:
-            turn = agent.ask(prompt)
+            if lesson:
+                if not learning or tools:
+                    raise ValueError("Structured reflection is restricted to a tool-free study step")
+                if agent.should_stop():
+                    raise InterruptedError('учебный шаг уступил живому ходу')
+                try:
+                    turn = agent.llm.chat_json(
+                        [{"role": "user", "content": prompt}], RULE_SCHEMA,
+                        max_tokens=agent.llm.cfg.max_tokens,
+                        deadline=time.monotonic() + agent.cfg.agent.turn_timeout,
+                        on_delta=lambda _: None, abort=agent.abort)
+                except Exception as error:
+                    if agent.should_stop():
+                        raise InterruptedError('учебный шаг уступил живому ходу') from error
+                    raise
+            else:
+                turn = agent.ask(prompt)
             if learning and agent.should_stop():
                 raise InterruptedError('учебный шаг уступил живому ходу')
             return turn, agent

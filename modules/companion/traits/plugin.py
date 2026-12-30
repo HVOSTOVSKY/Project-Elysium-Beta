@@ -237,7 +237,7 @@ class TraitsPlugin(Plugin):
             # entries stay private, and unlinking takes effect on the next turn.
             rows.extend(self.store.traits(OWN_SCOPE)[:PROMPT_TRAITS])
             rows.sort(key=lambda row: (row["created"], row["id"]), reverse=True)
-            distinct = {}
+            distinct: dict[str, dict] = {}
             for row in rows:
                 distinct.setdefault(row["text"].strip().casefold(), row)
             rows = list(distinct.values())[:PROMPT_TRAITS]
