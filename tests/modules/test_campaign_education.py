@@ -359,3 +359,24 @@ def test_exact_exam_among_multiple_and_unconfirmed_speech(tmp_path, lang, phrase
         gm.ctx.llm = SimpleNamespace(chat_json=lambda *_a, **_k: {"narration": phrase})
         exams = act(gm, "look")["education"]["exams"]
         assert exams[0].get("passed") and not exams[1].get("passed")
+
+
+@pytest.mark.parametrize("score", ["15", "-5", "3/5", "3 / 5", "4,5", "4, 5", "4.5", "4. 5", "4 of 5", "4 из 5"])
+def test_partial_grade_cannot_create_a_subject_or_advance_a_skill(tmp_path, score):
+    restore(tmp_path, [])
+    with opened(tmp_path) as gm:
+        records(gm, "exam Iris: Medicine | today")
+        before = view(gm)
+        with pytest.raises(ValueError):
+            records(gm, "grade Iris: Medicine " + score)
+        assert view(gm) == before
+
+
+def test_numbered_exam_accepts_a_comma_before_the_grade(tmp_path):
+    restore(tmp_path, [])
+    with opened(tmp_path) as gm:
+        records(gm, "exam Iris: Lab 1 | today", "exam Iris: Lab 2 | tomorrow")
+        records(gm, "grade Iris: Lab 2, 5")
+        data = view(gm)["education"]
+        assert data["grades"][-1] == "Lab 2: 5"
+        assert [row["subject"] for row in data["exams"]] == ["Lab 1"]

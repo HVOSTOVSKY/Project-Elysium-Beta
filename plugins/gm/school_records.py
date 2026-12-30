@@ -230,7 +230,12 @@ def coursework(sheet, data, op, raw, now):
     match = re.fullmatch(pattern, raw, re.I)
     require(match)
     subjects = data["subjects"]
-    title = school.match(name(match[1], 40), subjects)
+    title = name(match[1], 40)
+    if op == "grade" and re.search(r"\d\s*(?:[.,/:+-]|из|of)\s*[1-5]$", raw, re.I):
+        # A comma may follow a known numbered course, but cannot split a score.
+        known = list(subjects) + [e["subject"] for e in data["exams"]]
+        require(any(key.casefold() == title.casefold() for key in known))
+    title = school.match(title, subjects)
     require(title in subjects or len(subjects) < 64)
     if op == "subject":
         subjects[title] = max(0, min(100, int(match[2])))
