@@ -27,6 +27,8 @@ async function stalledSDK(browser) {
     await page.locator("#main .opening").waitFor();
     const retry = page.getByRole("button", {name:cfg.reconnect, exact:true});
     assert.equal(await retry.count(),0);
+    // The opening mark can be painted before the inline retry timer is installed.
+    await page.locator('script[src="https://telegram.org/js/telegram-web-app.js"]').waitFor({state:"attached"});
     await page.clock.fastForward(16000);
     await retry.waitFor();
     assert.equal(sdkLoads,1);
