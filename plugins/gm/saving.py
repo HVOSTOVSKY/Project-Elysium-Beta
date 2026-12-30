@@ -11,12 +11,31 @@ def decode_world(raw: bytes, revision: int | None = None) -> tuple[str, dict | N
     """Keep exact text for conditional writes. Only restore points lack a current revision."""
     try:
         source = raw.decode("utf-8")
-        state = json.loads(source)
+        state = json.loads(source, parse_float=_finite, parse_constant=_finite)
+        # Escaped lone surrogates survive JSON decoding but fail on SQLite/HTTP output.
+        if "\\ud" in source or "\\uD" in source:
+            json.dumps(state, ensure_ascii=False).encode("utf-8")
         if not isinstance(state, dict) or not _valid_world(state, revision):
             return "", None
     except (ValueError, RecursionError, OverflowError):
         return "", None
     return source, state
+
+
+def _finite(token):
+    value = float(token)
+    if not math.isfinite(value):
+        raise ValueError("non-finite world value")
+    return value
+
+
+def _valid_actor(actor):
+    if not isinstance(actor, dict) or type(actor.get("hp")) is not int:
+        return False
+    if type(actor.get("max_hp")) is not int:
+        return False
+    bag = actor.get("bag")
+    return isinstance(bag, dict) and all(type(count) is int for count in bag.values())
 
 
 def _valid_world(state, revision):
@@ -27,9 +46,9 @@ def _valid_world(state, revision):
         return False
     created = state.get("created_at", 0)
     # Some campaigns use an opaque lifetime token in place of a timestamp.
-    if isinstance(created, str):
-        created.encode("utf-8")
-    elif type(created) not in (float, int) or not math.isfinite(created):
+    if not isinstance(created, str) and (
+        type(created) not in (float, int) or not math.isfinite(created)
+    ):
         return False
     for value in (
         state.get("name"),
@@ -40,26 +59,37 @@ def _valid_world(state, revision):
     ):
         if not isinstance(value, str):
             return False
-        value.encode("utf-8")
-    if not isinstance(state.get("bag"), dict):
+    if not _valid_actor(state):
         return False
     history = state.get("history")
     if not isinstance(history, list):
         return False
     if state.get("mode") != "open":
         # Salt Ward logs have no per-entry turn or narration.
-        return all(isinstance(row, dict) for row in history)
-    if not all(k in state for k in ("world", "location", "npcs")):
+        return (
+            isinstance(state.get("events"), list)
+            and all(isinstance(event, str) for event in state["events"])
+            and all(isinstance(row, dict) for row in history)
+        )
+    if not all(
+        isinstance(state.get(k), str) for k in ("world", "location", "premise", "tone")
+    ):
         return False
     if not isinstance(state.get("ledger"), dict) or not isinstance(
         state.get("pending_scene", {}), dict
     ):
         return False
-    for key in ("heroes", "npcs"):
-        group = state.get(key, {})
-        if not isinstance(group, dict) or not all(
-            isinstance(v, dict) for v in group.values()
-        ):
+    npcs = state.get("npcs")
+    if not isinstance(npcs, dict) or not all(
+        isinstance(v, dict) for v in npcs.values()
+    ):
+        return False
+    # Selecting a hero swaps the lead into this mapping under the lead's own name.
+    heroes = state.get("heroes", {})
+    if not isinstance(heroes, dict) or state["name"] in heroes:
+        return False
+    for name, hero in heroes.items():
+        if not name or not _valid_actor(hero) or hero.get("name") != name:
             return False
     return _valid_history(history, turn, restore=revision is None)
 
