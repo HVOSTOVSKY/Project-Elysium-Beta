@@ -1,5 +1,4 @@
 import subprocess
-import time
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -35,12 +34,13 @@ def test_seek_move(tmp_path):
     assert s.call({"action": "undo"})["clips"][0]["name"] == "a.mp4"
 
 
-def wait(s):
-    for _ in range(300):
-        if not s.job:
-            return s.snapshot()
-        time.sleep(0.05)
-    raise AssertionError(s.status)
+def wait(s, *, timeout=15):
+    if not s._finished.wait(timeout):
+        status = s.status
+        s.close()
+        raise AssertionError(status)
+    assert not s.job
+    return s.snapshot()
 
 
 def fake(tmp_path):
@@ -109,9 +109,19 @@ def test_resume_retake(tmp_path, monkeypatch):
     assert len(a["clips"]) == 1 and "Сбой" in a["status"], a["status"]
     s = Studio(tmp_path, fake(tmp_path))
     s.call({"action": "story-resume"})
-    b = wait(s)
+    # The resumed job includes a full 1080p export on shared CPU runners.
+    b = wait(s, timeout=60)
     assert len(events) == 3 and events[2]["image"] and b["total"] == 6, b["status"]
-    assert probe(next(s.exports.glob("*.mp4")))["length"] == 6
+    (movie,) = s.exports.glob("*.mp4")
+    assert probe(movie)["length"] == 6
+    frames = subprocess.check_output(
+        [
+            "ffprobe", "-v", "error", "-select_streams", "v:0", "-count_frames",
+            "-show_entries", "stream=nb_read_frames", "-of", "csv=p=0", str(movie),
+        ],
+        timeout=30,
+    )
+    assert int(frames) == 144
     s.call({"action": "story-retake", "index": 1, "prompt": "boat", "link": False})
     c = wait(s)
     assert len(c["clips"]) == 2 and c["clips"][0]["path"] == a["clips"][0]["path"]
