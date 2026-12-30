@@ -175,7 +175,7 @@ fn receive(ui: &AppWindow, client: &Client, op: &str, v: Value, epoch: u64) {
     } else {
         text(&v, "note")
     }));
-    if changed || op == "save" {
+    if changed || matches!(op, "save" | "discard") {
         c.set_frames(model(
             frames
                 .iter()
@@ -200,16 +200,21 @@ fn receive(ui: &AppWindow, client: &Client, op: &str, v: Value, epoch: u64) {
         select(ui, client, idx);
     }
     if c.get_busy() {
-        let weak = ui.as_weak();
-        Timer::single_shot(Duration::from_millis(1500), move || {
-            if let Some(app) = weak.upgrade()
-                && app.get_im_tab() == 6
-                && SESSION.with_borrow(|st| st.epoch == epoch)
-            {
-                app.global::<ComicDesk>().invoke_act(s("poll"), 0);
-            }
-        });
+        schedule_poll(ui, epoch, Duration::from_millis(1500));
     }
+}
+
+fn schedule_poll(ui: &AppWindow, epoch: u64, delay: Duration) {
+    let weak = ui.as_weak();
+    Timer::single_shot(delay, move || {
+        if let Some(app) = weak.upgrade()
+            && app.get_im_tab() == 6
+            && SESSION.with_borrow(|st| st.epoch == epoch)
+            && app.global::<ComicDesk>().get_busy()
+        {
+            app.global::<ComicDesk>().invoke_act(s("poll"), 0);
+        }
+    });
 }
 
 pub(super) fn opened(app: &AppWindow) {
@@ -226,12 +231,7 @@ pub(super) fn wire(app: &AppWindow, client: Client) {
         let c=ui.global::<ComicDesk>();
         let i=idx.max(0) as usize;
         if c.get_loading(){return}
-        if name.as_str()=="discard" {
-            c.set_dirty(false);
-            SESSION.with_borrow_mut(|st| st.book["rev"]=Value::Null);
-            c.set_note(s(""));
-        }
-        if c.get_dirty() && !matches!(name.as_str(),"model"|"save") {
+        if c.get_dirty() && !matches!(name.as_str(), "model" | "save" | "discard") {
             c.set_note(s(t("comic_unsaved")));return
         }
         let mut body=json!({"action":"comic_space","key":c.get_key().as_str(),"rev":SESSION.with_borrow(|st|st.book["rev"].clone())});
@@ -239,7 +239,8 @@ pub(super) fn wire(app: &AppWindow, client: Client) {
             "home"=>{c.set_key(s(""));c.set_busy(false);c.set_note(s("")); c.set_idea(s("")); SESSION.with_borrow_mut(|st|st.book=Value::Null);"shelf"},
             "editor"=>{ui.invoke_im_act(s("comic-editor"),c.get_key(),0.);return},
             "refresh" if c.get_key().is_empty() => "shelf",
-            "refresh"|"poll"|"discard" => "open",
+            "refresh" | "poll" => "open",
+            "discard" => "discard",
             "open"=>{body["key"]=SESSION.with_borrow(|st|st.shelf["books"][i]["key"].clone());"open"},
             "style"=>{SESSION.with_borrow(|st|c.set_style(s(st.shelf["styles"][i].as_str().unwrap_or_default())));return},
             "model"=>{
@@ -261,7 +262,7 @@ pub(super) fn wire(app: &AppWindow, client: Client) {
             "render"=>"render","stop"=>"stop","continue"=>"continue",_=>return
         };
         if matches!(op,"create"|"save"|"render"){body["model"]=SESSION.with_borrow(|st|json!(st.selected));}
-        body["op"]=json!(op);
+        body["op"] = json!(if op == "discard" { "open" } else { op });
         c.set_loading(true);
         let epoch=SESSION.with_borrow_mut(|st|{st.epoch+=1;st.epoch});
         let client=client.clone();
@@ -272,9 +273,16 @@ pub(super) fn wire(app: &AppWindow, client: Client) {
                 let c=app.global::<ComicDesk>();
                 c.set_loading(false);
                 match got {
-                    Ok(v) if v.get("error").is_none()=> receive(&app,&client,op,v,epoch),
-                    Ok(v)=>c.set_note(s(text(&v,"error"))),
-                    Err(err)=>c.set_note(s(err))
+                    Ok(v) if v.get("error").is_none() => {
+                        receive(&app, &client, op, v, epoch);
+                        return;
+                    }
+                    Ok(v) => c.set_note(s(text(&v, "error"))),
+                    Err(err) => c.set_note(s(err)),
+                }
+                // Only read the active book again. Never repeat a write or queue another render.
+                if c.get_busy() {
+                    schedule_poll(&app, epoch, Duration::from_secs(5));
                 }
             });
         });
