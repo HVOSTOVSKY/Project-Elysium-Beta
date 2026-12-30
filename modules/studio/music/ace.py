@@ -6,6 +6,7 @@ import math
 import os
 import shutil
 import subprocess
+import tempfile
 import threading
 import time
 import urllib.error
@@ -417,9 +418,16 @@ class AceGenerator:
         self._save(ident)
 
     def export_midi(self, ident: str) -> dict:
+        from .cover import _check_midi
+
         job = self.get(ident)
         if job.get("midi") and Path(job["midi"]).is_file():
-            return job
+            try:
+                _check_midi(Path(job["midi"]))
+            except AceError as error:
+                self.log.warning("ACE MIDI %s: %s", ident, error)
+            else:
+                return job
         session = str(job.get("session") or "")
         if not session or job.get("status") != "complete":
             raise ValueError("MIDI доступен после завершения генерации")
@@ -431,21 +439,25 @@ class AceGenerator:
                 if not job.get("score"):
                     scored = self._transcribe(session, Path(job["file"]),
                                               self.folder / f"{ident}-sheet")
-                    self._update(ident, score=str(scored.get("abc") or ""))
                 self.folder.mkdir(parents=True, exist_ok=True)
                 target = self.folder / f"{ident}.mid"
-                cpu_midi = Path(scored.get("midi") or "")
-                if cpu_midi.is_file():
-                    shutil.copyfile(cpu_midi, target)
-                else:
-                    binary = getattr(self.service, "binary", None) or AceService(self.home, self.log).binary
-                    done = subprocess.run(
-                        [str(binary), "score", session, "--format", "midi", "-o", str(target)],
-                        capture_output=True, encoding="utf-8", errors="replace", timeout=900)
-                    if done.returncode or not target.is_file():
-                        detail = (done.stderr or done.stdout).strip()
-                        raise AceError("MIDI не экспортирован: " + (detail[-800:] or "нет партитуры"))
-                self._update(ident, midi=str(target), midi_url=f"/music/{target.name}")
+                with tempfile.TemporaryDirectory(dir=self.folder) as tmp:
+                    candidate = Path(tmp) / target.name
+                    cpu_midi = Path(scored.get("midi") or "")
+                    if cpu_midi.is_file():
+                        shutil.copyfile(cpu_midi, candidate)
+                    else:
+                        binary = getattr(self.service, "binary", None) or AceService(self.home, self.log).binary
+                        done = subprocess.run(
+                            [str(binary), "score", session, "--format", "midi", "-o", str(candidate)],
+                            capture_output=True, encoding="utf-8", errors="replace", timeout=900)
+                        if done.returncode or not candidate.is_file():
+                            detail = (done.stderr or done.stdout or "").strip()
+                            raise AceError("MIDI не экспортирован: " + (detail[-800:] or "нет партитуры"))
+                    _check_midi(candidate)
+                    candidate.replace(target)
+                self._update(ident, score=job.get("score") or str(scored.get("abc") or ""),
+                             midi=str(target), midi_url=f"/music/{target.name}")
                 self._save(ident)
             finally:
                 self.service.stop()

@@ -10,6 +10,10 @@ import pytest
 from ely.studio.runtime import interpreter
 from modules.studio.music.ace import AceGenerator
 
+# One quarter note at 96 ticks per beat, with distinct pitches for the two exporters.
+SCORE_MIDI = bytes.fromhex("4d546864000000060000000100604d54726b0000000c00903c6060803c0000ff2f00")
+CPU_MIDI = bytes.fromhex("4d546864000000060000000100604d54726b0000000c00903e6060803e0000ff2f00")
+
 
 class Models:
     def __init__(self) -> None:
@@ -201,12 +205,12 @@ def test_midi_export_uses_official_score_cli(tmp_path: Path, monkeypatch) -> Non
     source = engine.start({"caption": "Synthwave", "abc": True}, background=False)
 
     def run(args, **kwargs):
-        Path(args[-1]).write_bytes(b"MThd-test")
+        Path(args[-1]).write_bytes(SCORE_MIDI)
         return subprocess.CompletedProcess(args, 0)
 
     monkeypatch.setattr("modules.studio.music.ace.subprocess.run", run)
     job = engine.export_midi(source["id"])
-    assert Path(job["midi"]).read_bytes() == b"MThd-test"
+    assert Path(job["midi"]).read_bytes() == SCORE_MIDI
     assert job["midi_url"].endswith(".mid")
     assert service.calls == ["ace-start", "ace-stop", "ace-start", "ace-stop"]
 
@@ -276,7 +280,7 @@ def test_midi_transcribes_missing_score_and_uses_install_timeout(tmp_path: Path,
 
     def run(args, **kwargs):
         calls.append(args)
-        Path(args[-1]).write_bytes(b"MThd-test")
+        Path(args[-1]).write_bytes(SCORE_MIDI)
         return subprocess.CompletedProcess(args, 0)
 
     monkeypatch.setattr("modules.studio.music.ace.subprocess.run", run)
@@ -305,12 +309,12 @@ def test_midi_falls_back_to_cpu_transcription_on_cuda_oom(tmp_path: Path, monkey
         assert audio == Path(source["file"])
         out.mkdir(parents=True, exist_ok=True)
         midi = out / "transcription.mid"
-        midi.write_bytes(b"MThd-cpu")
+        midi.write_bytes(CPU_MIDI)
         return {"abc": "X:1\nK:Am\nCDEF|", "seconds": 30.0, "midi": str(midi)}
 
     monkeypatch.setattr("modules.studio.music.cover.CoverSetup.transcribe_cpu", cpu)
     job = engine.export_midi(source["id"])
-    assert Path(job["midi"]).read_bytes() == b"MThd-cpu"
+    assert Path(job["midi"]).read_bytes() == CPU_MIDI
     assert job["score"].startswith("X:1")
 
 
@@ -360,7 +364,7 @@ def test_cover_setup_is_registered_before_transcription(tmp_path: Path, monkeypa
     monkeypatch.setattr("modules.studio.music.cover.shutil.which", lambda _: None)
 
     def run(args, **kwargs):
-        Path(args[-1]).write_bytes(b"MThd-test")
+        Path(args[-1]).write_bytes(SCORE_MIDI)
         return subprocess.CompletedProcess(args, 0)
 
     monkeypatch.setattr("modules.studio.music.ace.subprocess.run", run)
@@ -486,3 +490,73 @@ def test_generation_leaves_unmanaged_chat_running(tmp_path: Path) -> None:
     assert job["status"] == "complete"
     assert models.calls == []
     assert service.calls == ["ace-start", "ace-stop"]
+
+
+@pytest.mark.parametrize("fault", ["no-output", "empty", "partial", "exit", "timeout", "cpu"])
+def test_failed_midi_export_preserves_previous_file_and_can_retry(tmp_path, monkeypatch, fault):
+    import subprocess
+
+    from modules.studio.music.ace import AceError
+
+    engine, _, service, _ = generator(tmp_path)
+    song = engine.start({"caption": "Harbour", "abc": fault != "cpu"}, background=False)
+    ident = song["id"]
+    existing = engine.folder / f"{ident}.mid"
+    existing.write_bytes(CPU_MIDI)
+    original = Path(song["file"]).read_bytes()
+    baseline = set(engine.folder.iterdir())
+    if fault == "cpu":
+        partial = tmp_path / "partial.mid"
+        partial.write_bytes(b"MThd")
+        monkeypatch.setattr(engine, "_transcribe", lambda *_: {"midi": str(partial), "abc": "X:1"})
+
+    def fail(args, **kwargs):
+        if fault != "no-output":
+            Path(args[-1]).write_bytes(b"" if fault == "empty" else b"MThd")
+        if fault == "timeout":
+            raise subprocess.TimeoutExpired(args, 1)
+        return subprocess.CompletedProcess(args, int(fault == "exit"), "", "failed")
+
+    monkeypatch.setattr("modules.studio.music.ace.subprocess.run", fail)
+    with pytest.raises((AceError, subprocess.TimeoutExpired)):
+        engine.export_midi(ident)
+    assert existing.read_bytes() == CPU_MIDI
+    assert set(engine.folder.iterdir()) == baseline
+    assert Path(song["file"]).read_bytes() == original
+    assert not engine.get(ident).get("midi")
+    assert engine.get(ident).get("score") == song.get("score")
+    assert service.calls[-1] == "ace-stop"
+
+    def succeed(args, **kwargs):
+        assert existing.read_bytes() == CPU_MIDI
+        Path(args[-1]).write_bytes(SCORE_MIDI)
+        return subprocess.CompletedProcess(args, 0)
+
+    if fault == "cpu":
+        partial.write_bytes(SCORE_MIDI)
+    monkeypatch.setattr("modules.studio.music.ace.subprocess.run", succeed)
+    result = engine.export_midi(ident)
+    assert Path(result["midi"]) == existing
+    assert existing.read_bytes() == SCORE_MIDI
+    restarted = generator(tmp_path)[0]
+    assert restarted.export_midi(ident)["midi"] == str(existing)
+    assert set(engine.folder.iterdir()) == baseline
+
+
+def test_unreadable_cached_score_is_not_returned_as_a_success(tmp_path, monkeypatch):
+    import subprocess
+
+    engine, _, _, _ = generator(tmp_path)
+    song = engine.start({"caption": "Dawn", "abc": True}, background=False)
+    ident = song["id"]
+    existing = engine.folder / f"{ident}.mid"
+    existing.write_bytes(b"MThd")
+    engine._update(ident, midi=str(existing))
+
+    def succeed(args, **kwargs):
+        Path(args[-1]).write_bytes(SCORE_MIDI)
+        return subprocess.CompletedProcess(args, 0)
+
+    monkeypatch.setattr("modules.studio.music.ace.subprocess.run", succeed)
+    engine.export_midi(ident)
+    assert existing.read_bytes() == SCORE_MIDI
