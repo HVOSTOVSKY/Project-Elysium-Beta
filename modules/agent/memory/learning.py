@@ -16,6 +16,10 @@ def situation_score(query: str, trigger: str) -> float:
     found = set(stems(trigger)) - _STOP_STEMS
     return len(wanted & found) / len(wanted) if wanted else 0.
 
+class _IncompleteDecision(Exception):
+    """A skipped write must roll back the entire lesson decision."""
+
+
 class Learning:
     def __init__(self, store):
         self.store, self.db = store, store.db
@@ -90,15 +94,12 @@ class Learning:
         family = hashlib.sha256(' '.join(trigger.lower().split()).encode()).hexdigest()[:24]
         now = time.time()
         with self.db.transaction('кандидат в урок'):
-            rows = []
-            for key in dict.fromkeys(evidence_ids):
-                row = self.db.execute('SELECT * FROM learning_observations WHERE id=? AND scope=?',
-                                      (key, scope)).fetchone()
-                if row is None:
-                    raise ValueError('основание отсутствует или принадлежит другой области')
-                if session is not None and row['session'] != session:
-                    raise ValueError('основание принадлежит другому разговору')
-                rows.append(dict(row))
+            keys = list(dict.fromkeys(evidence_ids))
+            rows = self._sources(scope, keys)
+            if not rows:
+                raise ValueError('основание отсутствует или принадлежит другой области')
+            if session is not None and any(row['session'] != session for row in rows):
+                raise ValueError('основание принадлежит другому разговору')
             previous = self.db.execute('SELECT * FROM learning_lessons WHERE scope=? AND family=? '
                                        'ORDER BY version DESC LIMIT 1', (scope, family)).fetchone()
             if previous and (session is None or previous['source_session'] == session) \
@@ -106,31 +107,84 @@ class Learning:
                     and previous['status'] in ('candidate', 'validated'):
                 return previous['id']
             version = previous['version'] + 1 if previous else 1
-            lid = self.db.execute(
+            inserted = self.db.execute(
                 'INSERT INTO learning_lessons(scope,family,version,trigger,rule,limits,evidence,'
                 'source_session,source_turn,supersedes,created,updated) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
                 (scope, family, version, trigger[:180], rule[:400], limits[:250],
-                 json.dumps(list(dict.fromkeys(evidence_ids))), rows[0]['session'], rows[0]['turn_id'],
-                 previous['id'] if previous else None, now, now)).lastrowid
-            for key in evidence_ids:
-                self.db.execute('UPDATE learning_observations SET processed=1 WHERE id=?', (key,))
-            return int(lid)
+                 json.dumps(keys), rows[0]['session'], rows[0]['turn_id'],
+                 previous['id'] if previous else None, now, now))
+            if inserted.rowcount != 1 or inserted.lastrowid is None:
+                raise ValueError('не удалось сохранить кандидата в урок')
+            for row in rows:
+                saved = self.db.execute(
+                    'UPDATE learning_observations SET processed=1 WHERE id=? AND scope=?', (row['id'], scope))
+                if saved.rowcount != 1:
+                    raise ValueError('не удалось отметить основание урока')
+            return int(inserted.lastrowid)
 
     def review(self, lesson_id: int, scope: str, *, accept: bool, source: str) -> bool:
+        if not source:
+            return False
+        return self._decide(lesson_id, scope, accept=accept, source=source)
 
-        with self.db.transaction('решение об уроке'):
-            row = self.get(lesson_id)
-            if not row or row['scope'] != scope or not source or row['status'] not in (('candidate',) if accept else ('candidate', 'validated')):
-                return False
-            now = time.time()
-            if accept:
-                self.db.execute("UPDATE learning_lessons SET status='superseded',updated=? "
-                                "WHERE scope=? AND family=? AND status='validated'", (now, scope, row['family']))
-            self.db.execute('UPDATE learning_lessons SET status=?,evidence=?,updated=? WHERE id=?',
-                            ('validated' if accept else 'retired',
-                             json.dumps([*json.loads(row['evidence']), {'type': 'owner', 'ref': source}]),
-                             now, lesson_id))
-            return True
+    def confirm_checked(self, lesson_id: int, scope: str, checked_rule: Callable[[dict, list[dict]], bool]) -> bool:
+        return self._decide(lesson_id, scope, accept=True, checker=checked_rule)
+
+    def _sources(self, scope: str, keys: list) -> list[dict]:
+        if not 1 <= len(keys) <= 8 or not all(isinstance(k, str) and k for k in keys):
+            return []
+        if len(set(keys)) != len(keys):
+            return []
+        rows = []
+        for key in keys:
+            row = self.db.execute('SELECT * FROM learning_observations WHERE id=? AND scope=?',
+                                  (key, scope)).fetchone()
+            if row is None:
+                return []
+            rows.append(dict(row))
+        return rows
+
+    def _decide(self, lesson_id: int, scope: str, *, accept: bool, source: str = '',
+                checker: Callable[[dict, list[dict]], bool] | None = None) -> bool:
+        try:
+            with self.db.transaction('решение об уроке'):
+                lesson = self.get(lesson_id)
+                allowed = ('candidate',) if accept else ('candidate', 'validated')
+                if not lesson or lesson['scope'] != scope or lesson['status'] not in allowed:
+                    return False
+                try:
+                    evidence = json.loads(lesson['evidence'])
+                except (ValueError, TypeError):
+                    return False
+                if not isinstance(evidence, list):
+                    return False
+                now = time.time()
+                if accept:
+                    observations = self._sources(scope, evidence)
+                    if not observations:
+                        return False
+                    if not source and (checker is None or not checker(lesson, observations)):
+                        return False
+                    family = (scope, lesson['family'])
+                    count = self.db.execute(
+                        "SELECT count(*) FROM learning_lessons WHERE scope=? AND family=? AND status='validated'",
+                        family).fetchone()[0]
+                    retired = self.db.execute(
+                        "UPDATE learning_lessons SET status='superseded',updated=? "
+                        "WHERE scope=? AND family=? AND status='validated'", (now, *family))
+                    if retired.rowcount != count:
+                        raise _IncompleteDecision
+                if source:
+                    evidence.append({'type': 'owner', 'ref': source})
+                changed = self.db.execute(
+                    'UPDATE learning_lessons SET status=?,evidence=?,updated=? WHERE id=? AND scope=? AND status=?',
+                    ('validated' if accept else 'retired', json.dumps(evidence),
+                     now, lesson_id, scope, lesson['status']))
+                if changed.rowcount != 1:
+                    raise _IncompleteDecision
+                return True
+        except _IncompleteDecision:
+            return False
 
     def application(self, lesson_id: int, scope: str, turn_id: str, *,
                     allowed_scopes: tuple[str, ...] = (), session: str = "") -> bool:
@@ -165,18 +219,3 @@ class Learning:
         ranked = [(situation_score(query, r['trigger']), r) for r in rows]
         ranked.sort(key=lambda pair: (pair[0], pair[1]['updated']), reverse=True)
         return [r for score, r in ranked if score > 0][:max(0, min(3, limit))]
-
-    def confirm_checked(self, lesson_id: int, scope: str, checked_rule: Callable[[dict, list[dict]], bool]) -> bool:
-        with self.db.transaction('проверка узкого урока'):
-            lesson = self.get(lesson_id)
-            if not lesson or lesson['scope'] != scope or lesson['status'] != 'candidate':
-                return False
-            observations = [dict(row) for key in json.loads(lesson['evidence']) if isinstance(key, str)
-                            for row in self.db.execute('SELECT * FROM learning_observations WHERE id=? AND scope=?',
-                                                       (key, scope))]
-            if not checked_rule(lesson, observations):
-                return False
-            self.db.execute("UPDATE learning_lessons SET status='superseded',updated=? "
-                            "WHERE scope=? AND family=? AND status='validated'", (time.time(), scope, lesson['family']))
-            self.db.execute("UPDATE learning_lessons SET status='validated',updated=? WHERE id=?", (time.time(), lesson_id))
-            return True
