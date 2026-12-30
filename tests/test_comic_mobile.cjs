@@ -52,8 +52,16 @@ async function check(browser, owner) {
     await btn("Отменить правки").click();
     await page.waitForFunction(()=>comic.line==="Время пошло!" && !comic.dirty);
     await btn("Мои книги").click();
+    await page.locator(".cm-book").first().waitFor();
+    await page.evaluate(()=>window.scrollTo(0,document.body.scrollHeight));
+    assert.ok(await page.evaluate(()=>window.scrollY>0));
     await page.locator(".cm-book").first().click();
     await page.getByText("Время пошло!",{exact:true}).first().waitFor();
+    assert.equal(await page.evaluate(()=>window.scrollY),0);
+    const source=page.locator(".cm-source");
+    assert.equal(await source.innerText(),"Test comic");
+    assert.equal(await source.getAttribute("title"),"test.safetensors");
+    await fit();
     assert.deepEqual(errors,[]);
   } catch(e) {
     console.error((await page.locator("#main").innerText()).slice(0,420));

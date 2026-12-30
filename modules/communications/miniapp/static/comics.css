@@ -12,6 +12,8 @@
 .comic .cm-check input { width:18px; height:18px; accent-color:var(--accent); }
 .cm-columns { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
 .cm-sub { font-size:13px; color:var(--dim); line-height:1.5; overflow-wrap:anywhere; }
+.cm-position { display:flex; align-items:center; gap:8px; min-width:0; white-space:nowrap; }
+.cm-source { overflow:hidden; text-overflow:ellipsis; }
 .cm-alert { color:var(--accent); padding:10px 12px; background:var(--panel); border-radius:12px; overflow-wrap:anywhere; }
 .cm-panels { display:flex; gap:8px; overflow-x:auto; padding-bottom:5px; }
 .cm-panels button { flex:none; min-height:42px; min-width:45px; }

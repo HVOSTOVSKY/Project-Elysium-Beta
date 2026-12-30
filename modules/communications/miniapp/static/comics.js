@@ -65,6 +65,7 @@ function comicSetup() {
 function comicBook() {
   const c = comic, b = c.book, f = b.frames[c.slot], planning = b.planned < b.count;
   const done = planning ? b.planned : b.done;
+  const modelTitle = f?.model && (c.shelf.models.find(m=>m.name===f.model)?.title || f.model);
   const disabled = c.dirty || !c.shelf.models.some(m=>m.name === c.model);
   const edit = (k,rows,max) => `<label>${cmText(k)}<textarea class="field" maxlength="${max}" rows="${rows}" oninput="comicEdit('${k}',this.value)">${esc(c[k])}</textarea></label>`;
   return `<div class="cm-head">${cmButton("library","home",false,"small ghost")}
@@ -75,7 +76,8 @@ function comicBook() {
     ${!b.busy && planning ? cmButton("continue","continue"):""}
     ${!f?"":`<div class="cm-panels">${b.frames.map((row,i)=>`<button class="pill ${c.slot===i?'on':''}" onclick="comicRun('frame',${i})">${i+1}${row.ready?" ✓":""}</button>`).join("")}</div>
     <div class="cm-head"><button class="pill ${c.sheet?'on':''}" aria-pressed="${c.sheet}" onclick="comicRun('sheet')">${cmText("page")} ${f.page}</button>
-      <span class="cm-sub">${c.slot+1} / ${b.count} ${esc(f.model)}</span></div>
+      <div class="cm-sub cm-position"><span>${c.slot+1} / ${b.count}</span>
+        ${modelTitle ? `<span class="cm-source" title="${esc(f.model)}">${esc(modelTitle)}</span>` : ""}</div></div>
     ${f.ready||c.sheet?`<figure><div class="cm-art"><img id="cm-photo" alt="${esc(f.shot)}" ${c.picture?`src="${c.picture}"`:""}><div id="cm-layer"></div></div>${c.sheet?"":`<figcaption>${esc(f.line)}</figcaption>`}</figure>`:""}
     ${b.busy||planning?`<div class="cm-sub">${esc(f.shot)}</div>`:`<div class="cm-body">
     ${edit("shot",3,4000)}${edit("line",2,400)}${comicModel()}
@@ -117,7 +119,10 @@ async function comicRun(op, index) {
   finally {
     if(form) form.inert=false;
     c.waiting=false;
-    if(comicHere()) render();
+    if(comicHere()) {
+      if (b !== c.book && (!b || !c.book)) window.scrollTo({top:0});
+      render();
+    }
   }
 }
 async function comicView() {
