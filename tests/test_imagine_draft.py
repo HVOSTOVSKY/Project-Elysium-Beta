@@ -11,7 +11,15 @@ ROOT = Path(__file__).resolve().parents[1]
 
 @pytest.mark.parametrize(
     "case",
-    ["preopen", "completed", "resubmit", "stale-apply", "favorites", "same-window"],
+    [
+        "preopen",
+        "completed",
+        "resubmit",
+        "stale-apply",
+        "favorites",
+        "same-window",
+        "expired",
+    ],
 )
 def test_prompt_draft(case):
     if not shutil.which("node"):

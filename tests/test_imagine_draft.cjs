@@ -96,3 +96,18 @@ if (scenario === "same-window") {
   writer.imChoosePrompt(true);
   assert.equal(open().form.prompt, answer.prompt, "same window needed two clicks");
 }
+if (scenario === "expired") {
+  const timers = [];
+  const ticket = writer.form.assist.job;
+  Object.assign(writer, {
+    mini: { reopen: "Refresh your login" },
+    setTimeout: fn => timers.push(fn),
+    api: async () => { throw Object.assign(new Error("expired"), { status: 401 }); },
+  });
+  writer.imAssistPoll();
+  timers.shift()().then(() => {
+    assert.equal(open().form.assist?.job, ticket, "discarded ticket on expiry");
+    writer.imAssistPoll();
+    assert.equal(timers.length, 0, "retried with expired credentials");
+  }).catch(e => { console.error(e); process.exitCode = 1; });
+}

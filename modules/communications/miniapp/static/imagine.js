@@ -133,11 +133,15 @@ async function imDraw() {
       ${S.me?.owner && l.model_id ? `<button class="linkish" onclick="imModelOpen(${Number(l.model_id)},${J(l.version || "")})">Примеры этой версии</button>` : ""}
       ${on ? `<div class="slide"><input aria-label="Вес ${esc(l.title)} · ${esc(l.name)}" type="range" min="${lo}" max="${hi}" step="${step}" value="${w}" oninput="imSetW(${J(l.name)},this.value,this)"><b class="num">${(w > 0 && l.tool ? "+" : "") + Number(w).toFixed(2)}</b></div>` : ""}</div>`;
   };
-  if (IF.assist) {
+  if (IF.assist && !assistLoginExpired) {
     I.aiBusy = true;
     if (!I.status) I.status = "Проверяю, готов ли промпт…";
     afterHooks.push(imAssistPoll);
   }
+  const assistLabel = assistLoginExpired ? mini.telegram_login
+    : I.aiBusy ? "Элиза пишет…"
+    : IF.proposal ? "Вариант Элизы"
+    : IF.prompt ? "Улучшить с Элизой" : "Написать с Элизой";
   const shownStyle = imSelected().filter((l) => !l.tool);
   afterHooks.push(loadThumbs);
   if (I.job) afterHooks.push(imPoll);
@@ -146,7 +150,7 @@ async function imDraw() {
     <label class="f">Промпт</label>
     <div class="pbox ${I.aiBusy ? "busy" : ""}"><textarea id="imPrompt" placeholder="Что нарисовать — словами, как придёт в голову" oninput="IF.prompt=this.value;imSave()">${esc(IF.prompt)}</textarea>
       <div class="pbar">${IF.prompt ? `<button class="pclear" onclick="IF.prompt='';imSave();render()" aria-label="Стереть">${icon("close")}</button>` : ""}<span class="grow"></span>
-        <button class="ai-chip" onclick="imAssist()" ${I.aiBusy ? "disabled" : ""}><span class="orb">${icon("sparkle")}</span>${I.aiBusy ? "Элиза пишет…" : IF.proposal ? "Вариант Элизы" : IF.prompt ? "Улучшить с Элизой" : "Написать с Элизой"}</button></div></div>
+        <button class="ai-chip" onclick="imAssist()" ${assistLoginExpired || I.aiBusy ? "disabled" : ""}><span class="orb">${icon("sparkle")}</span>${esc(assistLabel)}</button></div></div>
     ${imAssistReview()}
     <details class="more" ${IF.negative ? "open" : ""}><summary>Негатив</summary><div>
       <textarea class="field" style="min-height:70px" placeholder="чего не надо (на турбо-моделях с CFG 1 не работает)" oninput="IF.negative=this.value;imSave()">${esc(IF.negative)}</textarea></div></details>
@@ -371,6 +375,7 @@ function imChoosePrompt(apply) {
 }
 
 let assistTimer, assistStarting = false, assistPolling = false, assistRetries = 0;
+let assistLoginExpired = false;
 // A suspended mobile connection may never deliver an HTTP error.
 // Abort only this exchange. Recovery always checks the original ticket.
 async function imTimedRequest(request, ms = 10000) {
@@ -427,7 +432,7 @@ function imAssistReconnect(error) {
 }
 
 function imAssistPoll() {
-  if (!IF.assist || assistStarting || assistPolling || assistTimer !== undefined) return;
+  if (assistLoginExpired || !IF.assist || assistStarting || assistPolling || assistTimer !== undefined) return;
   assistTimer = setTimeout(async () => {
     assistTimer = undefined;
     const pending = IF.assist;
@@ -438,6 +443,16 @@ function imAssistPoll() {
       reply = await imTimedRequest(signal => st("assist_status", { job: pending.job }, signal));
     } catch (error) {
       assistPolling = false;
+      if (error.status === 401) {
+        // This WebView cannot refresh Telegram credentials. Keep the ticket
+        // for the next authenticated launch without resubmitting the idea.
+        assistLoginExpired = true;
+        I.aiBusy = false;
+        imStatusNote(mini.reopen);
+        toast(mini.reopen, true);
+        if (S.tab === "imagine" && S.imgSeg === "draw") render();
+        return;
+      }
       return imAssistReconnect(error);
     }
     assistPolling = false;

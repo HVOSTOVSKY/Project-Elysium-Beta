@@ -43,6 +43,43 @@ async function check(browser) {
     await page.waitForFunction(() => IF.assist?.job);
   }
   await open();
+  if (cfg.scenario === "expired") {
+    // The user comes back to an old WebView after losing the acknowledgement.
+    const actions = [];
+    await page.route("**/api/studio", async route => {
+      const req = route.request();
+      const { action, job } = req.postDataJSON();
+      if (action === "assist_start") {
+        actions.push([action, job]);
+        const ack = await route.fetch();
+        assert.equal(ack.status(), 200);
+        return route.fulfill({ status: 524, body: "Timeout" });
+      }
+      if (action === "assist_status") {
+        actions.push([action, job]);
+        if (actions.length === 2) {
+          return route.continue({ headers: { ...req.headers(), "x-telegram-init-data": cfg.expired } });
+        }
+      }
+      return route.continue();
+    });
+    const expired = page.waitForResponse(r => r.url().endsWith("/api/studio") && r.status() === 401);
+    await ask("Море");
+    await page.locator("#imPrompt").fill("Мой вариант");
+    await expired;
+    await page.waitForFunction(() => !IF.assist || I.status.includes(mini.reopen));
+    assert.equal(await page.evaluate(() => IF.assist?.job), actions[0][1], "lost ticket after login expired");
+    await page.waitForFunction(() => document.querySelector("#imStatus")?.textContent.includes(mini.reopen));
+    assert.ok(await page.locator(".ai-chip").isDisabled());
+    await open();
+    await page.locator("#imProposal").waitFor();
+    assert.equal(await page.locator("#imPrompt").inputValue(), "Мой вариант");
+    assert.match(await page.locator("#imProposal").textContent(), /harbor at sunset/);
+    assert.deepEqual(actions.map(([op]) => op), ["assist_start", "assist_status", "assist_status"]);
+    assert.equal(new Set(actions.map(([, job]) => job)).size, 1);
+    assert.deepEqual(errors, []);
+    return;
+  }
   if (cfg.scenario === "controls") {
     // Choosing a frame size re-renders the form while the status timer is pending.
     await ask("Море");

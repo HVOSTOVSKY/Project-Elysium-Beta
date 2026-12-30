@@ -6,6 +6,7 @@ import subprocess
 import threading
 from contextlib import closing
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from test_workstation_port import auth, prepare
@@ -17,8 +18,12 @@ from ely.workstation import backend
 @pytest.mark.skipif(
     os.environ.get("ELY_TEST_MINIAPP_BROWSER") != "1", reason="optional Chromium test"
 )
-@pytest.mark.parametrize("scenario", ["gateway", "stalled", "overlap", "controls"])
+@pytest.mark.parametrize(
+    "scenario", ["gateway", "stalled", "overlap", "controls", "expired"]
+)
 def test_prompt_reconnect_and_manual_changes(tmp_path, monkeypatch, scenario):
+    with patch("time.time", return_value=1000):
+        expired = auth(72)["X-Telegram-Init-Data"]
     cfg = prepare(tmp_path, monkeypatch, "telegram local_web miniapp comfyui imagegen")
     cfg.telegram.admin_chats = ["72"]
     with closing(App(cfg)) as app, backend(app):
@@ -45,6 +50,7 @@ def test_prompt_reconnect_and_manual_changes(tmp_path, monkeypatch, scenario):
             thread.start()
             try:
                 config = {
+                    "expired": expired,
                     "url": f"http://127.0.0.1:{server.server_port}/telegram",
                     "scenario": scenario,
                     "init": auth(72)["X-Telegram-Init-Data"],
