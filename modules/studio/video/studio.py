@@ -9,13 +9,13 @@ import stat
 import threading
 import uuid
 from collections.abc import Callable
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from ely.core.creative import creative
 from ely.core.studio_store import atomic_write, write_guard
 
 from . import enhance, storyboard, timing, tracks
-from .render import file_stamp, probe, render, thumbnail
+from .render import MEDIA, file_stamp, probe, render, thumbnail
 
 
 def number(value, low, high):
@@ -64,9 +64,67 @@ def _project(doc, key):
         doc["selected"] = -1
     return doc
 
-def _decode(raw: bytes, key: str) -> dict:
+def _studio_file(value: str) -> tuple[str, str] | None:
+    """Match studio filenames lexically. Never probe a previous profile."""
+    source = PurePosixPath(value) if value.startswith("/") else PureWindowsPath(value)
+    if not source.is_absolute() or source.parent.parent.name != "video":
+        return None
+    folder, name = source.parent.name, source.name
+    if (
+        (folder == "generated" and re.fullmatch(r"[a-f0-9]{32}\.mp4", name))
+        or (folder == "enhanced" and re.fullmatch(r"[a-f0-9]{64}\.mp4", name))
+        or (folder == "assets" and re.fullmatch(r"[a-f0-9]{32}", source.stem) and source.suffix in MEDIA)
+        or (folder == "exports" and re.fullmatch(r"(vid[a-f0-9]{12}|sketch-[a-f0-9]{32})\.mp4", name))
+        or (folder == "import" and source.suffix.lower() in MEDIA and PureWindowsPath(name).name == name)
+    ):
+        return folder, name
+    return None
+
+
+def _media_fields(doc):
+    if not isinstance(doc, dict):
+        return
+    story = doc.get("story")
+    records = list(doc["clips"]) if isinstance(doc.get("clips"), list) else []
+    if isinstance(story, dict):
+        records.append(story.get("track"))
+        if isinstance(story.get("shots"), list):
+            records.extend(story["shots"])
+    for record in records:
+        if isinstance(record, dict):
+            for field in ("path", "original"):
+                value = record.get(field)
+                if isinstance(value, str) and (parts := _studio_file(value)):
+                    yield record, field, parts
+
+
+def _encode(doc: dict, base: Path) -> bytes:
+    # Disambiguate explicit cross-profile imports and arbitrary inbox filenames.
+    overrides = {}
+    for record, field, (folder, name) in _media_fields(doc):
+        value = record[field]
+        owned = Path(value) == base / folder / name
+        if owned != (folder != "import"):
+            overrides[value] = owned
+    if overrides:
+        doc = {**doc, "_video_owned": overrides}
+    return json.dumps(doc, ensure_ascii=False, indent=2, allow_nan=False).encode("utf-8")
+
+
+def _decode(raw: bytes, key: str, base: Path) -> dict:
     try:
-        return _project(json.loads(raw.decode("utf-8")), key)
+        doc = json.loads(raw.decode("utf-8"))
+        ownership = doc.pop("_video_owned", {}) if isinstance(doc, dict) else {}
+        if not isinstance(ownership, dict) or not all(isinstance(v, bool) for v in ownership.values()):
+            raise ValueError("Повреждён список исходников")
+        # The storyboard summary checks file existence during validation.
+        for record, field, (folder, name) in _media_fields(doc):
+            if ownership.get(record[field], folder != "import"):
+                target = base / folder / name
+                if base.is_symlink() or target.parent.is_symlink() or target.is_symlink():
+                    raise ValueError("Ссылка вместо файла видеостудии")
+                record[field] = str(target)
+        return _project(doc, key)
     except (OverflowError, RecursionError) as error:
         raise ValueError("Повреждён проект") from error
 
@@ -121,7 +179,7 @@ class Studio:
         if not path.is_file():
             raise ValueError("Файл проекта недоступен")
         raw = path.read_bytes()
-        return _decode(raw, key), raw
+        return _decode(raw, key, self.base), raw
 
     def load(self, key):
         return self._read(key)[0]
@@ -141,7 +199,7 @@ class Studio:
         if not isinstance(key, str) or not re.fullmatch("[0-9a-f]{32}", key):
             raise ValueError("Некорректный идентификатор монтажа")
         path = self.projects / (key + ".json")
-        raw = json.dumps(p, ensure_ascii=False, indent=2, allow_nan=False).encode("utf-8")
+        raw = _encode(p, self.base)
         with write_guard(self.base):
             if path.is_symlink() or path.parent.is_symlink():
                 raise ValueError("Запись по ссылке запрещена")
@@ -155,7 +213,7 @@ class Studio:
                 conflict = current != self._saved
             else:
                 # A sketch created outside this session can be adopted via commit(load(id)).
-                conflict = current is not None and _decode(current, key) != p
+                conflict = current is not None and _decode(current, key, self.base) != p
             if conflict:
                 raise ValueError("Монтаж изменился на диске. Открой проект заново.")
             atomic_write(path, raw)
