@@ -140,10 +140,21 @@ def _valid_world(state, revision):
         isinstance(place, str) for place in places
     ):
         return False
-    if not isinstance(state.get("ledger"), dict) or not isinstance(
-        state.get("pending_scene", {}), dict
-    ):
+    if not isinstance(state.get("ledger"), dict):
         return False
+    if "pending_scene" in state:
+        pending = state["pending_scene"]
+        # A retry writes into the last action. After undo that action can keep
+        # its original journal number while the pending revision moves forward.
+        if (
+            not history
+            or not isinstance(pending, dict)
+            or type(pending.get("turn")) is not int
+            or pending["turn"] != turn
+            or type(pending.get("progress", False)) is not bool
+            or type(pending.get("observe", False)) is not bool
+        ):
+            return False
     npcs = state.get("npcs")
     if not isinstance(npcs, dict) or not all(
         isinstance(v, dict) for v in npcs.values()

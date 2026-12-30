@@ -241,3 +241,37 @@ def test_text_lifetime_is_not_a_timestamp_or_a_match_for_old_actions(tmp_path):
         assert not gm.can_undo("bay", 1)
         assert json.loads(gm.gm_select("bay"))["campaign"] == "bay"
         assert gm.selected_campaign() == "bay"
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        {"history": [], "pending_scene": {"turn": 1}},
+        {"pending_scene": {"turn": True}},
+        {"pending_scene": {"turn": 0}},
+        {"pending_scene": {"turn": 1, "observe": "false"}},
+        {"pending_scene": {"turn": 1, "progress": "false"}},
+    ],
+    ids=["missing-action", "boolean-turn", "wrong-turn", "observe", "progress"],
+)
+def test_incomplete_pending_scene_never_runs_the_narrator(tmp_path, damage):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    with selected(tmp_path) as (gm, web, original):
+        narrator = Mock(return_value={"narration": "The ferry is back."})
+        gm.ctx.llm = SimpleNamespace(chat_json=narrator)
+        replace(gm, json.dumps({**json.loads(original), **damage}))
+        before = world(gm)
+        assert json.loads(gm.retry_narration("bay", 1)) == {"error": "invalid"}
+        narrator.assert_not_called()
+        assert web.game_state("bay") == {"error": "invalid"}
+        assert web.game_state("island")["revision"] == 0
+        assert world(gm) == before
+
+        # Old pending scenes did not require observation or progress flags.
+        replace(gm, json.dumps({**json.loads(original), "pending_scene": {"turn": 1}}))
+        assert web.game_state("bay")["scene_retry"]
+        result = json.loads(gm.retry_narration("bay", 1))
+        assert result["revision"] == 1 and result["narration"] == "The ferry is back."
+        narrator.assert_called_once()
