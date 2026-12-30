@@ -1,6 +1,7 @@
 """Run generation in a separate process with the ComfyUI Python interpreter."""
 from __future__ import annotations
 
+import errno
 import json
 import logging
 import os
@@ -14,20 +15,36 @@ from dataclasses import asdict
 from pathlib import Path
 
 from .budget import DYNAMIC_HEADROOM
-from .paths import ModelRoots, library_paths
+from .paths import ModelRoots, file_present, library_paths
 
 _log = logging.getLogger("ely.imagegen.worker")
 
 WORKER_TIMEOUT = 3600.0
 
 
+_ENV_DIRS = ("venv", ".venv")
+_PYTHONS = ("Scripts/python.exe",) if os.name == "nt" else ("bin/python", "bin/python3")
+
+
 def _venv_interpreter(comfy_root: str) -> str | None:
-    """Find the Python interpreter used by ComfyUI."""
-    executable = "Scripts/python.exe" if os.name == "nt" else "bin/python"
-    for candidate in (f"venv/{executable}", f".venv/{executable}"):
-        path = Path(comfy_root) / candidate
-        if path.is_file() and os.access(path, os.X_OK):
-            return str(path)
+    """Return None only for a standalone install, even when a volume is offline."""
+    root = Path(comfy_root)
+    for executable in _PYTHONS:
+        for env in _ENV_DIRS:
+            path = root / env / executable
+            if file_present(path) and os.access(path, os.X_OK):
+                return str(path)
+
+    for env in _ENV_DIRS:
+        try:
+            (root / env).lstat()
+        except FileNotFoundError:
+            continue
+        except OSError as error:
+            raise FileNotFoundError(errno.ENOENT, "Cannot inspect ComfyUI environment",
+                                    str(root / env / _PYTHONS[0])) from error
+        raise FileNotFoundError(errno.ENOENT, "No usable ComfyUI interpreter",
+                                str(root / env / _PYTHONS[0]))
     return None
 
 
@@ -35,24 +52,30 @@ def venv_python(comfy_root: str) -> str:
     return _venv_interpreter(comfy_root) or sys.executable
 
 
+def _standalone_available() -> bool:
+    from importlib.util import find_spec
+
+    try:
+        return all(find_spec(lib) is not None for lib in ("torch", "safetensors"))
+    except (ImportError, OSError, ValueError):
+        return False
+
+
 def runtime_problem(comfy_root: str, locale: str) -> str:
     """Check the launch paths without importing the GPU stack or starting a server."""
     from ely.i18n import pack
 
     root = Path(comfy_root)
-    if not (root / "main.py").is_file() and not (root / "comfy" / "model_management.py").is_file():
+    if not file_present(root / "main.py") and not file_present(root / "comfy" / "model_management.py"):
         missing = "main.py"
-    elif _venv_interpreter(comfy_root) is None:
-        from importlib.util import find_spec
-
-        # A standalone installation can use the current interpreter.
-        if not any((root / env).exists() for env in ("venv", ".venv")) and all(
-            find_spec(lib) is not None for lib in ("torch", "safetensors")
-        ):
-            return ""
-        missing = "venv/Scripts/python.exe" if os.name == "nt" else "venv/bin/python"
     else:
-        return ""
+        try:
+            if _venv_interpreter(comfy_root) or _standalone_available():
+                return ""
+        except FileNotFoundError as error:
+            missing = Path(error.filename).relative_to(root).as_posix()
+        else:
+            missing = f"venv/{_PYTHONS[0]}"
     return pack(locale)["imagine_report"]["comfy_incomplete"].format(root=root, missing=missing)
 
 
