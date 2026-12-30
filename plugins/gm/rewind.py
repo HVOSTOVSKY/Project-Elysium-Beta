@@ -229,15 +229,18 @@ class Rewind:
             (scope, key, scope, key, KEEP_SAVES),
         )
 
+    def _archive_overlaps(self, key, state):
+        first = state["history"][0]["turn"] if state["history"] else 0
+        return self.db.execute(
+            "SELECT 1 FROM gm_journal WHERE scope=? AND campaign=? AND turn>=? LIMIT 1",
+            (current_scope(), key, first),
+        ).fetchone() is not None
+
     def _chain(self, key, current):
         if current.get("mode") != "open" or not current["history"]:
             return
-        # restore() removes the entire suffix. An overlapping archive may
-        # belong to another branch, even if the immediate predecessor agrees.
-        if self.db.execute(
-            "SELECT 1 FROM gm_journal WHERE scope=? AND campaign=? AND turn>=? LIMIT 1",
-            (current_scope(), key, current["history"][0]["turn"]),
-        ).fetchone():
+        # An overlapping archive may belong to another branch.
+        if self._archive_overlaps(key, current):
             return
         revision = current["turn"]
         for row in self.db.execute(
@@ -280,6 +283,30 @@ class Rewind:
             for rev, prior, last in self._chain(key, current)
         ]
 
+    def _check_branch(self, key, state, boundary, anchor, rewritten):
+        # SQLite triggers can skip individual writes without raising. Check the
+        # discarded suffix before committing the new world and its side tables.
+        party = (current_scope(), key)
+        revision = state["turn"]
+        if self._archive_overlaps(key, state) or self.db.execute(
+            "SELECT 1 FROM gm_dialogue WHERE scope=? AND campaign=? AND turn>? LIMIT 1",
+            (*party, boundary),
+        ).fetchone():
+            raise ValueError("incomplete rewind")
+        # The oldest retained point may have no predecessor to relink.
+        if self.db.execute(
+            "SELECT 1 FROM gm_snapshots WHERE scope=? AND campaign=? "
+            "AND revision>=? AND revision<? LIMIT 1",
+            (*party, anchor, revision),
+        ).fetchone():
+            raise ValueError("incomplete rewind")
+        activity = self.db.execute(
+            "SELECT revision FROM gm_activity WHERE scope=? AND campaign=? AND revision>? LIMIT 2",
+            (*party, boundary),
+        )
+        if [row[0] for row in activity] != ([revision] if rewritten else []):
+            raise ValueError("incomplete rewind")
+
     def rewind(self, key, revision, replacement=None, *, steps=1):
         if (
             type(steps) is not int
@@ -298,6 +325,7 @@ class Rewind:
                 raise ValueError("no matching snapshot")
             selected, state, last = chain[steps - 1]
             boundary = state["turn"]
+            anchor = selected if replacement is not None else boundary
             before = state if replacement is not None else None
             target = revision if replacement is not None else revision + 1
             _restore_context(state, boundary, target)
@@ -342,7 +370,7 @@ class Rewind:
             )
             self.db.execute(
                 "DELETE FROM gm_snapshots WHERE scope=? AND campaign=? AND revision>?",
-                (scope, key, selected if replacement is not None else boundary),
+                (scope, key, anchor),
             )
             self._sync_focus(key, current, state)
             journal.restore(self.db, key, state)
@@ -352,13 +380,9 @@ class Rewind:
                 self.track_turn(key, state["turn"])
             self.db.execute(
                 "UPDATE gm_snapshots SET revision=? WHERE scope=? AND campaign=? AND revision=?",
-                (
-                    state["turn"],
-                    scope,
-                    key,
-                    selected if replacement is not None else boundary,
-                ),
+                (state["turn"], scope, key, anchor),
             )
+            self._check_branch(key, state, boundary, anchor, replacement is not None)
             result = campaigns.view(state, lines=self.lines)
         if current.get("notes") != state.get("notes"):
             self._party_facts(key, state, force=True)
