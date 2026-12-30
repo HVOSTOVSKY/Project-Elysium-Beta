@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import math
 import subprocess
 import tempfile
 from pathlib import Path
@@ -122,13 +123,100 @@ def thumbnail(clip, folder):
             "-vf", "scale=720:450:force_original_aspect_ratio=decrease"]
     return cache_frame(path, folder, args, ".jpg", 15)
 
+def _source_stamps(clips, cancel):
+    """Check each source once, including cuts hidden by the last-frame padding."""
+    stamps = {}
+    media = {}
+    for clip in clips:
+        if cancel.is_set():
+            raise ValueError("Остановлено")
+        kind = clip["kind"]
+        if kind == "blank":
+            continue
+        path = Path(clip["path"])
+        if path not in stamps:
+            try:
+                stamps[path] = file_stamp(path)
+            except OSError as exc:
+                raise ValueError(f"Нет исходника {path.name}") from exc
+        if kind == "image":
+            continue
+        if path not in media:
+            media[path] = probe(path)
+        info = media[path]
+        # Detached audio may still refer to a video container.
+        if (kind == "video" and info["kind"] != "video") or (kind == "audio" and not info["sound"]):
+            raise ValueError(f"Изменился тип исходника {path.name}")
+        if clip["start"] + clip["duration"] > info["length"] + 0.001:
+            raise ValueError(f"Исходник короче выбранного фрагмента: {path.name}")
+    return stamps
+
+
+def _publish(target, out, seconds, audio, cancel, stamps=None):
+    """Check the actual streams before replacing a previous export or preview."""
+    if cancel.is_set():
+        raise ValueError("Остановлено")
+    try:
+        metadata = subprocess.run(
+            [
+                "ffprobe", "-v", "error", *SAFE, "-show_entries",
+                "stream=codec_type,duration,nb_frames", "-of", "json", str(target),
+            ],
+            timeout=20, capture_output=True, check=True,
+        )
+        streams = {s["codec_type"]: s for s in json.loads(metadata.stdout)["streams"]}
+        for kind in (("video", "audio") if audio else ("video",)):
+            stream = streams[kind]
+            if not abs(float(stream["duration"]) - seconds) <= 1 / 24 + 1e-6:
+                raise ValueError("duration")
+            count = int(stream["nb_frames"])
+            if count < 1 or (kind == "video" and count != round(seconds * 24)):
+                raise ValueError("frame count")
+    except (OSError, subprocess.SubprocessError, KeyError, TypeError, ValueError) as exc:
+        raise ValueError("Экспорт неполный. Проверь длительность исходников и дорожки.") from exc
+    for path, stamp in (stamps or {}).items():
+        try:
+            unchanged = file_stamp(path) == stamp
+        except OSError:
+            unchanged = False
+        if not unchanged:
+            raise ValueError(f"Во время экспорта изменился исходник {path.name}")
+    if cancel.is_set():
+        raise ValueError("Остановлено")
+    target.replace(out)
+
+
+def _frame_cuts(clips):
+    """Round absolute cuts once across batches. Keep sound at its original sample offset."""
+    seconds = 0.0
+    frame = 0
+    for clip in clips:
+        if clip["kind"] == "audio":
+            yield clip
+            continue
+        start = seconds
+        seconds += clip["duration"]
+        end = math.floor(seconds * 24 + 0.5)
+        duration = (end - frame) / 24
+        if clip["sound"] and clip["gain"] and (
+            abs(start - frame / 24) > 1e-9 or abs(duration - clip["duration"]) > 1e-9
+        ):
+            yield dict(clip, kind="audio", offset=start)
+            clip = dict(clip, sound=False)
+        if end > frame:
+            yield dict(clip, duration=duration)
+        frame = end
+
+
 def render(project, out, preview, cancel):
     from .tracks import flatten
 
     project = flatten(project)
+    stamps = _source_stamps(project["clips"], cancel)
+    project["clips"] = list(_frame_cuts(project["clips"]))
     visuals = [c for c in project["clips"] if c["kind"] != "audio"]
     if len(visuals) <= 12:
-        _part(project, out, preview, cancel)
+        _part(project, out, preview, cancel, stamps=stamps)
         return
 
     audio = [c for c in project["clips"] if c["kind"] == "audio"]
@@ -164,6 +252,7 @@ def render(project, out, preview, cancel):
                 "-v",
                 "error",
                 "-nostdin",
+                "-xerror",
                 "-f",
                 "concat",
                 "-safe",
@@ -185,9 +274,9 @@ def render(project, out, preview, cancel):
             folder,
             cancel,
         )
-        result.replace(out)
+        _publish(result, out, start, True, cancel, stamps)
 
-def _part(project, out, preview, cancel, intermediate=False):
+def _part(project, out, preview, cancel, intermediate=False, *, stamps=None):
     clips = project["clips"]
     w, h = [(1920, 1080), (1080, 1920), (1080, 1080)][project["format"]]
     if preview:
@@ -196,6 +285,7 @@ def _part(project, out, preview, cancel, intermediate=False):
         "ffmpeg",
         "-nostdin",
         "-hide_banner",
+        "-xerror",
         "-v",
         "error",
         "-filter_complex_threads",
@@ -227,7 +317,7 @@ def _part(project, out, preview, cancel, intermediate=False):
             offset = c["offset"] if c["kind"] == "audio" else total
             ramp = min(0.3, d / 3)
             if c["kind"] != "audio":
-                chain = f"[{i}:V:0]setpts=PTS-STARTPTS,fps=24,scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p,tpad=stop_mode=clone:stop_duration=1,trim=duration={d}"
+                chain = f"[{i}:V:0]setpts=PTS-STARTPTS,fps=24,scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p,tpad=stop_mode=clone:stop_duration=1,trim=end_frame={round(24 * d)}"
                 if c["caption"]:
                     name = f"title{i}.txt"
                     (Path(tmp) / name).write_text(c["caption"])
@@ -245,7 +335,8 @@ def _part(project, out, preview, cancel, intermediate=False):
                 sounds.append(f"[a{i}]")
         if not visuals:
             raise ValueError("Добавь видео или фото")
-        graph.append("".join(visuals) + f"concat=n={len(visuals)}:v=1:a=0[v]")
+        # A one-frame concat segment has no second PTS to establish its duration.
+        graph.append("".join(visuals) + f"concat=n={len(visuals)}:v=1:a=0,settb=1/24,setpts=N[v]")
         if sounds:
             graph.append(
                 "".join(sounds)
@@ -275,7 +366,7 @@ def _part(project, out, preview, cancel, intermediate=False):
             str(target),
         ]
         _execute(args, tmp, cancel)
-        target.replace(out)
+        _publish(target, out, total, intermediate or bool(sounds), cancel, stamps)
 
 def _execute(args, tmp, cancel):
     if cancel.is_set():
