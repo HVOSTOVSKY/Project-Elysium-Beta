@@ -15,6 +15,7 @@ from ely.kernel import Config, Event
 @pytest.fixture()
 def project(tmp_path, monkeypatch):
     from test_workstation_port import prepare
+
     from ely.app import App
 
     app = App(prepare(tmp_path, monkeypatch, "will verify goals memory"))
@@ -193,4 +194,89 @@ def test_shared_observations_skip_broken_rows_without_consuming_them(project):
     valid = [add(16, [{"ref": "s:turn"}]), add(17, [{"checker": "artifact-format-v1"}])]
     assert [row["id"] for row in shared_observations(memory, room, "web-local")] == valid
     assert len(memory.pending(room, limit=50)) == 18
+    assert not calls
+
+
+def reviewed_step(project):
+    will, memory, key, calls, _ = project
+    goals, _ = will._learning_services()
+    context = json.loads(goals.projects.get(key)["done_when"])
+    lesson = memory.propose("default", "Cache missing", "Check path", "Local", context["evidence"])
+    assert memory.review(lesson, "default", accept=True, source="owner")
+    assert memory.store.add_candidate("Check the cache", scope="default", status="self_note")
+    intention = memory.db.execute(
+        "SELECT id FROM fact_candidates WHERE scope='default' AND status='self_note' AND text=?",
+        ("Check the cache",)).fetchone()[0]
+    memory.db.execute("UPDATE goals SET intention_id=? WHERE id=?", (intention, key))
+    memory.db.execute("UPDATE goal_steps SET status='done' WHERE goal_id=? AND n<3", (key,))
+    memory.db.commit()
+    return will, goals, memory, key, calls, dict(context, lesson_id=lesson, completes_intention=True)
+
+
+@pytest.mark.parametrize("restore", [True, False])
+@pytest.mark.parametrize("fault", ["wrong_scope", "wrong_session", "not_an_id", "invalid_json", "criteria"])
+def test_invalid_lesson_link_never_completes_a_project_or_intention(project, restore, fault):
+    will, goals, memory, key, calls, context = reviewed_step(project)
+    records = {
+        "wrong_scope": [json.dumps(dict(context, scope="visitor"))],
+        "wrong_session": [json.dumps(dict(context, session=s)) for s in ("s2", "", None)],
+        "not_an_id": [json.dumps(dict(context, lesson_id=i)) for i in (True, "1", 1.0, [], {}, 2**63, -1, 0, 99, None)],
+        "criteria": [json.dumps(dict(context, **fields)) for fields in (
+            {"type": "task"}, {"scope": None}, {"evidence": {}}, {"evidence": [None]},
+            {"completes_intention": "false"},
+        )],
+        "invalid_json": ["null", "[]", "[" * 2000 + "]" * 2000, "{"],
+    }
+    for raw in records[fault]:
+        memory.db.execute("UPDATE goals SET status=?, done_when=? WHERE id=?",
+                          ("blocked" if restore else "active", raw, key))
+        memory.db.commit()
+        before = goals.projects.get(key)
+        if restore:
+            will.reconcile_learning(goals, memory, 101)
+        else:
+            will.run_learning_step(key, now=101)
+        assert goals.projects.get(key) == before
+        assert memory.db.execute("SELECT status FROM goal_steps WHERE goal_id=? AND n=3",
+                                 (key,)).fetchone()[0] == "todo"
+        assert memory.db.execute("SELECT status FROM fact_candidates WHERE id=?",
+                                 (before["intention_id"],)).fetchone()[0] == "self_note"
+    assert not calls
+
+
+def test_bad_criteria_do_not_block_a_reviewed_neighbour(project):
+    will, goals, memory, key, calls, context = reviewed_step(project)
+    memory.db.execute("UPDATE goals SET status='blocked', done_when='[]' WHERE id=?", (key,))
+    memory.db.commit()
+    before = goals.projects.get(key)
+    good = goals.projects.start("Second", ["Evidence", "Rule", "Review"], scope="will",
+                                intention_id=None, budget_steps=3,
+                                done_when=json.dumps(dict(context, session="s")))["id"]
+    assert key != good
+    memory.db.execute("UPDATE goal_steps SET status='done' WHERE goal_id=? AND n<3", (good,))
+    memory.db.execute("UPDATE goals SET status='blocked',spent_steps=3 WHERE id=?", (good,))
+    memory.db.commit()
+    for now in (101, 102):
+        will.reconcile_learning(goals, memory, now)
+        assert goals.projects.get(key) == before
+        assert goals.projects.get(good)["status"] == "done"
+        assert goals.projects.get(good)["spent_steps"] == 3
+    assert not calls
+
+
+@pytest.mark.parametrize("restore", [True, False])
+def test_matching_review_completes_only_once(project, restore):
+    will, goals, memory, key, calls, context = reviewed_step(project)
+    memory.db.execute("UPDATE goals SET status=?, done_when=? WHERE id=?",
+                      ("blocked" if restore else "active", json.dumps(dict(context, session="s")), key))
+    memory.db.commit()
+    if not restore:
+        will.run_learning_step(key, now=101)
+    will.reconcile_learning(goals, memory, 102)
+    done = goals.projects.get(key)
+    assert done["status"] == "done" and done["spent_steps"] == (0 if restore else 1)
+    assert memory.db.execute("SELECT status FROM fact_candidates WHERE id=?",
+                             (done["intention_id"],)).fetchone()[0] == "self_note_done"
+    will.reconcile_learning(goals, memory, 103)
+    assert goals.projects.get(key) == done
     assert not calls

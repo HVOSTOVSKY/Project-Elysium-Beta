@@ -23,7 +23,7 @@ from ely.core.morph import overlap
 from .activity import study_link
 from .learning import Outcome
 from .learning_checks import CATALOG_CHECK, catalog_check, checked_rule
-from .learning_recovery import LearningRecovery
+from .learning_recovery import LearningRecovery, _project_lesson, _study_context
 
 STEPS = ['Собрать наблюдаемые основания', 'Сформулировать ограниченный урок', 'Независимо проверить урок']
 
@@ -253,22 +253,23 @@ class LearningProjects(LearningRecovery):
             return {}
         if self._foreground_turns:
             return goals.projects.get(goal_id)
-        original = goals.projects.get(goal_id)
-        try:
-            context = json.loads(original.get('done_when') or '{}')
-        except (TypeError, ValueError):
-            return original
-        if context.get('type') != 'lesson-reviewed':
-            return original
-        token = goals.projects.claim(goal_id, now=now, ttl=1800)
-        if not token:
-            return goals.projects.get(goal_id)
-        goal = goals.projects.get(goal_id)
-        next_step = learning.db.execute("SELECT n FROM goal_steps WHERE goal_id=? AND status='todo' ORDER BY n LIMIT 1",
-                                        (goal_id,)).fetchone()
-        if not next_step:
-            return goal
-        n = next_step[0]
+        with learning.db.transaction('проверка учебного шага'):
+            original = goals.projects.get(goal_id)
+            context = _study_context(original.get('done_when'))
+            if original.get('scope') != 'will' or not context:
+                return original
+            next_step = learning.db.execute(
+                "SELECT n FROM goal_steps WHERE goal_id=? AND status='todo' ORDER BY n LIMIT 1",
+                (goal_id,)).fetchone()
+            if not next_step:
+                return original
+            n = next_step[0]
+            if (n == 3 or 'lesson_id' in context) and not _project_lesson(learning, context):
+                return original
+            token = goals.projects.claim(goal_id, now=now, ttl=1800)
+            goal = goals.projects.get(goal_id)
+            if not token:
+                return goal
         status, note = 'inconclusive', 'нужна независимая проверка'
         try:
             if n == 1 and context.get('checker') == CATALOG_CHECK:
@@ -282,7 +283,7 @@ class LearningProjects(LearningRecovery):
                 status, note = self._learning_reflect(learning, context, goal, n)
             else:
                 lid = context.get('lesson_id')
-                lesson = learning.get(lid) if lid else {}
+                lesson = _project_lesson(learning, context)
                 if lesson.get('status') == 'candidate' and not context.get('session'):
                     with learning.db.transaction('проверка аренды урока'):
                         current = goals.projects.get(goal_id)
@@ -291,7 +292,7 @@ class LearningProjects(LearningRecovery):
                         ctx = self.ctx
                         if ctx is not None:
                             ctx.bus.emit('learning.reviewed', id=lid, scope=context['scope'], accepted=True)
-                    lesson = learning.get(lid)
+                    lesson = _project_lesson(learning, context)
                 if lesson.get('status') == 'validated':
                     status, note = 'validated', f'проверенный урок #{lid}'
                 elif lesson.get('status') == 'candidate':

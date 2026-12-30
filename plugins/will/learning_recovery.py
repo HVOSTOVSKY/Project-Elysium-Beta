@@ -10,6 +10,44 @@ from typing import TYPE_CHECKING
 from ely.kernel import hook
 
 
+def _study_context(raw) -> dict:
+    """Ignore damaged completion criteria without interrupting other projects."""
+    try:
+        context = json.loads(raw)
+    except (TypeError, ValueError, RecursionError):
+        return {}
+    if not isinstance(context, dict) or context.get('type') != 'lesson-reviewed':
+        return {}
+    for field in ('scope', 'session'):
+        if field == 'session' and field not in context:
+            continue
+        value = context.get(field)
+        if not isinstance(value, str) or not value.strip():
+            return {}
+    if 'lesson_id' in context:
+        key = context['lesson_id']
+        # SQLite also accepts booleans, numeric strings and floats as row IDs.
+        if type(key) is not int or not 0 < key < 2**63:
+            return {}
+    if not isinstance(context.get('completes_intention', False), bool):
+        return {}
+    evidence = context.get('evidence')
+    if not isinstance(evidence, list) or not all(isinstance(k, str) and k.strip() for k in evidence):
+        return {}
+    return context
+
+
+def _project_lesson(learning, context: dict) -> dict:
+    if 'lesson_id' not in context:
+        return {}
+    lesson = learning.get(context['lesson_id'])
+    if lesson.get('scope') != context['scope']:
+        return {}
+    if 'session' in context and lesson.get('source_session') != context['session']:
+        return {}
+    return lesson
+
+
 class LearningRecovery:
     if TYPE_CHECKING:
         _learning_lock: RLock
@@ -39,13 +77,8 @@ class LearningRecovery:
     def reconcile_learning(self, goals, learning, now: float) -> None:
         with learning.db.transaction('восстановление проверенного проекта'):
             for row in list(learning.db.execute("SELECT * FROM goals WHERE scope='will' AND status IN ('active','blocked') AND coalesce(lease_until,0)<=?", (now,))):
-                try:
-                    context = json.loads(row['done_when'])
-                except (TypeError, ValueError):
-                    continue
-                if context.get('type') != 'lesson-reviewed' or not context.get('lesson_id'):
-                    continue
-                lesson = learning.get(context['lesson_id'])
+                context = _study_context(row['done_when'])
+                lesson = _project_lesson(learning, context)
                 if lesson.get('status') not in ('validated', 'retired', 'superseded'):
                     continue
                 accepted = lesson['status'] == 'validated'
