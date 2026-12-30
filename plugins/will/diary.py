@@ -23,9 +23,10 @@ DIARY = (
     ' about an enduring preference, decision or conviction of your own, never about the owner. '
     'Use “Во мне: —” if none emerged.]'
 )
-WANTS = re.compile(r"^\s*\**\s*завтра\s+хочу\s*\**\s*[:—-]\s*(.+)$", re.I | re.M)
-
-TRAIT = re.compile(r"^\s*\**\s*во\s+мне\s*\**\s*[:—-]\s*(.*)$", re.I | re.M)
+_FIELD = re.compile(
+    r"\s*(?:[-•*]\s+)?\*{0,2}\s*(?:(во\s+мне)|завтра\s+хочу)"
+    r"\s*\*{0,2}\s*[:—-]\*{0,2}\s*(.*)", re.I,
+)
 
 INTENT = "намерение:"
 LOG_KEEP = 60
@@ -45,23 +46,42 @@ def day_bounds(day: str) -> tuple[float, float]:
     start = datetime.strptime(day, "%Y-%m-%d")
     return start.timestamp(), (start + timedelta(days=1)).timestamp()
 
+def _fields(text: str) -> tuple[str, list[str], list[str]]:
+    """Only the line containing a label can supply its value."""
+    body: list[str] = []
+    plans: list[str] = []
+    traits: list[str] = []
+    for line in str(text or "").splitlines(keepends=True):
+        match = _FIELD.fullmatch(line.rstrip("\r\n"))
+        if not match:
+            body.append(line)
+            continue
+        value = match[2].strip(' \t.«»"*')
+        if value.casefold() in ("", "-", "—", "–", "нет", "ничего"):
+            continue
+        if match[1]:
+            traits.append(value)
+        else:
+            for part in value.split(";"):
+                plan = part.strip(' \t.«»"*')
+                if len(plan.split()) >= 2 and plan not in plans and len(plans) < 2:
+                    plans.append(plan)
+    return "".join(body).strip(), plans, traits
+
+
 def trait_of(text: str) -> str:
-    """Extract a stated trait, treating a dash or blank as absent."""
-    found = TRAIT.search(str(text or ""))
-    if not found:
+    """A diary entry can propose one unambiguous disposition."""
+    _, _, traits = _fields(text)
+    if len({trait.casefold() for trait in traits}) != 1:
         return ""
-    value = found.group(1).strip(" .«»\"*")
-    return "" if value in ("", "-", "—", "–", "нет", "ничего") else value[:240]
+    return traits[0][:240]
+
 
 def parse(text: str) -> tuple[str, list[str]]:
     """Separate the journal entry and intentions from the trait line."""
-    text = TRAIT.sub("", str(text or "")).strip()
-    found = WANTS.search(text)
-    if not found:
-        return text, []
-    body = (text[:found.start()] + text[found.end():]).strip()
-    wants = [w.strip(" .«»\"") for w in re.split(r"\s*;\s*", found.group(1)) if len(w.split()) >= 2]
-    return body, wants[:2]
+    body, plans, _ = _fields(text)
+    return body, plans
+
 
 def log_decision(mood: dict, what: str, why: str, now: float | None = None) -> None:
     """Log a voluntary action and its reason without retelling the conversation."""
