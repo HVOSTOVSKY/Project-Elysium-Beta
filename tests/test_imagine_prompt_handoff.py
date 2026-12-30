@@ -587,3 +587,33 @@ def test_last_image_restores_only_its_own_intact_picture(studio, case):
             except OSError:
                 pytest.skip("symlinks unavailable")
     assert comfy._last_image() == str(old)
+
+
+def test_studio_rewrite_failure_preserves_edit_and_chat(studio):
+    image, _, _, renders = studio
+    original = "Red fox on a pier, foggy lake behind it."
+    image.image_prompting("fox", "Lake")
+    prior = image.prepared_prompt()
+    calls = []
+
+    def chat(messages, **opts):
+        calls.append(messages)
+        return SimpleNamespace(content='{"subject":"wide"}')
+
+    image.ctx.llm.chat = chat
+    params = {"action": "assist", "ask": "Make the water still", "model": "Lake", "prompt": original}
+    result = image.imagine_api(params)
+    assert "error" in result and "prompt" not in result
+    assert len(calls) == 2 and "requested edit" in calls[0][0]["content"]
+    assert original in calls[0][1]["content"] and params["prompt"] == original
+    assert image.prepared_prompt() == prior and not renders
+
+
+def test_studio_uses_selected_checkpoint_and_lora(studio):
+    image, _, messages, renders = studio
+    image._setting = lambda key, default="": "Brook" if key == "draw_model" else default
+    response = image.imagine_api({"action": "assist", "model": "Lake", "ask": "A fox with a lamp",
+                                      "loras": "Print.st:0.6", "negative": "grain"})
+    assert "Lake" in response["notes"] and "pixel_style" in response["prompt"]
+    assert "grain" in response["negative"]
+    assert "focal point" in messages[0][0]["content"] and not renders

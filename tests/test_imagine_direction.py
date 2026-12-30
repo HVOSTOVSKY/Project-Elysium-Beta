@@ -1,0 +1,106 @@
+"""Check visual storytelling, locale boundaries and checkpoint-aware prompting."""
+from copy import deepcopy
+from types import SimpleNamespace as NS
+
+import pytest
+
+from modules.studio.imagegen.comics import batch, book, story
+from modules.studio.imagegen.plugin import ImagegenPlugin
+
+SCENE = "Wide view from the platform. Mina catches the paper ticket as the tram doors close in the rain."
+BRIEF = {"action": "comic_plan", "count": 1, "idea": "Мина пытается уехать на последнем трамвае."}
+
+
+def plan(rows, repair, calls, *, locale="ru", **options):
+    def chat(messages, schema, **kwargs):
+        calls.append((messages, schema, kwargs))
+        if len(calls) == 1:
+            return {"title": "Билет", "cast": "Mina | dark coat", "place": "Tram stop at night",
+                    "panels": deepcopy(rows)}
+        assert len(calls) == 2
+        if isinstance(repair, Exception):
+            raise repair
+        return repair
+
+    ctx = NS(cfg=NS(locale=locale), llm=NS(chat_json=chat))
+    return story.handle(NS(ctx=ctx), {**BRIEF, "count": len(rows), **options})
+
+
+def test_fix_only_defective_fields_once():
+    calls = []
+    rows = [{"shot": "wide", "change": "ticket=paper slips down the step", "actors": "Mina", "line": "Жди!"},
+            {"shot": SCENE, "line": "Maybe это он."}, {"shot": SCENE, "line": "Это рейс A7."}]
+    answer = {"shot_1": SCENE, "line_2": "Может, это он?", "line_1": "Изменено", "shot_2": "wrong"}
+    result = plan(rows, answer, calls)
+    assert len(calls) == 2
+    assert set(calls[1][1]["required"]) == {"shot_1", "line_2"}
+    assert calls[1][2]["deadline"] == calls[0][2]["deadline"]
+    assert result["panels"] == [dict(rows[0], shot=SCENE), dict(rows[1], line="Может, это он?"), rows[2]]
+    assert "ticket=paper" in str(calls[1][0]) and "Mina" in str(calls[1][0])
+
+
+@pytest.mark.parametrize("label", ["wide", "Medium shot", "close-up", "EXTREME CLOSE UP.", "общий план"])
+def test_old_plans_and_timeouts_recover_visible_action(label):
+    calls = []
+    rows = [{"shot": label, "actors": "Mina", "change": "ticket=slips down the step", "line": "Подожди!"}]
+    result = plan(rows, TimeoutError(), calls)
+    assert len(calls) == 2
+    assert "slips down" in result["panels"][0]["shot"] and "Tram stop" in result["panels"][0]["shot"]
+    result["panels"] = rows
+    old = story.board(result)
+    original = deepcopy(old)
+    text = book.request(old, next(book.panels(old)))["prompt"]
+    assert old == original and text.count("slips down") == 1
+    assert "Mina" in text and "Подожди!" not in text and "Tram stop" in text
+
+
+@pytest.mark.parametrize("locale,line", [("ru", "Это surely он"), ("ja", "Maybe そうだ"), ("zh", "Surely 是他")])
+def test_failed_dialogue_edit_is_visible_and_does_not_loop(locale, line):
+    calls = []
+    with pytest.raises(ValueError, match="реплик"):
+        plan([{"shot": SCENE, "line": line}], {"line_1": line}, calls, locale=locale)
+    assert len(calls) == 2
+
+
+def test_no_silent_empty_scene_and_keep_authored_lines():
+    with pytest.raises(ValueError, match="кадр"):
+        plan([{"shot": "wide"}], {"shot_1": "close-up"}, [])
+    for line in ["Мина, включи MP3!", "Берём Project Elysium.", "Mina, жди!", "Доедем на USB?"]:
+        calls = []
+        result = plan([{"shot": SCENE, "line": line}], {}, calls, idea="Про Project Elysium")
+        assert len(calls) == 1 and result["panels"][0]["line"] == line
+    line = "Maybe всё-таки поедем?"
+    assert plan([{"shot": SCENE, "line": line}], {}, [], script=True)["panels"][0]["line"] == line
+
+
+@pytest.mark.parametrize("base,style,prefix", [
+    ("Pony", "unknown", "score_9, score_8_up, score_7_up"),
+    ("Illustrious", "danbooru", "masterpiece, best quality"),
+    ("Krea 2", "pony", "Wide view"),
+    ("MOSS Image", "natural", "Wide view"),
+    ("Anima", "unknown", "highres, score_7"),
+])
+def test_checkpoint_controls_frame_without_touching_stored_book(base, style, prefix):
+    model = NS(base=base, prompt_style=style, prompt_sample="highres, score_7, unrelatedSample")
+    studio = NS(_entry_of=lambda name: model, _draw_in=lambda *args, **data: data)
+    frame = {"model": "my.ckpt", "seed": 41, "loras": "print:0.4", "prompt": SCENE}
+    result = batch.draw_frame(studio, "", frame, [])
+    assert result["prompt"].startswith(prefix)
+    assert "unrelatedSample" not in result["prompt"] and "ticket" in result["prompt"]
+    assert result["loras"] == frame["loras"] and result["seed"] == 41
+    assert frame["prompt"] == SCENE
+
+
+def test_assistant_keeps_valid_description_and_corrects_empty_camera_reply():
+    calls = []
+    def prompt(messages, **kwargs):
+        calls.append((messages, kwargs))
+        return NS(content='{"subject":"close-up"}' if len(calls) == 1 else
+                  '{"subject":"Mina holds a paper ticket","setting":"tram platform","light":"dawn"}')
+    image = NS()
+    image.ctx = NS(llm=NS(chat=prompt))
+    image._studio_closed = False
+    image.log = NS(warning=lambda *args: None)
+    text, _ = ImagegenPlugin._write_prompt(image, "Mina waits for the last tram, ticket in hand", "natural", "")
+    assert "paper ticket" in text and "platform" in text and len(calls) == 2
+    assert calls[1][1]["deadline"] == calls[0][1]["deadline"]

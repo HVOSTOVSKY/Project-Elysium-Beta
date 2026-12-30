@@ -472,3 +472,38 @@ def test_missing_chapter_boundary_preserves_old_pages(setup, tmp_path):
     response = s.call("continue", key=key, rev=saved["rev"])
     assert "error" in response
     assert not s.tasks and path.read_bytes() == original
+
+
+def test_direction_failure_keeps_first_batch_and_restores_only_remaining_panels(setup):
+    s = setup
+    s.studio.ctx.cfg.locale = "ru"
+    calls = []
+
+    def chat(messages, schema, **kwargs):
+        calls.append(schema)
+        if "panels" in schema["properties"]:
+            bad = len(calls) > 1
+            row = {"shot": "wide" if bad else "A hand pushes the glass door open at dusk.",
+                   "change": "door=opens into the library", "actors": "A",
+                   "line": "Maybe теперь?" if bad else "Уже здесь."}
+            return {"title": "Ключ", "place": "Library", "cast": "A | long coat",
+                    "panels": [dict(row) for _ in range(schema["properties"]["panels"]["minItems"])]}
+        if len(calls) == 3:
+            return None
+        return {"shot_1": "A hand holds a folded map in the deserted hall.",
+                "line_1": "Может, сейчас?"}
+
+    s.studio.ctx.llm.chat_json = chat
+    key = s.call("create", idea="Ключ", count=4, per=3, model="one")["key"]
+    s.tasks.pop()()
+    first = s.call("open", key=key)
+    assert len(calls) == 3 and first["planned"] == 3 and "реплик" in first["note"]
+    s.call("continue", key=key, rev=first["rev"])
+    s.tasks.pop()()
+    final = s.call("open", key=key)
+    assert len(calls) == 5 and final["frames"][:3] == first["frames"]
+    assert final["frames"][3]["line"] == "Может, сейчас?"
+    s.call("render", key=key, rev=final["rev"])
+    s.tasks.pop()()
+    assert len(s.frames) == 4
+    assert "folded map" in s.frames[-1][0]["prompt"] and "сейчас" not in s.frames[-1][0]["prompt"]

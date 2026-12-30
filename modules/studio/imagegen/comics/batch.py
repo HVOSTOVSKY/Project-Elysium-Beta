@@ -39,7 +39,11 @@ def condition(request):
 
 
 def draw_frame(studio, scope, frame, completed):
+    from ..prompting import panel_prompt
+
     opts = dict(frame)
+    if opts.get("model") and not opts.get("edit") and not opts.get("scene_refs") and not opts.get("from_frames"):
+        opts["prompt"] = panel_prompt(opts["prompt"], studio._entry_of(opts["model"]))
     earlier = [completed[i] for i in opts.pop("from_frames", [])]
     scene = None
     if "scene_refs" in opts:

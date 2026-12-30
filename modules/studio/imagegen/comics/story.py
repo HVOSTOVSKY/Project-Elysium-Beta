@@ -6,7 +6,7 @@ from copy import deepcopy
 from ely.core.scope import current_role
 from ely.i18n import response_language
 
-from .planning import validate
+from .planning import STORY_GUIDE, refine, validate
 
 
 def fields(names):
@@ -17,6 +17,10 @@ def fields(names):
 PLAN = fields(["title", "place", "cast"])
 PLAN["properties"]["panels"] = {"type": "array", "items": fields(["shot", "line", "change", "actors"])}
 PLAN["required"].append("panels")
+PLAN["properties"]["panels"]["items"]["properties"]["shot"].update(
+    description="Full English scene: framing, visible action and pose, surroundings, lighting.",
+    minLength=40, maxLength=4000,
+)
 REVIEW = fields(["note", "fix"])
 REVIEW["properties"]["score"] = {"type": "integer"}
 REVIEW["required"].append("score")
@@ -55,7 +59,7 @@ Write title and dialogue in {language}. In cast put each adult on one line as na
 Describe place and lighting in English. Order panels by reading sequence. Each shot must stand alone in English,
 including camera, action and background, with no lettering. Use cast names separated by commas in actors,
 or an empty string for scenery. Use at most 70 characters in line without quotes, or leave it empty.
-In change list only visible changes, one English key=value per line. Keep costumes and props consistent."""},
+In change list only visible changes, one English key=value per line. Keep costumes and props consistent.""" + STORY_GUIDE},
                     {"role": "user", "content": idea}]
         if data.get("direct"):
             from .director import GUIDE, schema_for
@@ -81,11 +85,12 @@ In change list only visible changes, one English key=value per line. Keep costum
                 "Resolve the story only in the final panel of the entire sequence.")
             if start:
                 messages[1]["content"] += "\nPrevious context: " + str(data.get("previous", ""))[:4000]
+    deadline = time.monotonic() + 300
     try:
         result = studio.ctx.llm.chat_json(messages, schema,
                                           preset="exact" if review else "craft",
                                           max_tokens=420 if review else 480 + count * (260 if data.get("direct") else 200),
-                                          deadline=time.monotonic() + 300)
+                                          deadline=deadline)
     except (RuntimeError, TimeoutError) as exc:
         if isinstance(exc, TimeoutError) or any(x in str(exc).lower() for x in ("deadline", "timed out", "timeout")):
             raise ValueError("Модели не хватило времени на ответ. Повторите попытку.") from exc
@@ -105,6 +110,7 @@ In change list only visible changes, one English key=value per line. Keep costum
         if data.get("direct"):
             from .director import pin_cast
             pin_cast(result, card)
+        refine(studio.ctx.llm, result, messages, language, idea, data.get("script"), deadline)
     return result
 
 

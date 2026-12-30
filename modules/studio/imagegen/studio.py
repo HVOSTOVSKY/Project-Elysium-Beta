@@ -33,6 +33,8 @@ class StudioMixin(ShopMixin, Plugin):
     log: logging.Logger
     registry: Registry
 
+    _assistant_mode = ""
+
     def __init__(self):
         super().__init__()
         self._study_lock = threading.Lock()
@@ -396,6 +398,7 @@ class StudioMixin(ShopMixin, Plugin):
         from ely.core.scope import reset_role, reset_scope, set_role, set_scope
 
         request = copy(self)
+        request._assistant_mode = "edit" if current and ask else "idea"
         request._prompted, request._prompted_negative = {}, {}
         request._prompted_recipes, request._prompt_tried = {}, {}
         request._prompt_fallback = set()

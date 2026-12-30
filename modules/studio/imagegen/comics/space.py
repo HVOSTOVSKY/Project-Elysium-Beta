@@ -17,7 +17,7 @@ from ely.core.creative import creative
 from ..style_ref import family
 from . import batch, story
 from .book import STYLES, Store, W, height, item, panels, record, request
-from .planning import series, validate
+from .planning import DirectionError, series, validate
 
 _KEY = re.compile("[a-f0-9]{14}")
 _LOG = logging.getLogger("ely.comics")
@@ -232,6 +232,17 @@ def _plan(studio, store, book):
 
     def checkpoint(plan):
         pages = story.board(plan, book["style"], meta["per"], direct=False)
+        previous = {"pages": book["pages"][start:] if pending else book["pages"]}
+        for old, new in zip(_shots(previous), _shots(pages), strict=False):
+            prior, caption = old[2:]
+            current, bubble = new[2:]
+            if prior["shot"] != current["shot"]:
+                raise DirectionError("Изменились сохранённые кадры. Проверьте текущую главу.")
+            current.update(id=prior["id"], seed=prior["seed"])
+            if bubble:
+                bubble["owner"] = prior["id"]
+                if caption:
+                    bubble["id"] = caption["id"]
         for panel in panels(pages):
             for actor in panel["actors"].split(","):
                 if name := actor.strip():
@@ -264,7 +275,9 @@ def _plan(studio, store, book):
             finish("остановлено" if stop.is_set() else "готово")
         except Exception as exc:
             _LOG.warning("Storyboard interrupted (%s)", type(exc).__name__)
-            if "времени" in str(exc):
+            if isinstance(exc, DirectionError):
+                finish("ошибка", str(exc))
+            elif "времени" in str(exc):
                 finish("ошибка", "Модели не хватило времени. Черновик сохранён, можно продолжить.")
             else:
                 finish("ошибка", "Раскадровка прервана. Проверьте модель Элизы и версию книги.")

@@ -1239,6 +1239,8 @@ class ImagegenPlugin(SelectionMixin, CatalogMixin):
 
         verdict = "готов"
         if not written:
+            if getattr(self, "_assistant_mode", ""):
+                raise ValueError("Не удалось подготовить описание сцены. Черновик оставлен без изменений.")
             verdict = "отказ"
             written = text
         elif base not in ("Anima", "Krea 2") and not glossary.TRANSLATE_RX.search(text):
@@ -1274,6 +1276,8 @@ class ImagegenPlugin(SelectionMixin, CatalogMixin):
                       caption: bool = False,
                       composition_first: bool = False, context: list[str] | None = None) -> tuple[str, str]:
 
+        from .prompting import useful_slots
+
         sample = EXAMPLES.get(style, EXAMPLES["natural"]) if example is None else example
         system = PROMPT_ENGINEER.format(
             style=style if style in EXAMPLES else "unknown", rules=rules,
@@ -1293,6 +1297,19 @@ class ImagegenPlugin(SelectionMixin, CatalogMixin):
                            "any requested crop. The app sets scale for full_view and puts camera "
                            "first. Keep light and materials in subject. Do not invent weather, "
                            "colors, materials or poses to match an example.")
+        system += (
+            " For a short idea, choose one readable focal point and a concrete visual moment. "
+            "Use spatial anchors, a motivated light source and framing that supports the intent. "
+            "For a detailed brief, keep the specified composition, counts, actions and palette. "
+            "Give each subject its own position and attributes. No new plot, text or extra actors. "
+            "Never substitute camera labels, generic praise or rendering settings for visible details."
+        )
+        if getattr(self, "_assistant_mode", "") == "edit":
+            system += (
+                " Apply the requested edit to the existing prompt. The requested changes take priority "
+                "over conflicting old details. Preserve everything else, including quoted lettering. "
+                "Return the complete revised scene without instructions, headings or commentary."
+            )
         user = text
         if asked and asked.strip() and asked.strip() != text:
             user = f"Original request\n{asked.strip()}\nDescription\n{text}"
@@ -1303,23 +1320,26 @@ class ImagegenPlugin(SelectionMixin, CatalogMixin):
         ctx = getattr(self, "ctx", None)
         if ctx is None or ctx.llm is None or getattr(self, "_studio_closed", False):
             return "", ""
-        try:
-            answer = ctx.llm.chat(
-                [{"role": "system", "content": system},
-                 {"role": "user", "content": user}],
-
-                preset="exact" if caption else "craft", max_tokens=PROMPT_MAX_TOKENS,
-                deadline=time.monotonic() + PROMPT_BUDGET)
+        deadline = time.monotonic() + PROMPT_BUDGET
+        messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+        for attempt in range(2):
+            try:
+                answer = ctx.llm.chat(messages, preset="exact" if caption else "craft",
+                                      max_tokens=PROMPT_MAX_TOKENS, deadline=deadline)
+            except Exception as error:
+                self.log.warning("промпт не составлен: %s", error)
+                return "", ""
             raw = str(getattr(answer, "content", "") or "")
-        except Exception as error:
-            self.log.warning("промпт не составлен: %s", error)
-            return "", ""
-
-        slots = parse_slots(raw)
-        if not slots:
-            self.log.warning("инженер ответил не полями и не строкой PROMPT: %r",
-                             raw[:120])
-            return "", ""
+            slots = parse_slots(raw)
+            if useful_slots(slots, text):
+                break
+            if attempt or time.monotonic() >= deadline or getattr(self, "_studio_closed", False):
+                self.log.warning("Incomplete visual description from the prompt assistant")
+                return "", ""
+            messages = [*messages, {"role": "assistant", "content": raw[:1800]},
+                        {"role": "user", "content": (
+                            "Return a complete JSON object. Put the depicted subject, visible action "
+                            "and environment in the scene. Camera and style alone are incomplete.")}]
         camera = slots.pop("camera", "") if composition_first else ""
         framing = slots.pop("framing", "") if composition_first else ""
         prompt = assemble(style, slots)

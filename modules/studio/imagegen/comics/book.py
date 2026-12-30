@@ -213,7 +213,11 @@ def request(book, panel, store=None, queued=None):
     anchors = list(dict.fromkeys(anchors))
     refs = list(dict.fromkeys(filter(None, refs + [place, book["style_ref"]])))
     ratio = max(.48, min(2.2, panel["w"] / panel["h"]))
+    from .planning import camera_only, recover_shot
+
     shot, setting = panel["shot"], book["place"]
+    if camera_only(shot) and not separate:
+        shot = recover_shot(panel, "")
     if panel.get("backdrop"):
         scenery = shot if panel.get("original_shot") else setting
         shot = "Scenery only, empty background, atmospheric establishing view, no people, no figures. " + scenery
@@ -224,7 +228,12 @@ def request(book, panel, store=None, queued=None):
                 "three-quarter body portrait, clear uninterrupted silhouette, no scenery or shadows. "
                 "Character action only: " + shot)
         setting = "pure white background to all four edges"
-    prompt = ". ".join(filter(None, [shot, *desc, setting, "" if separate else memory(book, panel),
+    if not separate and setting and setting in shot:
+        setting = ""
+    state = "" if separate else memory(book, panel)
+    if state and state in shot:
+        state = ""
+    prompt = ". ".join(filter(None, [shot, *desc, setting, state,
                                       STYLES[book["style"]], book["look"],
                                       "single panel, no lettering, no speech bubbles, no borders"]))
     opts = {"prompt": prompt, "model": book["model"], "seed": panel["seed"],

@@ -119,9 +119,14 @@ def effective_style(style: str, base: str = "", prompt: str = "") -> str:
 
     style = (style or "unknown").lower()
 
-    if str(base).strip() in ("MOSS Image", "Anima") and prompt.strip():
+    base = str(base).strip()
+    if base == "Krea 2":
         return "natural"
-    if str(base).strip() == "Anima" and style in ("pony", "danbooru"):
+    if style in ("mixed", "unknown"):
+        style = {"Pony": "pony", "Illustrious": "danbooru"}.get(base, style)
+    if base in ("MOSS Image", "Anima") and prompt.strip():
+        return "natural"
+    if base == "Anima" and style in ("pony", "danbooru"):
         return "anima"
     return style if style in STYLES else "unknown"
 
@@ -151,7 +156,7 @@ def rules_for(style: str, base: str = "") -> str:
                 "Write connected English prose without quality scores.")
         return (keep + form + " Preserve connections between objects. A LoRA never overrides the "
                 "subject. Omit the literal words 'danbooru tags' and Pony score chains.")
-    return HOWTO.get(style, HOWTO["unknown"])
+    return keep + HOWTO.get(style, HOWTO["unknown"])
 
 def caption_quality(style: str, base: str, sample: str = "") -> str:
     """Extract leading quality scores without copying the sample scene."""
@@ -243,6 +248,34 @@ def _dedupe(tags: list[str]) -> list[str]:
             seen.add(key)
             out.append(tag)
     return out
+
+def panel_prompt(text: str, entry) -> str:
+    """Prepare a panel without another LLM call in the rendering queue."""
+    if not entry:
+        return text
+    base = entry.base
+    style = effective_style(getattr(entry, "prompt_style", ""), base, text)
+    if style in TAG_STYLES:
+        tags = _dedupe(to_tags(text))
+        prefix = QUALITY[style].split(", ")
+        content = [t for t in tags if t not in prefix and not SCORE_RX.fullmatch(t)]
+        return ", ".join([*prefix, *content])
+    if base == "Anima":
+        quality = caption_quality(style, base, getattr(entry, "prompt_sample", ""))
+        if quality and not text.lower().startswith(quality.lower()):
+            return f"{quality}, {text}"
+    return text
+
+
+def useful_slots(slots: dict[str, str], source: str) -> bool:
+    """Reject empty, technical-only and severely truncated model answers."""
+    from .comics.planning import camera_only
+
+    scene = " ".join(slots.get(k, "") for k in ("subject", "prompt", "action", "setting")).strip()
+    if not scene or camera_only(scene):
+        return False
+    return len(scene.split()) >= 3 or len(source.split()) < 12
+
 
 def lettering_instruction(texts: list[str], sign: bool = False) -> str:
     """Tell the model where to place lettering and let code restore the exact text."""
