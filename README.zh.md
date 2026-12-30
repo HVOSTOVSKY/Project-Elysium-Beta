@@ -10,7 +10,11 @@
 
 **Eliza 是 Project Elysium 的核心。我希望她成为一位有自己的性格、想法和记忆的数字朋友。Elysium 就是她的家。**
 
-[安装与第一次对话](#install) · [使用手册](docs/guide.zh.md) · [Elysium 漫画指南（俄语 PDF）](docs/elysium-comics.ru.pdf) · [已知问题与平台限制](#limits)
+[安装与第一次对话](#install) · [使用手册](docs/guide.zh.md) · [已知问题与平台限制](#limits)
+
+> **不想读长篇手册？**
+>
+> [《再改一处》](docs/elysium-comics.zh.pdf)带你走进 Elysium。跟着 Eliza 看 77 篇短漫画，了解她如何记住过去的对话、帮你录制音乐，还能主持一场桌上角色扮演游戏。 [下载 PDF · 17 MB](https://github.com/HVOSTOVSKY/Project-Elysium-Beta/raw/refs/heads/main/docs/elysium-comics.zh.pdf)
 
 <img src="docs/assets/sticker-hello.png" width="92" align="right" alt="">
 

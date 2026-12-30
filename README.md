@@ -10,7 +10,11 @@
 
 **Eliza is at the heart of Project Elysium. I imagined her as a digital friend with a memory, a personality and opinions of her own. Elysium is her home.**
 
-[Installation and first conversation](#install) · [User guide](docs/guide.md) · [Comics guide in Russian (PDF)](docs/elysium-comics.ru.pdf) · [Known issues and platform limits](#limits)
+[Installation and first conversation](#install) · [User guide](docs/guide.md) · [Known issues and platform limits](#limits)
+
+> **Prefer comics to a long manual?** [One More Fix](docs/elysium-comics.en.pdf)
+>
+> Follow Eliza through 77 short comics as she picks up an old conversation, helps record a track and runs a tabletop game. [Download PDF · 17 MB](https://github.com/HVOSTOVSKY/Project-Elysium-Beta/raw/refs/heads/main/docs/elysium-comics.en.pdf)
 
 <img src="docs/assets/sticker-hello.png" width="92" align="right" alt="">
 
