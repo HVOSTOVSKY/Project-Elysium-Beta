@@ -433,6 +433,36 @@ async function run(page) {
   await open("ferry");
   await turn(2);
   await field.fill("My next move");
+  if (cfg.lang==="ru") {
+    // The scene was saved while the Mini App was waiting for the gateway.
+    const label=await page.evaluate(async()=> (await api("game",{party:"ferry"})).scene_retry);
+    let arrived, release;
+    const saved=new Promise(resolve=>{arrived=resolve;});
+    const hold=new Promise(resolve=>{release=resolve;});
+    await page.route(sink,async route=>{
+      posts.push(route.request().postDataJSON());
+      const response=await route.fetch();
+      arrived(response.status());
+      await hold;
+      await route.fulfill({status:524,body:"Timeout"});
+    },{times:1});
+    const lost=page.waitForResponse(r=>r.status()===524);
+    try {
+      await button(page,label).click();
+      assert.equal(await saved,200);
+      await page.clock.fastForward(2500);
+    } finally { release(); }
+    await lost;
+    await page.waitForFunction(()=>!document.querySelector("#view[aria-busy=true]"));
+    await page.clock.fastForward(3000);
+    await page.getByText("All aboard.",{exact:true}).waitFor({timeout:3500});
+    assert.equal(posts.length,14);
+    assert.equal(posts.at(-1).action,"retry_narration");
+    assert.equal(await field.inputValue(),"My next move");
+    await turn(2);
+    assert.deepEqual(errors,[]);
+    return;
+  }
   await field.evaluate(el=>el.setSelectionRange(2,4));
   const scene=await commitOnServer({party:"ferry",action:"retry_narration",revision:2});
   assert.equal(scene.narration,"All aboard.");

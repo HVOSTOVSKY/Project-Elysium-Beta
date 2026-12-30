@@ -289,10 +289,11 @@ async function gameView(key="", section=10, hero="", opened=[], reply="", snapsh
   }
   // The gateway can lose a receipt before commit, or a scene can finish at
   // the same revision. Never replay the player's action in either case.
+  let sceneWatch=0;
   function followScene(target, pending) {
-    const view=gameRequest;
+    const view=gameRequest, watch=++sceneWatch;
     const until=pending?.until ?? Date.now()+120000;
-    const current=()=>view===gameRequest && epoch===gameEpoch && root.isConnected &&
+    const current=()=>watch===sceneWatch && view===gameRequest && epoch===gameEpoch && root.isConnected &&
       S.party===key && !busy && (!pending || receipts.get(pending.hero)===pending);
     const visible=()=>section===10 && !document.hidden;
     const query={party:key,hero:target};
@@ -338,6 +339,7 @@ async function gameView(key="", section=10, hero="", opened=[], reply="", snapsh
     pending.forEach(control=>{control.disabled=true;});
     root.setAttribute("aria-busy","true");
     const submitted=action==="say" || action==="choice";
+    const retry=action==="retry_narration";
     let accepted=false, turn;
     try {
       if (submitted && Number.isFinite(s.created_at)) {
@@ -357,7 +359,7 @@ async function gameView(key="", section=10, hero="", opened=[], reply="", snapsh
           "choice_card","clinic","clinic_wait","leisure","use","wear","unwear"
         ].includes(action);
       const payload={...params,hero:byHero?h.name:hero,action,party:key,revision:s.revision};
-      const result=turn ? await timedGameApi("game_action",{},payload,30000) :
+      const result=(turn || retry) ? await timedGameApi("game_action",{},payload,30000) :
         await api("game_action",{},payload);
       if (result.error) throw new Error(result.error);
       if (submitted && (result.queued===true || result.revision!==s.revision+1 ||
@@ -386,8 +388,14 @@ async function gameView(key="", section=10, hero="", opened=[], reply="", snapsh
       }
     } catch(e) {
       if (epoch===gameEpoch && root.isConnected) {
-        const uncertain=!accepted && params.move_id &&
-          (e.message==="stale" || !e.status || e.status===408 || e.status>=500);
+        const lost=e.message==="stale" || !e.status || e.status===408 || e.status>=500;
+        if (retry && !accepted && lost) {
+          // The move already exists. Fetch its scene without resending the retry.
+          followScene(h.name);
+          toast(mini.read_failed,true);
+          return;
+        }
+        const uncertain=!accepted && params.move_id && lost;
         if (uncertain) {
           // Read the receipt instead of replaying a possibly committed move.
           refreshHero=h.name;
@@ -410,7 +418,7 @@ async function gameView(key="", section=10, hero="", opened=[], reply="", snapsh
           refresh.disabled=false;
           refresh.focus();
           if (uncertain) followScene(h.name,turn);
-          else if (accepted && submitted) followScene(refreshHero);
+          else if (accepted && (submitted || retry)) followScene(refreshHero);
         }
         toast(uncertain ? mini.gm_move_unknown : (accepted ? t[17] : t[52])+" · "+e.message,true);
       }
