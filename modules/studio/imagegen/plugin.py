@@ -533,6 +533,37 @@ class ImagegenPlugin(SelectionMixin, CatalogMixin):
 
         return anon + max(0.0, auto.shmem_gb() - SHMEM_BASE_GB)
 
+    @staticmethod
+    def _matches_moved_drawing(picture: Path, data: dict) -> bool:
+        """Verify a copied render without opening the file named in the old passport."""
+        raw = data.get("path")
+        request = data.get("request")
+        if not isinstance(raw, str) or not isinstance(request, dict):
+            return False
+        old = Path(raw)
+        if not old.is_absolute() or old.parts[-3:] != ("imagegen", "out", picture.name):
+            return False
+        seed = request.get("seed")
+        if (type(seed) is not int or not request.get("prompt")
+                or not re.fullmatch(rf"imagine-{seed}(?:-[0-9]+)?\.png", picture.name)):
+            return False
+        try:
+            from PIL import Image
+        except ImportError:
+            return False
+        try:
+            with Image.open(picture, formats=["PNG"]) as frame:
+                embedded = json.loads(frame.info.get("elysium", ""))
+                frame.verify()
+            original = embedded.get("request") if isinstance(embedded, dict) else None
+            if not isinstance(original, dict):
+                return False
+            # The JSON receipt omits the worker's transient edit tensor.
+            original.pop("edit_latent", None)
+            return original == request
+        except (OSError, ValueError, TypeError, SyntaxError, RecursionError, Image.DecompressionBombError):
+            return False
+
     def last_drawn(self, scope: str) -> str:
         """Recover the latest chat image for this scope, excluding local renders."""
         from stat import S_ISREG
@@ -545,7 +576,7 @@ class ImagegenPlugin(SelectionMixin, CatalogMixin):
                 return False
 
         cached = getattr(self, "_last_drawn", {}).get(scope, "")
-        if cached and regular(Path(cached)):
+        if cached and Path(cached).parent == self._out() and regular(Path(cached)):
             return cached
 
         candidates = []
@@ -561,7 +592,8 @@ class ImagegenPlugin(SelectionMixin, CatalogMixin):
             if data.get("scope") != scope or data.get("local_only"):
                 continue
             picture = sidecar.with_suffix(".png")
-            if data.get("path") == str(picture) and regular(picture):
+            if regular(picture) and (data.get("path") == str(picture)
+                                     or self._matches_moved_drawing(picture, data)):
                 return str(picture)
         return ""
 

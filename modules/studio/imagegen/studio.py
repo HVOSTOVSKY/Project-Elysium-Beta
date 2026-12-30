@@ -8,6 +8,7 @@ import secrets
 import threading
 import time
 from pathlib import Path
+from stat import S_ISREG
 from typing import TYPE_CHECKING
 
 from ely.core.creative import creative
@@ -341,52 +342,105 @@ class StudioMixin(ShopMixin, Plugin):
 
     def _comfy_out(self) -> Path | None:
         comfy = self._comfy()
-        out = Path(str(getattr(comfy, "output_dir", "") or "")).expanduser() if comfy else None
-        return out if out and out.is_dir() else None
+        raw = getattr(comfy, "output_dir", None)
+        if not isinstance(raw, (str, Path)) or not str(raw).strip():
+            return None
+        try:
+            out = Path(raw).expanduser()
+            return out if out.is_dir() else None
+        except (OSError, RuntimeError, ValueError):
+            return None
+
+    @staticmethod
+    def _gallery_files(directory: Path):
+        try:
+            for path in directory.iterdir():
+                if path.suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp"):
+                    continue
+                try:
+                    info = path.lstat()
+                except OSError:
+                    # A render may have been moved since the directory was listed.
+                    continue
+                if S_ISREG(info.st_mode):
+                    yield info.st_mtime, path
+        except OSError:
+            # One unavailable library must not hide the other one.
+            return
+
+    def _shared_output(self, comfy_dir: Path | None) -> bool:
+        try:
+            return comfy_dir is not None and self._out().samefile(comfy_dir)
+        except OSError:
+            return False
 
     def _api_gallery(self, data: dict) -> dict:
-
-        pictures = (".png", ".jpg", ".jpeg", ".webp")
-        scope = self._guest_scope(data)
-        dirs = [d for d in ((self._out(),) if scope else (self._out(), self._comfy_out()))
-                if d is not None and d.is_dir()]
-        files = sorted((p for d in dirs for p in d.glob("*") if p.suffix.lower() in pictures),
-                       key=lambda p: p.stat().st_mtime, reverse=True)
+        scope, source = self._guest_scope(data), data.get("by")
+        start = max(0, int(data.get("offset") or 0))
+        count = max(0, min(int(data.get("limit") or 60), 200))
         comfy_dir = self._comfy_out()
-        rows = []
-        for p in files:
-            card = {} if comfy_dir and p.parent == comfy_dir else self._passport_of(p)
+        shared = self._shared_output(comfy_dir)
+        files = list(self._gallery_files(self._out()))
+        if not scope and comfy_dir and not shared:
+            files.extend(self._gallery_files(comfy_dir))
+        files.sort(reverse=True)
+
+        # Only filtered views require reading older passports to count matching images.
+        filtered = bool(scope or source)
+        total = 0 if filtered else len(files)
+        if not filtered:
+            files = files[start:start + count]
+        rows: list[dict] = []
+        for stamp, path in files:
+            comfy = not shared and path.parent == comfy_dir
+            card = {} if comfy else self._passport_of(path)
             if scope and card.get("scope") != scope:
                 continue
+            origin = card.get("scope")
+            by = ("ComfyUI" if comfy or (shared and not origin) else
+                  "учёба" if origin == STUDY_SCOPE else
+                  "студия" if origin == STUDIO_SCOPE else "чат")
+            if source and by != source:
+                continue
+            if filtered:
+                total += 1
+                if total <= start or len(rows) >= count:
+                    continue
             req = card.get("request") or {}
-            by = ("ComfyUI" if comfy_dir and p.parent == comfy_dir else
-                  "учёба" if card.get("scope") == STUDY_SCOPE else
-                  "студия" if card.get("scope") == STUDIO_SCOPE else "чат")
-            rows.append({"path": str(p), "at": p.stat().st_mtime,
+            rows.append({"path": str(path), "at": stamp,
                          "model": Path(str(req.get("model_path") or "")).stem,
-                         "prompt": str(req.get("prompt") or "")[:300], "seed": req.get("seed"), "by": by})
-            if data.get("by") and rows[-1]["by"] != data["by"]:
-                rows.pop()
-        start, count = int(data.get("offset") or 0), min(int(data.get("limit") or 60), 200)
-        return {"total": len(rows), "images": rows[start:start + count]}
+                         "prompt": str(req.get("prompt") or "")[:300],
+                         "seed": req.get("seed"), "by": by})
+        return {"total": total, "images": rows}
 
     @staticmethod
     def _passport_of(path: Path) -> dict:
         try:
             import json
-            got = json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
-            return got if isinstance(got, dict) else {}
-        except (OSError, ValueError):
+            sidecar = path.with_suffix(".json")
+            if not S_ISREG(sidecar.lstat().st_mode):
+                return {}
+            got = json.loads(sidecar.read_text(encoding="utf-8"))
+        except (OSError, ValueError, RecursionError):
             return {}
+        if not isinstance(got, dict):
+            return {}
+        request = got.get("request")
+        if not isinstance(request, dict):
+            got.pop("request", None)
+        elif not isinstance(request.get("loras"), list):
+            request.pop("loras", None)
+        return got
 
     def _api_passport(self, data: dict) -> dict:
         path = Path(str(data.get("path") or ""))
         comfy_dir = self._comfy_out()
-        if comfy_dir and path.parent.resolve() == comfy_dir.resolve():
+        parent = path.parent.resolve()
+        if parent == self._out().resolve():
+            return {"passport": self._passport_of(path)}
+        if comfy_dir and parent == comfy_dir.resolve():
             return {"passport": {}}
-        if path.parent.resolve() != self._out().resolve():
-            raise ValueError("картинка не из Imagine")
-        return {"passport": self._passport_of(path)}
+        raise ValueError("картинка не из Imagine")
 
     def _api_assist_job(self, data: dict) -> dict:
         """Reserve a prompt ticket before the slow call. Never use the drawing queue."""
