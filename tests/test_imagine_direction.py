@@ -161,3 +161,52 @@ def test_tight_crop_retains_the_gloves_and_does_not_require_a_location():
                      "panels": [{"shot": "Insert shot of two gloved hands.", "actors": "Mina"}]})
     text = book.request(b, next(book.panels(b)))["prompt"]
     assert "leather gloves" in text and "eyes" not in text
+
+
+@pytest.mark.parametrize("shot", [
+    "medium closeup", "over-the-shoulder shot", "POV", "bird’s-eye view",
+    "Dutch angle", "крупным планом", "ミディアムショット", "大特写",
+    "Close-up of Mina", "Mina — wide shot", "CU: Mina", "Mina",
+])
+def test_lens_or_actor_is_not_a_complete_scene(shot):
+    calls = []
+    row = {"shot": shot, "actors": "Mina", "line": "Стой!"}
+    result = plan([row], {"shot_1": SCENE}, calls)
+    assert len(calls) == 2
+    assert calls[1][1]["required"] == ["shot_1"]
+    assert result["panels"] == [dict(row, shot=SCENE)]
+
+
+@pytest.mark.parametrize("change", ["none", "no changes.", "camera=close-up", "Mina=unchanged", "—", "без изменений"])
+def test_no_placeholder_recovery_after_failed_direction(change):
+    with pytest.raises(ValueError, match="кадр"):
+        plan([{"shot": "wide", "change": change, "actors": "Mina"}], TimeoutError(), [])
+
+
+def test_recovery_uses_actual_changes_and_keeps_valid_short_inserts():
+    calls = []
+    insert = {"shot": "Mina catches fireflies", "actors": "Mina"}
+    row = {"shot": "POV", "change": "camera=wide shot\nticket=flies out of her hand", "actors": "Mina"}
+    result = plan([insert, row], {}, calls)
+    assert calls[1][1]["required"] == ["shot_2"]
+    assert result["panels"][0] == insert
+    shot = result["panels"][1]["shot"]
+    assert "flies out of her hand" in shot and "wide shot" not in shot
+
+
+def test_old_changes_do_not_repeat_actions_or_carry_camera_settings_forward():
+    rows = [
+        {"shot": "Wide shot", "actors": "Mina", "change": "coat=wet wool\ncamera=wide shot"},
+        {"shot": "Close-up", "actors": "Mina",
+         "change": "camera=close-up\nticket=slips between two fingers\nthread=snaps in half"},
+        {"shot": SCENE, "actors": "Mina", "change": "coat=unchanged\nticket=\nno changes"},
+    ]
+    saved = story.board({"cast": "Mina | black hair", "panels": rows}, direct=False)
+    before = deepcopy(saved)
+    first, second, third = [book.request(saved, panel)["prompt"] for panel in book.panels(saved)]
+    assert "camera:" not in first + second + third
+    assert all("wet wool" in prompt for prompt in (first, second, third))
+    assert second.count("slips between two fingers") == second.count("snaps in half") == 1
+    assert "slips between" not in third and "snaps in half" in third
+    assert "no changes" not in third and "unchanged" not in third
+    assert saved == before

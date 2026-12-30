@@ -152,18 +152,20 @@ def panels(book):
     return (p for page in book["pages"] for p in page if p["kind"] == "panel")
 
 
-def memory(book, panel):
+def memory(book, panel, *, shot=""):
+    from .planning import visual_changes
+
     state = {}
     for p in panels(book):
-        for line in p["change"].splitlines():
-            k, sep, v = line.partition("=")
-            if sep and not v.strip():
-                state.pop(k.strip(), None)
-            elif k.strip():
-                state[k.strip()] = v.strip()
+        for key, value in visual_changes(p["change"]):
+            if value is None:
+                state.pop(key, None)
+            else:
+                state[key] = value
         if p["id"] == (panel.get("owner") if panel.get("cutout") else panel["id"]):
             break
-    return ", ".join(f"{k}: {v}" if v else k for k, v in state.items())
+    facts = (f"{k}: {v}" if v else k for k, v in state.items())
+    return ", ".join(fact for fact in facts if fact not in shot)
 
 
 _CLOSE = re.compile(r"^(?:(?:extreme |tight )?close[- ]?up|insert(?: shot)?|macro(?: shot)?|(?:сверх)?крупный план|деталь)\b", re.I)
@@ -247,9 +249,7 @@ def request(book, panel, store=None, queued=None):
         setting = "pure white background to all four edges"
     if not separate and setting and setting in shot:
         setting = ""
-    state = "" if separate else memory(book, panel)
-    if state and state in shot:
-        state = ""
+    state = "" if separate else memory(book, panel, shot=shot)
     style = STYLES[book["style"]]
     if panel.get("backdrop"):
         style = _without_portrait(style)

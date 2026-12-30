@@ -10,15 +10,39 @@ from ely.core.refusal import CHILD_ART, minor_in_art
 
 _FRAMING = re.compile(
     r"(?:(?:extreme|very|medium|establishing|tight|full|long|wide|mid|close|up|shot|"
-    r"angle|view|camera|size|framing|low|high|portrait shot|"
+    r"angle|view|camera|size|framing|low|high|portrait shot|closeup|POV|OTS|Dutch|"
+    r"over[ -]the[ -]shoulder|bird['’]s[ -]eye|eye[ -]level|"
+    r"крупным|общим|средним|дальним|планом|вид сверху|из-за плеча|"
     r"дальний|общий|средний|крупный|сверхкрупный|план|кадр|"
-    r"遠景|近景|中景|特写|全景|クローズアップ|CU|ECU|WS|MS|MCU|ELS|LS)\b[\s.,:;_—–/-]*)+",
+    r"遠景|近景|中景|特写|大特写|全景|ミディアムショット|クローズアップ|CU|ECU|WS|MS|MCU|ELS|LS)\b[\s.,:;_—–/-]*)+",
     re.I,
 )
 
 
 def camera_only(text: str) -> bool:
     return bool(_FRAMING.fullmatch(text.strip().replace("_", " ")))
+
+
+def _label_only(text: str, actors: str) -> bool:
+    """A lens label can include a cast name without describing any action."""
+    text = text.strip(" \t\n.,:;—–-")
+    if not text or camera_only(text):
+        return True
+    for actor in actors.split(","):
+        name = actor.strip()
+        if not name:
+            continue
+        if text.casefold() == name.casefold():
+            return True
+        if text.casefold().endswith(name.casefold()):
+            prefix = text[:-len(name)].rstrip(" .,:;—–-")
+            if camera_only(re.sub(r"\s+of$", "", prefix, flags=re.I)):
+                return True
+        if text.casefold().startswith(name.casefold()) and camera_only(
+            text[len(name):].lstrip(" .,:;—–-")
+        ):
+            return True
+    return False
 
 
 def validate(idea):
@@ -107,15 +131,32 @@ def mixed_line(line, language, protected):
     return False
 
 
+def visual_changes(change: str):
+    """Yield persistent facts and explicit resets, excluding camera and status labels."""
+    for part in change.splitlines():
+        key, eq, value = map(str.strip, part.partition("="))
+        if not key:
+            continue
+        if eq and not value:
+            yield key, None
+            continue
+        detail = (value if eq else key).strip(" \t.,:;—–-")
+        if not detail or detail.casefold() in {
+            "unchanged", "no change", "no changes", "без изменений", "нет изменений",
+        }:
+            continue
+        if not eq and detail.casefold() in {"n/a", "none", "нет"}:
+            continue
+        if not eq or key.casefold() in {"camera", "framing", "shot", "angle", "план", "камера"}:
+            if camera_only(detail):
+                continue
+        yield key, value
+
+
 def recover_shot(row, place):
     """For old camera-only projects, use only the current panel's visible change."""
-    actions = []
-    for part in row.get("change", "").splitlines():
-        key, eq, value = part.partition("=")
-        if eq and value.strip():
-            actions.append(f"{key.strip()}: {value.strip()}")
-        elif not eq and key.strip():
-            actions.append(key.strip())
+    actions = [f"{key}: {value}" if value else key
+               for key, value in visual_changes(row.get("change", "")) if value is not None]
     if not actions:
         raise DirectionError("У кадра указан только план. Добавьте действие и место сцены.")
     return ". ".join(x.strip(" .") for x in (
@@ -128,7 +169,7 @@ def refine(llm, result, messages, language, idea, script, deadline):
     protected = {word.casefold() for word in _LATIN.findall(idea + " " + names)}
     fields = {}
     for i, row in enumerate(rows, 1):
-        if camera_only(row["shot"]) or (
+        if _label_only(row["shot"], row.get("actors", "")) or (
             len(row["shot"].split()) < 5 and len(row.get("change", "").split()) >= 5
         ):
             fields[f"shot_{i}"] = {"type": "string"}
@@ -160,7 +201,7 @@ def refine(llm, result, messages, language, idea, script, deadline):
         text = patch.get(field) if isinstance(patch, dict) else None
         text = text.strip() if isinstance(text, str) else ""
         if key == "shot":
-            if len(text.split()) < 6 or len(text) > 4000 or camera_only(text):
+            if len(text.split()) < 6 or len(text) > 4000 or _label_only(text, row.get("actors", "")):
                 text = recover_shot(row, result.get("place", ""))
         elif not text or len(text) > 70 or mixed_line(text, language, protected):
             raise DirectionError(f"Не удалось исправить язык реплики в кадре {number}. Повторите раскадровку.")
