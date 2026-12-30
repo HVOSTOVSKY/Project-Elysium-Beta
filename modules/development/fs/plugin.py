@@ -17,9 +17,9 @@ def _resolve(path: str) -> Path:
 SOURCE_MARKS = ("install.sh", "pyproject.toml")
 
 
-def _source_file(home: Path, layout: str, relative: Path) -> Path | None:
+def _source_file(roots: tuple[Path, ...], layout: str, relative: Path) -> Path | None:
     """Suggest only an existing, unambiguous file in a project checkout."""
-    for source in (home / "workspace", Path.cwd()):
+    for source in roots:
         if not all((source / mark).is_file() for mark in SOURCE_MARKS):
             continue
         candidates = [source / relative]
@@ -35,9 +35,9 @@ def _source_file(home: Path, layout: str, relative: Path) -> Path | None:
     return None
 
 
-def warn_if_installed(path: Path) -> str:
+def warn_if_installed(path: Path, *, home: Path | None = None, workdir: Path | None = None) -> str:
     try:
-        home = profile_home().resolve()
+        home = (home or profile_home()).resolve()
         parts = path.resolve().relative_to(home).parts
         if len(parts) < 2 or parts[0] not in {"app", "lib", "plugins"}:
             return ""
@@ -48,7 +48,8 @@ def warn_if_installed(path: Path) -> str:
         return ""
 
     try:
-        source = _source_file(home, parts[0], Path(*parts[1:]))
+        roots = (workdir,) if workdir is not None else (home / "workspace", Path.cwd())
+        source = _source_file(roots, parts[0], Path(*parts[1:]))
     except (OSError, RuntimeError):
         source = None
     where = f" Файл в исходниках: {source}" if source else ""
@@ -128,6 +129,12 @@ class FilesPlugin(Plugin):
         self.ctx = ctx
         self.scratch = ctx.cfg.paths.scratch
 
+    def _warning(self, path: Path) -> str:
+        cfg = getattr(self.ctx, "cfg", None)
+        paths = getattr(cfg, "paths", None)
+        return warn_if_installed(path, home=getattr(paths, "home", None),
+                                 workdir=getattr(paths, "workdir", None))
+
     @tool("Read a file. Use offset and limit for long files and inspect the original before "
           "editing.",
           core=True)
@@ -176,7 +183,7 @@ class FilesPlugin(Plugin):
             action = "записано"
         return (f"{action} {p} ({len(content)} символов, "
                 f"{content.count(chr(10)) + 1} строк в этой части)"
-                + warn_if_installed(p))
+                + self._warning(p))
 
     @tool("Replace an exact, unambiguous old fragment with new text. Read the file first.",
           risk=Risk.WRITE, core=True, side_effects=True)
@@ -201,7 +208,7 @@ class FilesPlugin(Plugin):
                     return (f"обновлено {p} по НЕТОЧНОМУ совпадению: твой "
                             f"фрагмент отличался пробелами или отступами, "
                             f"остальное совпало. Перечитай участок и убедись, "
-                            f"что вышло именно то." + warn_if_installed(p))
+                            f"что вышло именно то." + self._warning(p))
             hint = _closest(text, old)
             return ("ОШИБКА: фрагмент не найден. Прочитай файл и скопируй "
                     "точный текст, включая отступы." + hint)
@@ -211,7 +218,7 @@ class FilesPlugin(Plugin):
         p.write_text(text.replace(old, new, 1), encoding="utf-8")
         delta = len(new) - len(old)
         return (f"обновлено {p} ({delta:+d} символов). Перечитай участок и "
-                f"проверь." + warn_if_installed(p))
+                f"проверь." + self._warning(p))
 
     @tool("List a directory to the specified depth.")
     def list_dir(self, path: str = ".", depth: int = 1) -> str:
