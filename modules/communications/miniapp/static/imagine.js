@@ -21,17 +21,51 @@ const I = {
   inst: { by: "", items: null, confirm: "" },
 };
 const imDraftKey = jobKey + ".draft";
-function imReadDraft() {
-  try { return JSON.parse(localStorage.getItem(imDraftKey)); } catch (_) { return null; }
+function imReadDraft(raw) {
+  try {
+    const draft = JSON.parse(raw === undefined ? localStorage.getItem(imDraftKey) : raw);
+    if (typeof draft?.prompt === "string" && (!("on" in draft) || Array.isArray(draft.on))) return draft;
+  } catch (_) { /* Storage can be unavailable in a WebView. */ }
+  return null;
 }
 const IF = Object.assign({ prompt: "", negative: "", model: "", engine: "imagine", size: "", w: "", h: "", seed: "", steps: "",
   on: [], weights: {}, reference: "", refSrc: "", hold: "" }, imReadDraft());
 let imDraftSaved = true;
+let imDraftBase = JSON.stringify(IF);
 function imSave() {
   try {
-    localStorage.setItem(imDraftKey, JSON.stringify(IF));
+    const local = JSON.stringify(IF);
+    let merged = local;
+    const raw = localStorage.getItem(imDraftKey);
+    if (raw && raw !== imDraftBase) {
+      // Publish only this window's edits. Another window may have started
+      // or finished a prompt since our last save, even while we were asleep.
+      const latest = imReadDraft(raw);
+      if (latest) {
+        const base = JSON.parse(imDraftBase);
+        for (const key of new Set([...Object.keys(base), ...Object.keys(IF)])) {
+          if (JSON.stringify(base[key]) !== JSON.stringify(IF[key])) latest[key] = IF[key];
+        }
+        merged = JSON.stringify(latest);
+      }
+    }
+    localStorage.setItem(imDraftKey, merged);
+    imDraftBase = local;
     imDraftSaved = true;
   } catch (_) { imDraftSaved = false; }
+}
+function imSyncDraft() {
+  const saved = imDraftSaved && imReadDraft();
+  if (!saved) return false;
+  const before = imDraftBase;
+  for (const key of ["assist", "assistAsk", "proposal"]) {
+    if (!(key in saved)) delete IF[key];
+  }
+  Object.assign(IF, saved);
+  // Compare the form after merging. Storage can list the same fields in a
+  // different order when another window adds a favorite during a suggestion.
+  imDraftBase = JSON.stringify(IF);
+  return imDraftBase !== before;
 }
 const st = (action, body = {}, signal) => api("studio", {}, { action, ...body }, signal);
 
@@ -316,7 +350,17 @@ function imAssistReview() {
     <button class="btn ghost" onclick="imChoosePrompt(false)">Оставить мой</button></div></div></details>`;
 }
 
+function imDraftChanged() {
+  if (!imSyncDraft()) return false;
+  I.aiBusy = !!IF.assist;
+  if (IF.assist) imAssistPoll();
+  render();
+  toast("Черновик изменился в другом окне. Проверь изменения.", true);
+  return true;
+}
+
 function imChoosePrompt(apply) {
+  if (imDraftChanged()) return;
   if (apply && IF.proposal) {
     IF.prompt = IF.proposal.prompt;
     IF.negative = IF.proposal.negative;
@@ -350,15 +394,7 @@ function imAssistFinish({ error, text }) {
   clearTimeout(assistTimer);
   assistTimer = undefined;
   const pending = IF.assist;
-  // Another WebView can edit or finish the same draft while this request is in flight.
-  // Keep local changes if storage rejected our last write.
-  const saved = imDraftSaved && imReadDraft();
-  if (saved && typeof saved.prompt === "string" && Array.isArray(saved.on)) {
-    delete IF.assist;
-    delete IF.assistAsk;
-    delete IF.proposal;
-    Object.assign(IF, saved);
-  }
+  imSyncDraft();
   if (IF.assist?.job !== pending.job) {
     I.aiBusy = !!IF.assist;
     imStatusNote("Черновик обновлён в другом окне.");
@@ -419,7 +455,7 @@ function imAssistPoll() {
 }
 
 async function imAssistGo(rework, ask = null, prompt = null) {
-  if (IF.assist) return;
+  if (IF.assist || imDraftChanged()) return;
   if (IF.proposal) return toast("Сначала выбери, какой вариант промпта оставить.", true);
   ask = ask ?? ($("#imAsk")?.value || "").trim();
   if (!ask && !rework) return toast("Напиши, что рисовать", true);
