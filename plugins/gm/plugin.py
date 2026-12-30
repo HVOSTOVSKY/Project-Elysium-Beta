@@ -295,7 +295,7 @@ class GameMaster(Selection, Album, Rewind, Panel, GameSession, Director, Plugin)
             )
             if not saved.rowcount:
                 return encode(error="exists")
-        return card(state, self.lines)
+            return card(state, self.lines)
 
     def _read(self, campaign):
         return self._read_snapshot(campaign)[1]
@@ -443,9 +443,10 @@ class GameMaster(Selection, Album, Rewind, Panel, GameSession, Director, Plugin)
             if old.get("mode") == "open":
                 self.remember_turn(campaign, old, state)
                 self.capture_turn(campaign, old, state)
-        if requested:
-            return self._complete_scene(campaign, state, saved_turn, preview)
-        return card(state, self.lines)
+            # A local projection failure must roll back the move and its receipt.
+            if not requested:
+                return card(state, self.lines)
+        return self._complete_scene(campaign, state, saved_turn, preview)
 
     def retry_narration(self, campaign, revision, *, preview=None):
         if not isinstance(campaign, str) or type(revision) is not int:
