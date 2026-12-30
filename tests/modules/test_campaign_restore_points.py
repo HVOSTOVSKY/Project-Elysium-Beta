@@ -145,3 +145,72 @@ def test_failed_projection_leaves_the_live_world_and_undo_list_intact(
         with pytest.raises(ValueError, match="unreadable party"):
             gm.rewind("bay", 4)
         assert gm._read_snapshot("bay") == original and records(gm) == saved
+
+
+@pytest.mark.parametrize(
+    "bad_field",
+    [
+        {"actor": []},
+        {"text": {}},
+        {"minute": "?"},
+        {"hour": False},
+        {"turn": 0},
+        {"turn": 1},
+        {"turn": 2},
+        {"turn": True},
+        {"turn": None},
+        {"text": None},
+    ],
+)
+def test_damaged_history_never_becomes_the_current_journal(tmp_path, bad_field):
+    with open_party(tmp_path) as (gm, _):
+        play(gm)
+        prior = json.loads(records(gm)[-1][1])
+        entry = prior["history"][-1]
+        entry.update(bad_field)
+        for key, value in bad_field.items():
+            if value is None:
+                del entry[key]
+        damage(gm, 4, json.dumps(prior))
+        saved = records(gm)
+        current = gm._read_snapshot("bay")[0]
+    with open_party(tmp_path) as (gm, web):
+        assert not web.game_state("bay")["can_undo"]
+        assert not gm.can_undo("bay", 4)
+        for replacement in (None, "look"):
+            with pytest.raises(ValueError, match="no matching snapshot"):
+                gm.rewind("bay", 4, replacement)
+            assert gm._read_snapshot("bay")[0] == current
+            assert records(gm) == saved
+        assert json.loads(gm.gm_story("bay"))["turn"] == 4
+        page = gm.journal_page("bay", 5, 4)
+        assert [row["turn"] for row in page["entries"]] == [4, 3, 2, 1]
+        assert json.loads(gm.gm_act("bay", "look", 4))["revision"] == 5
+        assert [row["revision"] for row in gm.snapshots("bay", 5)] == [5]
+
+
+def test_history_gaps_and_table_entries_survive_repeated_rewinds(tmp_path):
+    with open_party(tmp_path) as (gm, _):
+        play(gm)
+        gm.rewind("bay", 4, steps=2)
+        assert json.loads(gm.gm_note("bay", "Map"))["revision"] == 6
+        assert json.loads(gm.gm_act("bay", "look", 6))["revision"] == 7
+        assert json.loads(gm.gm_act("bay", "look", 7))["revision"] == 8
+    with open_party(tmp_path) as (gm, _):
+        gm.rewind("bay", 8)
+        assert [r["turn"] for r in gm._read("bay")["history"]] == [1, 2, 6, 7]
+        assert [r["turn"] for r in gm.journal_page("bay", 10, 9)["entries"]] == [7, 2, 1]
+        gm.rewind("bay", 9, steps=2)
+        assert [r["turn"] for r in gm._read("bay")["history"]] == [1, 2]
+
+
+def test_can_undo_only_confirms_a_live_restore_point(tmp_path):
+    with open_party(tmp_path) as (gm, web):
+        play(gm)
+        assert gm.can_undo("bay", 4) == web.game_state("bay")["can_undo"] is True
+        assert not gm.can_undo("bay", 3)
+        assert not gm.can_undo("bay", 4.0)
+        assert not gm.can_undo("bay", True)
+        damage(gm, 4, b"\xff")
+        assert not gm.can_undo("bay", 4)
+        assert not web.game_state("bay")["can_undo"]

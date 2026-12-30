@@ -100,7 +100,9 @@ def test_reuse_after_upgrade_discards_only_orphans_for_that_name(tmp_path):
         gm.db.execute("INSERT INTO gm_snapshots VALUES('default','port',1,'{}')")
         gm.db.commit()
     with opened(tmp_path) as gm:
-        assert gm.can_undo("port", 1)
+        # The orphan must still be present to exercise cleanup on creation.
+        assert _rows(gm.db)["gm_snapshots"] == [("default", "port")]
+        assert not gm.can_undo("port", 1)
         assert "error" not in json.loads(gm.gm_create("port", "Bay", "Find a key", "Kai"))
         assert _rows(gm.db) == others
         assert json.loads(gm.gm_act("port", "look", 0))["revision"] == 1

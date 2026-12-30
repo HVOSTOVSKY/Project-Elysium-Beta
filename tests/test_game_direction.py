@@ -72,9 +72,11 @@ def crowded_pier(gm):
     join = state["membership"]["groups"][0]["offers"]["join"]["command"]
     gm._resolve_turn("pier", join, state["revision"], hero="Kai", narrate=False)
     world = gm._read("pier")
-    world["history"].extend(
-        dict(world["history"][-1], text="story " * 700) for _ in range(5)
-    )
+    # Stress the prompt budget without inventing multiple records for one turn.
+    recent = world["history"][-5:]
+    assert len({row["turn"] for row in recent}) == 5
+    for row in recent:
+        row["text"] += " story" * 700
     gm.db.execute(
         "UPDATE gm_campaign SET world=? WHERE campaign='pier' AND scope='default'",
         (json.dumps(world),),

@@ -43,14 +43,23 @@ def read_point(raw, current):
         ):
             return None
     history = state.get("history")
-    if not isinstance(history, list) or not all(
-        isinstance(entry, dict)
-        and isinstance(entry.get("action"), str)
-        and type(entry.get("turn", 0)) is int
-        and 0 <= entry.get("turn", 0) <= turn
-        for entry in history
-    ):
+    if not isinstance(history, list):
         return None
+    previous = 0
+    for entry in history:
+        if not isinstance(entry, dict):
+            return None
+        # Undo can leave gaps, but journal cursors require strictly increasing IDs.
+        number = entry.get("turn")
+        if type(number) is not int or not previous < number <= turn:
+            return None
+        previous = number
+        if not all(isinstance(entry.get(k), str) for k in ("action", "text")):
+            return None
+        if not isinstance(entry.get("actor", ""), str):
+            return None
+        if any(type(entry.get(k, 0)) is not int for k in ("hour", "minute")):
+            return None
     return state
 
 
@@ -154,12 +163,7 @@ class Rewind:
         )
 
     def can_undo(self, key, revision):
-        return bool(
-            self.db.execute(
-                "SELECT 1 FROM gm_snapshots WHERE scope=? AND campaign=? AND revision=?",
-                (current_scope(), key, revision),
-            ).fetchone()
-        )
+        return type(revision) is int and bool(self.snapshots(key, revision))
 
     def journal_archived(self, key):
         return self.db.execute(
