@@ -166,9 +166,10 @@ def test_competing_writer_during_narration_cannot_claim_a_saved_step(gm, monkeyp
     before = state(gm)
     original = gm._narrate
 
-    def race(campaign, preview, *, expected):
+    def race(campaign, preview, *, expected, expected_world):
+        assert expected_world == gm._read_snapshot(campaign)[0]
         assert expected == before["revision"] + 1
-        result = original(campaign, preview, expected=expected)
+        result = original(campaign, preview, expected=expected, expected_world=expected_world)
         edit(gm, "поручить Port | Kai")
         return result
 

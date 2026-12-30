@@ -237,7 +237,7 @@ class Reviews:
             if not state.get("narration") or not state.get("history"):
                 return text({"error": "stale"})
             result = json.loads(
-                game._narrate(key, preview, expected=revision, rewrite=True)
+                game._narrate(key, preview, expected=revision, expected_world=world, rewrite=True)
             )
             if self.closed:
                 return text({"error": "offline"})

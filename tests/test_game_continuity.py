@@ -121,6 +121,26 @@ def test_next_scene(game):
     assert gm._read("port")["turn"] == turn["revision"] + 2
 
 
+def test_rewrite_checks_the_reviewed_world_before_inference(game, monkeypatch):
+    gm = game._gm()
+    turn = dispute(game)
+    narrate = gm._narrate
+    game.app.llm.chat_json = Mock(return_value={"narration": "A new chapter."})
+
+    def dispatch(*args, **kwargs):
+        with gm.db.transaction("test.edit"):
+            gm.db.execute(
+                "UPDATE gm_campaign SET world=json_set(world,'$.weather_note','rain') WHERE campaign='port'"
+            )
+        return narrate(*args, **kwargs)
+
+    monkeypatch.setattr(gm, "_narrate", dispatch)
+    assert json.loads(gm.reviews.rewrite("port", turn["revision"])) == {"error": "stale"}
+    game.app.llm.chat_json.assert_not_called()
+    assert gm._read("port")["weather_note"] == "rain"
+    assert not gm._scenes_running
+
+
 def test_rewrite_only_the_text(game):
     gm = game._gm()
     turn = dispute(game)

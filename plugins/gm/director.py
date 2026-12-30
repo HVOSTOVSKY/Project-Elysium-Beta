@@ -411,7 +411,7 @@ class Director(Table, Campaigns):
     def gm_narrate(self, campaign: str) -> str:
         return self._narrate(campaign, None)
 
-    def _narrate(self, campaign, preview, *, expected=None, rewrite=False):
+    def _narrate(self, campaign, preview, *, expected=None, expected_world=None, rewrite=False):
         from .scene_stream import SceneStream
         ctx = self.ctx
         if ctx is None:
@@ -424,6 +424,9 @@ class Director(Table, Campaigns):
         ).fetchone()
         if not source:
             return text({"error": "missing"})
+        # A retry can finish a pending scene without advancing the revision.
+        if expected_world is not None and source[0] != expected_world:
+            return text({"error": "stale"})
         story = json.loads(self.gm_story(campaign))
         if "error" in story:
             return text(story)

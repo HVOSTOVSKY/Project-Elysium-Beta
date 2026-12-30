@@ -472,6 +472,15 @@ class GameMaster(Selection, Album, Rewind, Panel, GameSession, Director, Plugin)
             saved["narration_error"] = "offline"
             return card(saved, self.lines)
 
+        def unsaved(reason):
+            source, current = self._read_snapshot(campaign)
+            if current is None:
+                return encode(error="missing")
+            if any(current.get(k) != state.get(k) for k in ("seed", "created_at")):
+                return encode(error="stale")
+            current["narration_error"] = reason if source == saved_turn else "stale"
+            return card(current, self.lines)
+
         with self._scene_lock:
             if ctx is None:
                 return interrupted()
@@ -486,18 +495,12 @@ class GameMaster(Selection, Album, Rewind, Panel, GameSession, Director, Plugin)
                 ).fetchone()
                 if not current or current[0] != saved_turn:
                     return encode(error="stale")
-            raw = self._narrate(campaign, preview, expected=state["turn"])
+            raw = self._narrate(campaign, preview, expected=state["turn"], expected_world=saved_turn)
             if self.ctx is not ctx:
                 return interrupted()
             result = json.loads(raw)
             if result.get("revision") != state["turn"]:
-                current = self._read(campaign)
-                if not current:
-                    return encode(error="missing")
-                current["narration_error"] = (
-                    result.get("error", "stale") if current["turn"] == state["turn"] else "stale"
-                )
-                return card(current, self.lines)
+                return unsaved(result.get("error", "stale"))
             pending = state.pop("pending_scene", {})
             state["narrations"] = state.get("narrations", 0) + 1
             state["narration"] = result["narration"]
@@ -568,17 +571,11 @@ class GameMaster(Selection, Album, Rewind, Panel, GameSession, Director, Plugin)
                     "UPDATE gm_campaign SET world=? WHERE scope=? AND campaign=? AND revision=? AND world=?",
                     (payload, *token, saved_turn),
                 ).rowcount:
-                    current = self._read(campaign)
-                    if current is None:
-                        return encode(error="missing")
-                    state = current
-                    state["narration_error"] = "invalid" if too_large and current["turn"] == token[2] else "stale"
-                else:
-                    self.reviews.clear(campaign)
-                    self.finish_capture(campaign, state)
-            if "narration_error" not in state:
-                self.reviews.schedule(campaign, state, payload, result["narration"])
-                state.update(self.reviews.view(campaign, state))
+                    return unsaved("invalid" if too_large else "stale")
+                self.reviews.clear(campaign)
+                self.finish_capture(campaign, state)
+            self.reviews.schedule(campaign, state, payload, result["narration"])
+            state.update(self.reviews.view(campaign, state))
             return card(state, self.lines)
         except SaveBusy:
             current = json.loads(saved_turn)

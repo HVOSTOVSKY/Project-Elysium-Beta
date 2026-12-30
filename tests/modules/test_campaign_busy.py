@@ -107,7 +107,8 @@ def test_narration_lock_keeps_the_completed_action(tmp_path, monkeypatch):
         rev = view(gm)["revision"]
 
         attempts = []
-        def scene(*_, expected):
+        def scene(*_, expected, expected_world):
+            assert expected_world == gm._read_snapshot("bay")[0]
             assert expected == rev + 1
             if not attempts:
                 writer.execute("BEGIN IMMEDIATE")
