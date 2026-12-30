@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import secrets
 import shutil
 import struct
 import subprocess
+import sys
 import threading
 import time
+from array import array
 from pathlib import Path
 
 from ely.core.heavy import heavy_job
@@ -72,84 +75,153 @@ def options(data):
     return {"views": files, "seed": int(seed), "resolution": int(size)}
 
 
+def _components(file, start, items, stride, width, code):
+    """Read bounded chunks of little-endian values, excluding interleaved fields."""
+    file.seek(start)
+    while items:
+        chunk = min(items, (1 << 20) // stride)
+        size = chunk * stride if chunk < items else (chunk - 1) * stride + width
+        block = file.read(size)
+        if len(block) != size:
+            raise ValueError("Incomplete GLB geometry")
+        if stride != width:
+            block = b"".join(block[p : p + width] for p in range(0, size, stride))
+        values = array(code, block)
+        if sys.byteorder != "little":
+            values.byteswap()
+        yield values
+        items -= chunk
+
+
+def _triangles(file, doc, size):
+    base = file.tell()
+    if len(doc["buffers"]) != 1 or "uri" in doc["buffers"][0]:
+        raise ValueError("Expected a self-contained GLB")
+    length = doc["buffers"][0]["byteLength"]
+    if type(length) is not int or not 0 < length <= size:
+        raise ValueError("Invalid GLB buffer size")
+    for view in doc["bufferViews"]:
+        pos, span = view.get("byteOffset", 0), view["byteLength"]
+        if (
+            view["buffer"] != 0
+            or type(pos) is not int
+            or type(span) is not int
+            or pos < 0
+            or span <= 0
+            or pos + span > length
+        ):
+            raise ValueError("GLB buffer out of bounds")
+
+    def accessor(index, kind, formats):
+        if type(index) is not int or index < 0:
+            raise ValueError("Invalid accessor")
+        info = doc["accessors"][index]
+        slot = info["bufferView"]
+        if type(slot) is not int or slot < 0 or info["type"] != kind:
+            raise ValueError("Invalid geometry accessor")
+        view = doc["bufferViews"][slot]
+        width, code = formats[info["componentType"]]
+        stride = view.get("byteStride", width)
+        offset, items = info.get("byteOffset", 0), info["count"]
+        if (
+            type(items) is not int
+            or items <= 0
+            or type(stride) is not int
+            or not width <= stride <= 252
+            or type(offset) is not int
+            or offset < 0
+            or offset + stride * (items - 1) + width > view["byteLength"]
+        ):
+            raise ValueError("Invalid accessor range")
+        start = base + view.get("byteOffset", 0) + offset
+        return items, _components(file, start, items, stride, width, code)
+
+    count = 0
+    checked = set()
+    for mesh in doc["meshes"]:
+        for p in mesh["primitives"]:
+            positions = p["attributes"]["POSITION"]
+            vertices, coords = accessor(positions, "VEC3", {5126: (12, "f")})
+            indices, faces = accessor(
+                p["indices"], "SCALAR", {5121: (1, "B"), 5123: (2, "H"), 5125: (4, "I")}
+            )
+            if vertices < 3 or indices % 3 or p.get("mode", 4) != 4:
+                raise ValueError("Expected an indexed triangle mesh")
+            if positions not in checked:
+                for values in coords:
+                    if not all(map(math.isfinite, values)):
+                        raise ValueError("Non-finite vertex position")
+                checked.add(positions)
+            for values in faces:
+                if max(values) >= vertices:
+                    raise ValueError("Triangle references a missing vertex")
+            count += indices // 3
+    if not count:
+        raise ValueError("Empty mesh")
+    return count
+
+
 def verify_glb(path):
-    """Check the GLB container and indexed triangle buffers before export."""
+    """Validate an indexed mesh before accepting it as a completed job."""
     try:
         with path.open("rb") as file:
             magic, version, size, length, kind = struct.unpack("<4sIIII", file.read(20))
             if (
                 (magic, version, kind) != (b"glTF", 2, 0x4E4F534A)
                 or length > 16 << 20
-                or size != path.stat().st_size
+                or size != os.fstat(file.fileno()).st_size
             ):
                 raise ValueError("Invalid GLB header")
-            doc = json.loads(file.read(length))
+            doc = json.loads(file.read(length), object_pairs_hook=_unique_fields)
             n, kind = struct.unpack("<II", file.read(8))
             if kind != 0x004E4942 or file.tell() + n != size or not n:
                 raise ValueError("Invalid geometry buffer")
-        if (
-            len(doc["buffers"]) != 1
-            or "uri" in doc["buffers"][0]
-            or doc["buffers"][0]["byteLength"] > n
-        ):
-            raise ValueError("Expected a self-contained GLB")
-        for view in doc["bufferViews"]:
-            pos, length = view.get("byteOffset", 0), view["byteLength"]
-            if (
-                view["buffer"] != 0
-                or pos < 0
-                or length <= 0
-                or pos + length > doc["buffers"][0]["byteLength"]
-            ):
-                raise ValueError("GLB buffer out of bounds")
-
-        def accessor(index, widths):
-            if type(index) is not int or index < 0:
-                raise ValueError("Invalid accessor")
-            info = doc["accessors"][index]
-            slot = info["bufferView"]
-            if type(slot) is not int or slot < 0:
-                raise ValueError("Invalid buffer view")
-            view = doc["bufferViews"][slot]
-            width = widths[info["componentType"]]
-            stride = view.get("byteStride", width)
-            offset, items = info.get("byteOffset", 0), info["count"]
-            if (
-                type(items) is not int
-                or items <= 0
-                or stride < width
-                or offset < 0
-                or offset + stride * (items - 1) + width > view["byteLength"]
-            ):
-                raise ValueError("Invalid accessor range")
-            return info
-
-        count = 0
-        for mesh in doc["meshes"]:
-            for p in mesh["primitives"]:
-                a = accessor(p["attributes"]["POSITION"], {5126: 12})
-                b = accessor(p["indices"], {5121: 1, 5123: 2, 5125: 4})
-                if (
-                    a["type"] != "VEC3"
-                    or a["count"] < 3
-                    or b["count"] % 3
-                    or b["type"] != "SCALAR"
-                    or p.get("mode", 4) != 4
-                ):
-                    raise ValueError("Expected an indexed triangle mesh")
-                count += b["count"] // 3
-        if count <= 0:
-            raise ValueError("Empty mesh")
-        return count
+            return _triangles(file, doc, n)
     except (
         struct.error,
         AttributeError,
         IndexError,
         KeyError,
         TypeError,
+        RecursionError,
+        OverflowError,
         json.JSONDecodeError,
     ) as exc:
         raise ValueError("Invalid GLB file") from exc
+
+
+def _unique_fields(pairs):
+    data = dict(pairs)
+    if len(data) != len(pairs):
+        raise ValueError("Duplicate JSON field")
+    return data
+
+
+def _receipt(path):
+    if path.is_symlink():
+        raise ValueError("Redirected mesh receipt")
+    last = json.loads(
+        path.read_text(encoding="utf-8"), object_pairs_hook=_unique_fields
+    )
+    if not isinstance(last, dict) or last.get("phase") != "done":
+        raise ValueError("Invalid mesh receipt")
+    uid = last["id"]
+    if not isinstance(uid, str) or not re.fullmatch("[0-9a-f]{16}", uid):
+        raise ValueError("Invalid job ID")
+    seed = last.get("seed", 0)
+    if type(seed) is not int or not 0 <= seed < 2**32:
+        raise ValueError("Invalid mesh seed")
+    seconds = last.get("seconds", 0)
+    if type(seconds) not in (int, float) or not 0 <= seconds < math.inf:
+        raise ValueError("Invalid mesh timing")
+    size = last.get("resolution")
+    if size is not None and (type(size) is not int or size <= 0):
+        raise ValueError("Invalid mesh resolution")
+    status = last.get("status", "")
+    if not isinstance(status, str):
+        raise ValueError("Invalid mesh status")
+    status.encode("utf-8")
+    return last
 
 
 class Studio:
@@ -157,50 +229,93 @@ class Studio:
         self.home = Path(home)
         self.root = self.home / "mesh3d"
         settings = settings or {}
-        self.engine = Path(
-            settings.get("pixal3d") or self.home / "engines/pixal3d"
-        ).expanduser().absolute()
-        self.trellis = Path(
-            settings.get("trellis") or self.home / "engines/trellis-text"
-        ).expanduser().absolute()
+        self.engine = (
+            Path(settings.get("pixal3d") or self.home / "engines/pixal3d")
+            .expanduser()
+            .absolute()
+        )
+        self.trellis = (
+            Path(settings.get("trellis") or self.home / "engines/trellis-text")
+            .expanduser()
+            .absolute()
+        )
         self.closed = False
         self.lock = threading.Lock()
         self.stop = threading.Event()
         self.thread = None
-        self.state = {
+        self._verified = None
+        self.state = self._empty_state()
+
+    @staticmethod
+    def _empty_state():
+        return {
             "busy": False,
             "phase": "idle",
             "error": "",
             "result": "",
             "status": "Choose a generator",
         }
+
+    @staticmethod
+    def _stamp(path):
+        meta = path.stat()
+        return (
+            path,
+            meta.st_dev,
+            meta.st_ino,
+            meta.st_size,
+            meta.st_mtime_ns,
+            meta.st_ctime_ns,
+        )
+
+    def _restore(self):
+        """Resolve paths in the active profile and reuse only an unchanged mesh."""
+        self.state = self._empty_state()
         receipt = self.root / "latest.json"
         if receipt.is_file():
             try:
-                last = json.loads(receipt.read_text())
+                last = _receipt(receipt)
                 uid = last["id"]
-                if not isinstance(uid, str) or not re.fullmatch("[0-9a-f]{16}", uid):
-                    raise ValueError("Invalid job ID")
                 engine = {"pixal3d": "Pixal3D", "trellis": "TRELLIS"}[last["engine"]]
                 output = self.root / "exports" / f"{engine}-{uid}.glb"
+                base = self.root.resolve()
                 if (
-                    last["phase"] == "done"
-                    and output.is_file()
-                    and (
-                        output.resolve()
-                        == self.root.resolve() / "exports" / output.name
-                    )
+                    not output.is_file()
+                    or output.resolve() != base / "exports" / output.name
                 ):
-                    self.state.update(last, busy=False, result=str(output))
-                    self.state.pop("preview", None)
-                    preview = self.root / "jobs" / uid / "preview.png"
-                    if (
-                        preview.is_file()
-                        and preview.resolve()
-                        == self.root.resolve() / "jobs" / uid / "preview.png"
-                    ):
-                        self.state["preview"] = str(preview)
-            except (OSError, ValueError, KeyError, TypeError):
+                    raise ValueError("Missing mesh export")
+                stamp = self._stamp(output)
+                if self._verified is None or self._verified[0] != stamp:
+                    count = verify_glb(output)
+                    if stamp != self._stamp(output):
+                        raise ValueError("Mesh changed during verification")
+                    self._verified = stamp, count
+                else:
+                    count = self._verified[1]
+                expected = last.get("triangles", count)
+                if type(expected) is not int or expected != count:
+                    raise ValueError("Mesh does not match its receipt")
+                restored = {
+                    name: last[name]
+                    for name in (
+                        "id",
+                        "engine",
+                        "phase",
+                        "resolution",
+                        "seconds",
+                        "status",
+                        "seed",
+                    )
+                    if name in last
+                }
+                preview = self.root / "jobs" / uid / "preview.png"
+                if (
+                    preview.is_file()
+                    and preview.resolve() == base / "jobs" / uid / "preview.png"
+                ):
+                    restored["preview"] = str(preview)
+                self.state.update(restored, result=str(output), triangles=count)
+            except (OSError, ValueError, KeyError, TypeError, RuntimeError):
                 self.state["error"] = "Could not restore the last result"
 
     def command(self, job):
@@ -324,6 +439,8 @@ class Studio:
                 self.state["status"] = "Stopping…"
             elif action != "state":
                 raise ValueError("Unknown studio action")
+            if action == "state" and self.state["phase"] in ("idle", "done"):
+                self._restore()
             pixal = self._available("pixal3d")
             return dict(
                 self.state,
