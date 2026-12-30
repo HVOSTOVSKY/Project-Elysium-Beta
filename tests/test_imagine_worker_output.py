@@ -2,7 +2,6 @@
 
 import json
 import os
-import sys
 from pathlib import Path
 
 import pytest
@@ -11,8 +10,7 @@ from modules.studio.imagegen import worker
 from modules.studio.imagegen.engine import Request
 
 
-def run(tmp_path, monkeypatch, logs):
-    monkeypatch.setattr(worker, "venv_python", lambda _: sys.executable)
+def run(tmp_path, logs):
     folder = str(tmp_path)
     return worker._run_once(
         Request("Море 海", seed=715), folder, folder, folder, folder, logs.append, False
@@ -51,7 +49,7 @@ class Engine:
     encoding = "ascii:strict" if stream == "ascii" else "utf-8"
     monkeypatch.setenv("PYTHONIOENCODING", encoding)
     logs = []
-    result = run(tmp_path, monkeypatch, logs)
+    result = run(tmp_path, logs)
     assert result["ok"] and result["path"] == str(png), result
     assert "Море 海" in logs and os.environ["PYTHONIOENCODING"] == encoding
     with image.open(png) as saved:
@@ -83,7 +81,7 @@ from pathlib import Path
 Path(sys.argv[2]).write_bytes({raw!r})
 """,
     )
-    result = run(tmp_path, monkeypatch, [])
+    result = run(tmp_path, [])
     assert result["ok"] is False and result["reason"] and not result.get("path")
 
 
@@ -97,6 +95,6 @@ os.write(2, b'backend failed: ' + bytes([255]) + b' after setup')
 raise SystemExit(7)
 """,
     )
-    result = run(tmp_path, monkeypatch, [])
+    result = run(tmp_path, [])
     assert not result["ok"] and "7" in result["reason"]
     assert "backend failed" in result["reason"] and "after setup" in result["reason"]

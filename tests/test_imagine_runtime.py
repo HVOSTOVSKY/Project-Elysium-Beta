@@ -114,3 +114,36 @@ def test_unreadable_env_directory_is_not_a_standalone_install(root, monkeypatch)
     assert "venv/" + EXE in worker.runtime_problem(str(root), "en")
     with pytest.raises(FileNotFoundError, match="venv"):
         worker.venv_python(str(root))
+
+
+@pytest.mark.parametrize("case", ["foreign-home", "foreign-path", "standalone"])
+def test_worker_python_environment(root, monkeypatch, case):
+    parent = root / "launcher"
+    venv.EnvBuilder(with_pip=False).create(parent)
+    target = parent if case == "standalone" else root / ".venv"
+    if target != parent:
+        venv.EnvBuilder(with_pip=False).create(target)
+    else:
+        monkeypatch.setattr(sys, "executable", str(parent / EXE))
+    monkeypatch.setenv("VIRTUAL_ENV", str(parent))
+    monkeypatch.setenv("PATH", str((parent / EXE).parent) + os.pathsep + os.environ["PATH"])
+    monkeypatch.setenv("PYTHONPATH", str(parent / "foreign"))
+    if case == "foreign-home":
+        monkeypatch.setenv("PYTHONHOME", str(parent / "missing"))
+    else:
+        monkeypatch.delenv("PYTHONHOME", raising=False)
+    before = dict(os.environ)
+    monkeypatch.setattr(worker, "WORKER_CODE", """
+import json, os, shutil, sys
+from pathlib import Path
+result = dict(ok=True, prefix=sys.prefix, active=os.getenv("VIRTUAL_ENV"),
+              path=shutil.which("python"), pythonpath=os.getenv("PYTHONPATH"))
+Path(sys.argv[2]).write_text(json.dumps(result), encoding="utf-8")
+""")
+    result = worker.run_worker(Request("hills"), str(root), [], "out", "", cpu=True)
+    assert result["ok"], result
+    assert Path(result["prefix"]) == target
+    assert result["active"] == str(target)
+    assert Path(result["path"]) == target / EXE
+    assert result["pythonpath"] is None
+    assert dict(os.environ) == before

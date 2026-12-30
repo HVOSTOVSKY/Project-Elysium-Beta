@@ -71,7 +71,6 @@ class Engine:
         return Request(reason="", seconds=1, trace=[], path={str(png)!r})
 """, encoding="utf-8")
     monkeypatch.setattr(worker, "__file__", str(plugin / "worker.py"))
-    monkeypatch.setattr(worker, "venv_python", lambda _: sys.executable)
     root = str(tmp_path)
     result = worker._run_once(_Request(), root, root, root, root, lambda _: None, False)
     if case in ("missing", "bad_png"):

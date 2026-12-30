@@ -2,7 +2,6 @@
 
 import logging
 import os
-import sys
 from types import SimpleNamespace
 
 import pytest
@@ -82,7 +81,6 @@ class Engine:
         raise RuntimeError('probe cpu=' + str(cpu))
 """, encoding="utf-8")
     monkeypatch.setattr(worker, "__file__", str(tmp_path / "worker.py"))
-    monkeypatch.setattr(worker, "venv_python", lambda _: sys.executable)
     monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "5")
     probes = []
     monkeypatch.setattr(worker, "wants_dynamic_vram", lambda name: probes.append(name))

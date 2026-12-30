@@ -266,7 +266,8 @@ def _run_once(request, comfy_root: str, models_root: ModelRoots, out_dir: str,
     import ely
 
     comfy_root = str(Path(comfy_root).absolute())
-    python = venv_python(comfy_root)
+    interpreter = _venv_interpreter(comfy_root)
+    python = interpreter or sys.executable
     with tempfile.TemporaryDirectory(prefix="imagine-") as tmp:
         task_path = Path(tmp) / "task.json"
         out_path = Path(tmp) / "result.json"
@@ -284,8 +285,14 @@ def _run_once(request, comfy_root: str, models_root: ModelRoots, out_dir: str,
         }, ensure_ascii=False, default=str), encoding="utf-8")
 
         env = dict(os.environ)
-
         env.pop("PYTHONPATH", None)
+        if interpreter:
+            # Keep nested commands in the chosen venv, including when python is a symlink.
+            bin_dir = Path(interpreter).parent
+            env.pop("PYTHONHOME", None)
+            env.pop("__PYVENV_LAUNCHER__", None)
+            env["VIRTUAL_ENV"] = str(bin_dir.parent)
+            env["PATH"] = os.pathsep.join(filter(None, (str(bin_dir), env.get("PATH", os.defpath))))
         # Keep the log protocol independent of the launching terminal and native libraries.
         env["PYTHONIOENCODING"] = "utf-8:backslashreplace"
 
