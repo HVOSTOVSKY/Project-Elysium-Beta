@@ -14,7 +14,6 @@ from pathlib import Path
 
 from ely.core.creative import creative
 
-from ..style_ref import family
 from . import batch, story
 from .book import STYLES, Store, W, height, item, panels, record, request
 from .planning import DirectionError, series, validate
@@ -52,15 +51,18 @@ def _read(store):
 
 def _models(studio):
     return [{"name": m.name, "title": m.title or m.name, "base": m.base,
-             "scene": family(m.base) == "moss"} for m in studio.registry.models()]
+             "scene": bool(batch.scene_limit(m.base))} for m in studio.registry.models()]
+
+
+def _selected_model(studio, name):
+    matches = [row for row in _models(studio) if row["name"] == name]
+    if not isinstance(name, str) or len(matches) != 1:
+        raise ValueError("Выбранной модели больше нет. Обновите список моделей.")
+    return matches[0]
 
 
 def _choose(studio, name):
-    if name == "":
-        return ""
-    if not isinstance(name, str) or sum(row["name"] == name for row in _models(studio)) != 1:
-        raise ValueError("Выбранной модели больше нет. Обновите список моделей.")
-    return name
+    return "" if name == "" else _selected_model(studio, name)["name"]
 
 
 def _shelf(studio, root):
@@ -322,10 +324,10 @@ def _render(studio, store, book, slot):
     targets = targets[:120]
     if not targets:
         raise ValueError("Все кадры готовы. Выберите один для перерисовки.")
-    name = _choose(studio, book["model"])
+    name = book["model"]
     if not name:
         raise ValueError("Выберите установленную модель для рисунков")
-    scene = any(m["scene"] and m["name"] == name for m in _models(studio))
+    limit = batch.scene_limit(_selected_model(studio, name)["base"])
     # Omit unavailable automatic references only while planning this batch. A cancelled
     # render must leave the original paths and history intact for manual recovery.
     inputs = book
@@ -339,8 +341,8 @@ def _render(studio, store, book, slot):
     for p in targets:
         if not p["shot"].strip():
             raise ValueError("Заполните описание кадра")
-        p["mode"] = "scene" if scene else "none"
-        opts = request(inputs, p, store, queued)
+        mode = "scene" if limit else "none"
+        opts = request(inputs, dict(p, mode=mode), store, queued, scene_limit=limit)
         if p["src"]:
             opts["seed"] = secrets.randbelow(2**30) + 1
         frames.append(opts)

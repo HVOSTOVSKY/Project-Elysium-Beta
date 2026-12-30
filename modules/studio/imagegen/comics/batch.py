@@ -22,14 +22,23 @@ PARAMS = {"scene_refs", "from_frames", "prompt", "model", "loras", "negative", "
 SCENE = ContextVar("comic_scene", default=None)
 
 
+def scene_limit(base):
+    from ..qwen21 import BASE
+    from ..style_ref import family
+
+    return 10 if base == BASE else 6 if family(base) == "moss" else 0
+
+
 def condition(request):
-    """MOSS encodes the references and starts diffusion from fresh noise."""
+    """Use visual conditioning for a new panel, never a source-image edit."""
     scene = SCENE.get()
     if scene is None:
         return ""
-    from ..style_ref import family, style_strength
-    if family(request.base) != "moss":
-        return "Для новой сцены MOSS выбери CottonMoss или другую базу MOSS"
+    from ..style_ref import style_strength
+
+    limit = scene_limit(request.base)
+    if not limit or len(scene[0]) > limit:
+        return "Для новой сцены проверьте модель и число образцов MOSS или Qwen Image 2.1"
     if request.edit or request.reference:
         return "Новая сцена несовместима с правкой исходника"
     request.style_refs, strength = scene
@@ -89,13 +98,14 @@ def submit(studio, data, *, on_frame=None):
                 raise ValueError("Образец должен быть из предыдущего кадра")
             if "scene_refs" in p:
                 refs = p["scene_refs"]
-                if (not isinstance(refs, list) or len(refs) + len(indices) > 6
+                entry = studio._entry_of(p.get("model", ""))
+                limit = scene_limit(entry.base) if entry else 0
+                if not limit:
+                    raise ValueError("Для новой сцены выбери модель MOSS или Qwen Image 2.1")
+                if (not isinstance(refs, list) or len(refs) + len(indices) > limit
                         or any(not isinstance(r, str) or not Path(r).is_file() for r in refs)
                         or any(p.get(k) for k in ("mask", "edit", "references", "reference", "hold", "denoise"))):
-                    raise ValueError("Проверь образцы новой сцены MOSS")
-                entry = studio._entry_of(p.get("model", ""))
-                if not entry or "moss" not in entry.base.lower():
-                    raise ValueError("Для новой сцены выбери модель MOSS или измени режим слоя")
+                    raise ValueError(f"Проверь образцы новой сцены. Лимит для этой модели — {limit}")
     if problem := studio._runtime_problem():
         raise ValueError(problem)
     job, stop = "comic-" + secrets.token_hex(12), Event()

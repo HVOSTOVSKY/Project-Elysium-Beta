@@ -840,7 +840,7 @@ class Engine:
         result.trace.extend(notes)
         vae = None
         if is_qwen21:
-            if request.edit:
+            if request.edit or request.style_refs:
                 vae = self._load_split_vae(request, parts, comfy_sd, comfy_utils)
             positive, negative = qwen21.encode(clip, request, vae)
         else:

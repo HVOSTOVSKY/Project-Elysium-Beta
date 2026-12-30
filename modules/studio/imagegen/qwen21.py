@@ -89,20 +89,23 @@ def encode(clip, request, vae):
     from .reference import load_image
 
     images = {}
-    if request.edit:
-        if not request.reference:
+    scene = getattr(request, "style_refs", ()) if not request.edit else ()
+    if request.edit or scene:
+        if not scene and not request.reference:
             raise ValueError("Для правки Qwen Image 2.1 выбери исходник")
-        paths = request.references or [request.reference]
+        paths = scene or request.references or [request.reference]
         if not 1 <= len(paths) <= 10:
             raise ValueError("Qwen принимает от 1 до 10 фотографий")
         for index, path in enumerate(paths, 1):
-            images[f"image_{index}"] = load_image(path, spec_step=1, max_side=3072)
+            # ComfyUI derives the latent grid from the first reference. Fit, never stretch.
+            fit = {"canvas": (request.width, request.height)} if scene and index == 1 else {}
+            images[f"image_{index}"] = load_image(path, spec_step=1, max_side=3072, **fit)
 
     with torch.inference_mode():
         result = TextEncodeQwenImage21.execute(
             clip, request.prompt, request.negative, vae=vae, images=images,
             resolution=round((request.width * request.height) ** 0.5))
-    if images:
+    if images and request.edit:
         request.edit_latent = result[2]["samples"]
         h, w = request.edit_latent.shape[-2:]
         request.width, request.height = w * 16, h * 16

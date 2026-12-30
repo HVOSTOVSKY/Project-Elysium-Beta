@@ -507,3 +507,88 @@ def test_direction_failure_keeps_first_batch_and_restores_only_remaining_panels(
     s.tasks.pop()()
     assert len(s.frames) == 4
     assert "folded map" in s.frames[-1][0]["prompt"] and "сейчас" not in s.frames[-1][0]["prompt"]
+
+
+@pytest.mark.parametrize("model", ["two", "sakura"])
+def test_reference_anchors_work_with_queue_and_reopening(setup, tmp_path, model):
+    from pathlib import Path
+
+    from modules.studio.imagegen import qwen21
+
+    s = setup
+    s.studio.registry.models().append(NS(name="sakura", title="Sakura", base=qwen21.BASE))
+    shelf = s.call("shelf")
+    assert next(m for m in shelf["models"] if m["name"] == model)["scene"]
+    key = s.call("create", idea="Туман", count=3, per=3, model=model)["key"]
+    s.tasks.pop()()
+    opened = s.call("open", key=key)
+    s.call("render", key=key, rev=opened["rev"])
+    s.tasks.pop()()
+    assert len(s.frames) == 3
+    assert s.frames[0][1][0] == []
+    for frame, scene in s.frames[1:]:
+        assert frame["model"] == model
+        assert scene[0] == [str(tmp_path / "frame1.png")]
+        assert "Image 1" in frame["prompt"] and "A" in frame["prompt"]
+        assert "pose" in frame["prompt"]
+    opened = s.call("open", key=key)
+    s.call("render", key=key, rev=opened["rev"], slot=2)
+    s.tasks.pop()()
+    assert len(s.frames) == 4 and s.frames[3][1][0]
+    assert (tmp_path / "comics" / key) in Path(s.frames[3][1][0][0]).parents
+
+
+def test_identity_map_does_not_reuse_a_stranger_or_a_hand_detail(tmp_path):
+    from modules.studio.imagegen.comics import book, story
+
+    plan = {"cast": "Mina | brown eyes\nKai | short hair\nRio | silver hair", "panels": [
+        {"actors": "Rio", "shot": "Rio walks into a room."},
+        {"actors": "Mina", "shot": "Close-up of a hand holding a pen."},
+        {"actors": "Mina", "shot": "Mina looks at a letter."},
+        {"actors": "Kai, Mina", "shot": "Kai wears a new red coat, Mina smiles."},
+    ]}
+    b = story.board(plan, direct=False)
+    b["cast"]["Kai"]["refs"] = ["assets/kai.png"]
+    panels = list(book.panels(b))
+    opts = book.request(b, dict(panels[-1], mode="scene"), book.Store(tmp_path),
+                        {p["id"]: idx for idx, p in enumerate(panels)})
+    assert opts["from_frames"] == [2]
+    assert opts["scene_refs"] == [str(tmp_path / "assets/kai.png")]
+    assert "Image 1: Mina" in opts["prompt"] and "Image 2: Kai" in opts["prompt"]
+    assert "Rio" not in opts["prompt"] and "new red coat" in opts["prompt"]
+
+
+def test_qwen_scene_uses_canvas_and_regular_edit_stays_source_sized(tmp_path, monkeypatch):
+    import sys
+    from contextlib import nullcontext
+
+    from modules.studio.imagegen import qwen21, reference
+
+    calls = []
+    req = NS(base=qwen21.BASE, edit=False, reference="", prompt="test", negative="",
+             width=512, height=320, style_refs=[], edit_latent=None)
+    refs = [str(tmp_path / "a.png"), str(tmp_path / "b.png")]
+    token = batch.SCENE.set((refs, .74))
+    try:
+        assert not batch.condition(req)
+    finally:
+        batch.SCENE.reset(token)
+    assert req.style_refs == refs
+    monkeypatch.setattr(reference, "load_image", lambda path, **kw: calls.append((path, kw)) or path)
+    monkeypatch.setitem(sys.modules, "torch", NS(inference_mode=nullcontext))
+    monkeypatch.setitem(sys.modules, "comfy_extras", NS())
+
+    def encode(*args, **kwargs):
+        assert kwargs["vae"] is vae
+        assert list(kwargs["images"].values()) == refs
+        return ("pos", "neg", {"samples": NS(shape=(1, 64, 44, 32))})
+
+    vae = object()
+    monkeypatch.setitem(sys.modules, "comfy_extras.nodes_qwen", NS(TextEncodeQwenImage21=NS(execute=encode)))
+    assert qwen21.encode(None, req, vae) == ("pos", "neg")
+    assert calls[0][1]["canvas"] == (512, 320)
+    assert (req.width, req.height) == (512, 320) and req.edit_latent is None
+    req.edit, req.reference, req.references, req.style_refs = True, refs[0], refs, []
+    calls.clear()
+    qwen21.encode(None, req, vae)
+    assert not calls[0][1].get("canvas") and (req.width, req.height) == (512, 704)

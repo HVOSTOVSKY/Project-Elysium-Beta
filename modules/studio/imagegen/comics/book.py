@@ -184,9 +184,13 @@ def _panel_text(*parts):
     return ". ".join(part.strip().removesuffix(".") for part in parts if part and part.strip())
 
 
-def request(book, panel, store=None, queued=None):
+def _insert(text):
+    return _CLOSE.match(text.strip()) and _HANDS.search(text) and not _PORTRAIT.search(text)
+
+
+def request(book, panel, store=None, queued=None, *, scene_limit=6):
     queued = queued or {}
-    anchors = []
+    anchors, identities = [], {}
     mode = panel.get("mode", "edit")
     scene = mode == "scene"
     names = [n.strip() for n in panel["actors"].split(",") if n.strip()]
@@ -196,7 +200,9 @@ def request(book, panel, store=None, queued=None):
             raise ValueError(f"В справочнике нет героя «{n}»")
         card = book["cast"][n]
         desc.append(card["desc"] or n)
-        refs.extend(card["refs"][:2])
+        for path in card["refs"][:2]:
+            refs.append(path)
+            identities.setdefault(path, []).append(n)
         loras.append(card["lora"])
         if not (card["refs"] or card["lora"] or book["loras"] or panel["refs"]) and mode in ("edit", "scene"):
             for prev in panels(book):
@@ -204,11 +210,16 @@ def request(book, panel, store=None, queued=None):
                     break
                 if prev["hidden"] or prev["actors"].strip() != n:
                     continue
+                if scene and (_insert(prev["shot"]) or prev.get("backdrop")):
+                    continue
                 if prev["src"]:
                     refs.append(prev["src"])
+                    identities.setdefault(prev["src"], []).append(n)
                     break
                 if prev["id"] in queued:
-                    anchors.append(queued[prev["id"]])
+                    idx = queued[prev["id"]]
+                    anchors.append(idx)
+                    identities.setdefault(idx, []).append(n)
                     break
     place = "" if panel.get("cutout") else book["location_ref"]
 
@@ -217,11 +228,14 @@ def request(book, panel, store=None, queued=None):
         for prev in panels(book):
             if prev["id"] == panel["id"]:
                 break
-            if prev["hidden"] or prev.get("cutout"):
+            if prev["hidden"] or prev.get("cutout") or _insert(prev["shot"]):
                 continue
 
             cast = {actor.strip() for actor in prev["actors"].split(",") if actor.strip()}
             if cast.difference(names):
+                continue
+            if cast and identities:
+                # An extra group image can override a named portrait.
                 continue
             if prev["src"]:
                 place = prev["src"]
@@ -253,7 +267,7 @@ def request(book, panel, store=None, queued=None):
     style = STYLES[book["style"]]
     if panel.get("backdrop"):
         style = _without_portrait(style)
-    elif not separate and _CLOSE.match(shot.strip()) and _HANDS.search(shot) and not _PORTRAIT.search(shot):
+    elif not separate and _insert(shot):
         from ely.core.refusal import minor_in_art
 
         # Never remove context needed by the batch safety check.
@@ -267,15 +281,23 @@ def request(book, panel, store=None, queued=None):
                 "width": round(24 * ratio**.5)*32, "height": round(24 / ratio**.5)*32,
                 "loras": ", ".join(filter(None, loras))}
     if scene:
-        if len(refs) + len(anchors) > 6:
-            raise ValueError("Для новой сцены MOSS выбери до шести образцов")
+        if len(refs) + len(anchors) > scene_limit:
+            raise ValueError(f"Для новой сцены выбери до {scene_limit} образцов")
         opts.update(scene_refs=[str(store.asset(r)) for r in refs] if store else [],
                     hold_strength=book.get("influence", 74)/100)
         if anchors:
             opts["from_frames"] = anchors
         if refs or anchors:
-            opts["prompt"] = ("New camera shot and action. Keep character design, setting and art direction "
-                              "from the references, ignore their framing and poses. " + prompt)
+            # draw_frame places images from the active queue before saved files.
+            labels = [f"Image {i}: {', '.join(identities[key])}."
+                      for i, key in enumerate([*anchors, *refs], 1) if key in identities]
+            opts["prompt"] = _panel_text(
+                "New camera shot and action", *labels,
+                "Preserve each character's identity, face shape, hair, proportions and distinctive details. "
+                "Keep identities separate. Follow the current scene for clothing, pose, expression, "
+                "camera and location. Do not copy the reference composition or add extra people",
+                prompt,
+            )
         return opts
     if (refs or anchors) and store and panel.get("mode") != "none":
         paths = [str(store.asset(r)) for r in refs]
