@@ -25,7 +25,7 @@ Use Git and Python 3.11+ with SQLite. Run the following from a fresh directory. 
 Run these commands in a terminal with Git and Python 3.11+ available. The last command is an offline installation plan for a model called fixture. It neither starts a model nor creates a usable chat. Check the destination and enabled modules.
 
 ```sh
-git clone --depth 1 --branch v0.9.0-beta.1 https://github.com/HVOSTOVSKY/Project-Elysium-Beta.git
+git clone --depth 1 --branch v0.9.0-beta.2 https://github.com/HVOSTOVSKY/Project-Elysium-Beta.git
 cd Project-Elysium-Beta
 python3 install.py --home ../ely-profile --locale en --yes --channels web --model fixture --dry-run
 ```

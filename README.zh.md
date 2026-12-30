@@ -6,7 +6,7 @@
 
 # Project Elysium
 
-**公开测试版 0.9.0b1 · Linux** · [发行文件及校验和](https://github.com/HVOSTOVSKY/Project-Elysium-Beta/releases/tag/v0.9.0-beta.1)
+**公开测试版 0.9.0b2 · Linux** · [发行文件及校验和](https://github.com/HVOSTOVSKY/Project-Elysium-Beta/releases/tag/v0.9.0-beta.2)
 
 **Eliza 是 Project Elysium 的核心。我希望她成为一位有自己的性格、想法和记忆的数字朋友。Elysium 就是她的家。**
 
@@ -160,12 +160,14 @@ GameSmith 集中管理 Steam 和本地游戏、Wine 或 Proton 设置、启动�
 
 ![安装与第一次对话](docs/assets/setup.png)
 
+**已经在使用 Beta 1？** 请先备份个人配置和项目。将 Beta 2 安装到单独的目录，并使用新的配置目录进行测试。[查看更新](RELEASE.md)
+
 需要 Git 和带 SQLite 的 Python 3.11 或更高版本。请在新目录下执行，Windows 将 `python3` 换成 `py -3`。
 
 建议先创建独立的配置目录，通过网页版体验。聊天需要接入自己的模型。模型权重需单独下载。[语音](plugins/tts/voices/LICENSE)和[虚拟形象](resources/eliza/avatar/LICENSE)各有独立的非商业使用条款。
 
 ```sh
-git clone --depth 1 --branch v0.9.0-beta.1 https://github.com/HVOSTOVSKY/Project-Elysium-Beta.git
+git clone --depth 1 --branch v0.9.0-beta.2 https://github.com/HVOSTOVSKY/Project-Elysium-Beta.git
 cd Project-Elysium-Beta
 python3 install.py --locale zh
 ```

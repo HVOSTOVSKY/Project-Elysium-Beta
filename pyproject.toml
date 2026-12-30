@@ -1,6 +1,6 @@
 [project]
 name = "project-elysium"
-version = "0.9.0b1"
+version = "0.9.0b2"
 description = "A personal AI companion and modular creative workspace"
 requires-python = ">=3.11"
 dependencies = []

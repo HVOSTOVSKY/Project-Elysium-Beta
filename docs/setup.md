@@ -11,7 +11,7 @@ Use a Python 3.11+ interpreter with SQLite. Run the commands from the root of th
 From a new directory on Linux or macOS, clone the repository and launch the wizard.
 
 ```sh
-git clone --depth 1 --branch v0.9.0-beta.1 https://github.com/HVOSTOVSKY/Project-Elysium-Beta.git && cd Project-Elysium-Beta && python3 install.py
+git clone --depth 1 --branch v0.9.0-beta.2 https://github.com/HVOSTOVSKY/Project-Elysium-Beta.git && cd Project-Elysium-Beta && python3 install.py
 ```
 
 Select a new profile, the name Eliza should use **for you**, personality, model, clients, modules and optional generators. The discovery prompt checks running local servers for model IDs. The name applies to your desktop and configured Telegram owner. Other Telegram users keep their own usernames or given names. A Telegram owner ID grants administrator access. Leave it empty for no owner. Store tokens in environment variables or enter them at the hidden prompt to save them in plain text in the private profile's secrets.json. Environment variables take precedence.

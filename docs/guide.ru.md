@@ -25,7 +25,7 @@
 Откройте терминал с Git и Python 3.11 или новее. Последняя команда покажет план установки с условной моделью fixture. Она не запускает модель и не создаёт рабочий чат. Сверьте путь назначения и состав профиля.
 
 ```sh
-git clone --depth 1 --branch v0.9.0-beta.1 https://github.com/HVOSTOVSKY/Project-Elysium-Beta.git
+git clone --depth 1 --branch v0.9.0-beta.2 https://github.com/HVOSTOVSKY/Project-Elysium-Beta.git
 cd Project-Elysium-Beta
 python3 install.py --home ../ely-profile --locale ru --yes --channels web --model fixture --dry-run
 ```

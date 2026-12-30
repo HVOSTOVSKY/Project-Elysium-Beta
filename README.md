@@ -6,7 +6,7 @@
 
 # Project Elysium
 
-**Public beta 0.9.0b1 · Linux** · [Release files and checksums](https://github.com/HVOSTOVSKY/Project-Elysium-Beta/releases/tag/v0.9.0-beta.1)
+**Public beta 0.9.0b2 · Linux** · [Release files and checksums](https://github.com/HVOSTOVSKY/Project-Elysium-Beta/releases/tag/v0.9.0-beta.2)
 
 **Eliza is at the heart of Project Elysium. I imagined her as a digital friend with a memory, a personality and opinions of her own. Elysium is her home.**
 
@@ -160,12 +160,14 @@ Choose a world, an opening scene, a hero and a tone in the game panel. Eliza can
 
 ![Installation and first conversation](docs/assets/setup.png)
 
+**Already using beta 1?** Keep a backup of your profile and projects. Try beta 2 in a separate directory with a fresh profile. [What changed](RELEASE.md)
+
 Use Git and Python 3.11+ with SQLite. Run the following from a fresh directory. On Windows replace `python3` with `py -3`.
 
 Start with a new profile and the web client. Connect a model for chat. Model weights are separate downloads. The [voice](plugins/tts/voices/LICENSE) and [avatar](resources/eliza/avatar/LICENSE) have separate noncommercial terms.
 
 ```sh
-git clone --depth 1 --branch v0.9.0-beta.1 https://github.com/HVOSTOVSKY/Project-Elysium-Beta.git
+git clone --depth 1 --branch v0.9.0-beta.2 https://github.com/HVOSTOVSKY/Project-Elysium-Beta.git
 cd Project-Elysium-Beta
 python3 install.py --locale en
 ```

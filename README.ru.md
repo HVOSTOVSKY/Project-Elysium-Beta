@@ -6,7 +6,7 @@
 
 # Project Elysium
 
-**Публичная бета 0.9.0b1 · Linux** · [Файлы выпуска и контрольные суммы](https://github.com/HVOSTOVSKY/Project-Elysium-Beta/releases/tag/v0.9.0-beta.1)
+**Публичная бета 0.9.0b2 · Linux** · [Файлы выпуска и контрольные суммы](https://github.com/HVOSTOVSKY/Project-Elysium-Beta/releases/tag/v0.9.0-beta.2)
 
 **В центре Project Elysium — Элиза. Я задумал её как цифровую подругу со своим характером, мнением и памятью. Элизиум — её дом.**
 
@@ -160,12 +160,14 @@
 
 ![Установка и первый разговор](docs/assets/setup.png)
 
+**Уже пользуетесь первой бетой?** Сохраните копию профиля и проектов. Установите вторую бету в отдельный каталог и выберите новый профиль. [Что изменилось](RELEASE.md)
+
 Нужны Git и Python 3.11 или новее с SQLite. Начните в свободном каталоге. В Windows замените `python3` на `py -3`.
 
 Для знакомства создайте отдельный профиль и выберите веб-клиент. Для чата подключите свою модель. Веса моделей загружаются отдельно. Для [голоса](plugins/tts/voices/LICENSE) и [аватара](resources/eliza/avatar/LICENSE) действуют отдельные условия некоммерческого использования.
 
 ```sh
-git clone --depth 1 --branch v0.9.0-beta.1 https://github.com/HVOSTOVSKY/Project-Elysium-Beta.git
+git clone --depth 1 --branch v0.9.0-beta.2 https://github.com/HVOSTOVSKY/Project-Elysium-Beta.git
 cd Project-Elysium-Beta
 python3 install.py --locale ru
 ```

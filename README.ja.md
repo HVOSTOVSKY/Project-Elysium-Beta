@@ -6,7 +6,7 @@
 
 # Project Elysium
 
-**公開ベータ版 0.9.0b1 · Linux** · [配布ファイルとチェックサム](https://github.com/HVOSTOVSKY/Project-Elysium-Beta/releases/tag/v0.9.0-beta.1)
+**公開ベータ版 0.9.0b2 · Linux** · [配布ファイルとチェックサム](https://github.com/HVOSTOVSKY/Project-Elysium-Beta/releases/tag/v0.9.0-beta.2)
 
 **Project Elysium の中心にいるのはエリザです。自分なりの考えを持ち、一緒に過ごした時間を覚えている、個性のあるデジタルの友人として彼女を考えました。Elysium は彼女の家です。**
 
@@ -160,12 +160,14 @@ Steam と手元のゲーム、Wine や Proton の設定、起動履歴、メモ�
 
 ![インストールと最初の会話](docs/assets/setup.png)
 
+**ベータ 1 をお使いの方へ**　プロファイルとプロジェクトをバックアップしてください。ベータ 2 は別のフォルダーにインストールし、新しいプロファイルでお試しください。[変更点](RELEASE.md)
+
 Git と SQLite が使える Python 3.11 以降を用意します。新しい場所で実行してください。Windows では `python3` を `py -3` に置き換えます。
 
 まずは新しいプロファイルを作成し、ウェブ版で試してください。チャットにはご自身で用意したモデルを接続します。モデルの重みは別途ダウンロードします。[音声](plugins/tts/voices/LICENSE)と[アバター](resources/eliza/avatar/LICENSE)には、非営利利用に限る個別の条件が適用されます。
 
 ```sh
-git clone --depth 1 --branch v0.9.0-beta.1 https://github.com/HVOSTOVSKY/Project-Elysium-Beta.git
+git clone --depth 1 --branch v0.9.0-beta.2 https://github.com/HVOSTOVSKY/Project-Elysium-Beta.git
 cd Project-Elysium-Beta
 python3 install.py --locale ja
 ```
