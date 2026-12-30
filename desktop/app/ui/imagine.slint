@@ -1,3 +1,4 @@
+import { ComicPage } from "comics.slint";
 import { UiLang } from "language.slint";
 import { Theme } from "theme.slint";
 import { Button, Icon, ScrollFade } from "widgets.slint";
@@ -67,11 +68,12 @@ export component ImaginePage inherits Rectangle {
                         padding-top: 12px;
         spacing: 16px;
         PanelTabs {
-            tabs: ["Рисовать", "Галерея", "Лента Civitai", "Магазин", "Установленные", "Учёба Элизы"];
+            tabs: ["Рисовать", "Галерея", "Лента Civitai", "Магазин", "Установленные", "Учёба Элизы", UiLang.t("comic_tab")];
             current: root.tab;
             picked(i) => { root.act("tab", "", i); }
         }
 
+        if root.tab == 6: ComicPage { vertical-stretch: 1; }
         if root.tab == 0: HorizontalLayout {
             vertical-stretch: 1;
             padding-left: 24px;

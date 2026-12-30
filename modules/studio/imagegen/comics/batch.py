@@ -57,7 +57,7 @@ def draw_frame(studio, scope, frame, completed):
         SCENE.reset(token)
 
 
-def submit(studio, data):
+def submit(studio, data, *, on_frame=None):
     from ..studio import STUDIO_SCOPE
 
     if current_role() != "admin" or data.get("_scope"):
@@ -141,6 +141,8 @@ def submit(studio, data):
                             path, note = draw_frame(studio, STUDIO_SCOPE, p, completed)
                         if not path:
                             raise ValueError(note)
+                        if on_frame is not None:
+                            on_frame(len(completed), path)
                         completed.append(path)
                         with studio._jobs_lock:
                             row = studio._jobs[job]

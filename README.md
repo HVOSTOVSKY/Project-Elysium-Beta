@@ -100,7 +100,7 @@ With DDRK 1.12.0, Qwen Image 2.1 Turbo uses eight Euler steps at CFG 1. For a qu
 
 ### [Imagine Comics](docs/imagine-comics.md)
 
-Build a chapter in the desktop studio. Eliza can turn a premise into a storyboard, while you choose the framing, reading direction and lettering. Mark a prop as `cup=broken` and subsequent panels retain that change. Replace a single drawing, export PDF or CBZ for reading, or take the layered project with you in a ZIP.
+Start with an idea in **Imagine → Comics** on the desktop or in the owner’s Telegram Mini App. Eliza plans a few panels at a time. Revise a line, choose an installed image model and try one shot before drawing the rest. Both clients open the same book. For precise lettering, reading order and PDF, CBZ or layered ZIP export, open **Layers and export** on the desktop.
 
 <a name="irida"></a>
 

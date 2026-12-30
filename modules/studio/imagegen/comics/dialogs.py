@@ -127,7 +127,7 @@ def creation(parent):
     fmt = combo(STYLES)
     count, per = number(9, 1, 24), number(3, 1, 8)
     auto = QCheckBox(tr("Сразу рисовать после раскадровки"))
-    direct = QCheckBox(tr("Элиза выбирает планы и вёрстку · CottonMoss"))
+    direct = QCheckBox(tr("Элиза выбирает планы и вёрстку"))
     floating = QCheckBox(tr("Фигура поверх панелей · ещё один рисунок на страницу"))
     direct.toggled.connect(floating.setEnabled)
     hero = QLineEdit()

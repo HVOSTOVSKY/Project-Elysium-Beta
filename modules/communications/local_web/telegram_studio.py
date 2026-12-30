@@ -115,6 +115,9 @@ class TelegramStudio:
         guest = not auth.get("owner")
         if guest and action not in GUEST:
             raise PermissionError("это доступно только хозяину")
+        if action == "comic_space":
+            keys = ("op", "key", "model", "idea", "style", "count", "per", "script", "slot", "rev", "shot", "line")
+            return self._imagine_call({"action": action, **{k: data[k] for k in keys if k in data}})
         if action == "photo_upload":
             return self._photo_upload(auth, data)
         if action == "draw":

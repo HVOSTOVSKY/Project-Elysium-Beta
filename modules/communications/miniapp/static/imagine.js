@@ -61,11 +61,11 @@ const imWeight = (l) => IF.weights[l.name] ?? (l.tool ? 1 : 0.75);
 async function viewImagine() {
   const owner = !!S.me?.owner;
   if (!owner) IF.engine = "imagine";
-  const segs = owner ? [["draw", "Рисовать"], ["edit", "Правка"], ["gallery", "Галерея"], ["civitai", "Civitai"], ["study", "Учёба"]]
+  const segs = owner ? [["draw", "Рисовать"], ["edit", "Правка"], ["comics", mini.comic_tab], ["gallery", "Галерея"], ["civitai", "Civitai"], ["study", "Учёба"]]
     : [["draw", "Рисовать"], ["gallery", "Мои картинки"]];
   if (!segs.some(([k]) => k === S.imgSeg)) S.imgSeg = "draw";
-  const seg = `<div class="seg">${segs.map(([k, l]) => `<button class="${S.imgSeg === k ? "on" : ""}" onclick="imSeg('${k}')">${l}</button>`).join("")}</div>`;
-  const body = { draw: imDraw, edit: imEdit, gallery: imGallery, civitai: imCivitai, study: imStudy }[S.imgSeg];
+  const seg = `<div class="seg imagine-tabs">${segs.map(([k, l]) => `<button class="${S.imgSeg === k ? "on" : ""}" onclick="imSeg('${k}')">${l}</button>`).join("")}</div>`;
+  const body = { comics: comicView, draw: imDraw, edit: imEdit, gallery: imGallery, civitai: imCivitai, study: imStudy }[S.imgSeg];
   return seg + await body();
 }
 function imSeg(k) { S.imgSeg = k; render(); }

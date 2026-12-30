@@ -1,10 +1,12 @@
 """Plan chapters and review individual panels using the Imagine assistant."""
 import re
 import time
+from copy import deepcopy
 
-from ely.core.refusal import CHILD_ART, minor_in_art
 from ely.core.scope import current_role
 from ely.i18n import response_language
+
+from .planning import validate
 
 
 def fields(names):
@@ -24,10 +26,7 @@ def handle(studio, data):
     if current_role() != "admin" or data.get("_scope"):
         raise ValueError("Комиксы доступны в личной студии")
     idea = str(data.get("idea") or "").strip()
-    if not 1 <= len(idea) <= 24000:
-        raise ValueError("Нужно от 1 до 24 000 знаков")
-    if child := minor_in_art(idea):
-        raise ValueError(CHILD_ART.format(child))
+    validate(idea)
     language = response_language(getattr(studio.ctx, "cfg", None))
     review = data["action"] == "comic_review"
     count = int(data.get("count", 6))
@@ -64,12 +63,27 @@ In change list only visible changes, one English key=value per line. Keep costum
             messages[0]["content"] += GUIDE.format(per=int(data.get("per", 3)))
             card = str(data.get("cast") or "")[:2400]
             messages[1]["content"] += f"\nFormat: {data.get('style', '')}\nCharacter card: {card}"
+        schema = deepcopy(schema)
+        schema["properties"]["panels"].update(minItems=count, maxItems=count)
+        start = int(data.get("offset", 0))
+        total = int(data.get("total", count))
+        if not 0 <= start < start + count <= total <= 24:
+            raise ValueError("Неверная граница раскадровки")
+        if total > count:
+            messages[0]["content"] += (
+                f"\nThis is a sequence of {total} panels. Return only panels {start+1} through "
+                f"{start+count}. Maintain continuity and never repeat previous shots. "
+                "Resolve the story only in the final panel of the entire sequence.")
+            if start:
+                messages[1]["content"] += "\nPrevious context: " + str(data.get("previous", ""))[:4000]
     try:
         result = studio.ctx.llm.chat_json(messages, schema,
                                           preset="exact" if review else "craft",
                                           max_tokens=420 if review else 480 + count * (260 if data.get("direct") else 200),
                                           deadline=time.monotonic() + 300)
-    except RuntimeError as exc:
+    except (RuntimeError, TimeoutError) as exc:
+        if isinstance(exc, TimeoutError) or any(x in str(exc).lower() for x in ("deadline", "timed out", "timeout")):
+            raise ValueError("Модели не хватило времени на ответ. Повторите попытку.") from exc
         raise ValueError(f"Модель Элизы недоступна: {exc}") from exc
     if not isinstance(result, dict):
         raise ValueError("Нет ответа Элизы. Проверь, запущена ли локальная модель")
@@ -78,8 +92,11 @@ In change list only visible changes, one English key=value per line. Keep costum
             raise ValueError("Проверка не вернула оценку")
     else:
         panels = result.get("panels")
-        if not isinstance(panels, list) or len(panels) != count or any(
-                not isinstance(p, dict) or not str(p.get("shot", "")).strip() for p in panels):
+        if (not isinstance(panels, list) or len(panels) != count
+                or any(not isinstance(result.get(k, ""), str) for k in ("title", "place", "cast"))
+                or any(not isinstance(p, dict) or not isinstance(p.get("shot"), str)
+                       or not p["shot"].strip() or any(not isinstance(p.get(k, ""), str)
+                                                     for k in ("line", "actors", "change")) for p in panels)):
             raise ValueError("Раскадровка неполная. Попробуй меньше кадров")
         if data.get("direct"):
             from .director import pin_cast

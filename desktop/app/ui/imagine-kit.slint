@@ -38,6 +38,7 @@ export component ImField inherits Rectangle {
 }
 
 export component ImText inherits Rectangle {
+    in property <bool> blocked: false;
     in property <string> value;
     in property <string> hint;
     in property <int> stamp;            // Changed when new text arrives
@@ -57,6 +58,7 @@ export component ImText inherits Rectangle {
         height: parent.height - 10px - root.pad-bottom;
         content-height: max(self.height, ti.preferred-height + 6px);
         ti := TextInput {
+            read-only: root.blocked;
             key-pressed(e) => { if e.modifiers.control { if e.text == "м" || e.text == "М" { self.paste(); return accept; } if e.text == "с" || e.text == "С" { self.copy(); return accept; } if e.text == "ф" || e.text == "Ф" { self.select-all(); return accept; } } reject }
             width: parent.width;
             text: root.value;

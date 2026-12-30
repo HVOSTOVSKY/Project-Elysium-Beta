@@ -103,7 +103,7 @@ def compose(book, rows):
 def direct(book, plan, source, floating):
     book.update(layout="auto", composition=plan.get("composition") or "portrait",
                 direction="rtl" if book["style"] in (DIGITAL, "Манга", "Цветная манга") else "ltr",
-                model="CottonMoss", influence=74)
+                influence=74)
     offset = 0
     for page in book["pages"]:
         ps = [p for p in page if p["kind"] == "panel"]

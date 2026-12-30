@@ -145,7 +145,7 @@ LABELS = {
     'Сценарий': ('Script', '脚本', '剧本'),
     'Покадровый план': ('Manual storyboard', '手動の絵コンテ', '手动分镜'),
     'Сразу рисовать после раскадровки': ('Draw after planning', '絵コンテ作成後に描く', '分镜完成后立即绘制'),
-    'Элиза выбирает планы и вёрстку · CottonMoss': ('Let Eliza compose panels · CottonMoss', '構図をエリザに任せる · CottonMoss', '由 Eliza 编排画格 · CottonMoss'),
+    'Элиза выбирает планы и вёрстку': ('Let Eliza compose panels', '構図をエリザに任せる', '由 Eliza 编排画格'),
     'Фигура поверх панелей · ещё один рисунок на страницу': ('Overlay character · one extra drawing per page', '人物を重ねる・各ページに画像を追加', '角色跨格 · 每页多生成一张图'),
     'Исходник': ('Input', '入力', '输入'),
     'История': ('Story', '物語', '故事'),

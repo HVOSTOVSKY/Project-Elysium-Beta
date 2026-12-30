@@ -233,7 +233,7 @@ def request(book, panel, store=None, queued=None):
     if scene:
         if len(refs) + len(anchors) > 6:
             raise ValueError("Для новой сцены MOSS выбери до шести образцов")
-        opts.update(model=book["model"] or "CottonMoss", scene_refs=[str(store.asset(r)) for r in refs] if store else [],
+        opts.update(scene_refs=[str(store.asset(r)) for r in refs] if store else [],
                     hold_strength=book.get("influence", 74)/100)
         if anchors:
             opts["from_frames"] = anchors

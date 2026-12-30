@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QFileDialog, QInputDialog, QMessageBox
 from .book import Store, export, panels, record, request
 from .dialogs import api, creation, manual, repair, small
 from .labels import tr
+from .planning import series
 from .story import board
 
 
@@ -71,8 +72,7 @@ class Workshop:
         def create(plan):
             data = board(plan, fmt, per, direct=direct, floating=floating)
             data["idea"] = raw
-            if not direct:
-                data["model"] = self.model.currentText() if self.model.currentText() != tr("Авто") else ""
+            data["model"] = self.model.currentText() if self.model.currentText() != tr("Авто") else ""
             db = Store(self.home / secrets.token_hex(7))
             if hero:
                 card = data["cast"].setdefault(hero, {"refs": [], "lora": "", "desc": ""})
@@ -88,12 +88,15 @@ class Workshop:
         if mode == 2:
             create(manual(raw))
         else:
+            options = {"idea": raw, "script": mode == 1, "count": count, "direct": direct,
+                       "per": per, "style": fmt, "cast": f"{hero} | {desc}" if hero else ""}
             self.async_call("Элиза пишет раскадровку…",
-                            lambda: api("comic_plan", idea=raw, script=mode == 1, count=count,
-                                        direct=direct, per=per, style=fmt, cast=f"{hero} | {desc}" if hero else ""), create)
+                            lambda: series(lambda d: api("comic_plan", **d), options), create)
 
     def load(self, db):
         data = db.read()
+        if "plan" in data.get("space", {}):
+            raise ValueError("Сначала завершите раскадровку в Imagine Comics")
         self.db, self.book = db, data
         self.page = 0
         self.selected = self.first()
@@ -176,7 +179,16 @@ class Workshop:
         if review:
             targets = targets[:1]
         queued = {p["id"]: i for i, p in enumerate(targets[:120])}
-        frames = [override or request(self.book, p, self.db, queued) for p in targets[:120]]
+        from ..style_ref import family
+        bases = getattr(self, "model_bases", {})
+        chosen = self.book["model"]
+        if not chosen and bases and any(p.get("mode") == "scene" for p in targets):
+            chosen = next((k for k, v in bases.items() if family(v) == "moss"), next(iter(bases)))
+        frames = []
+        for panel in targets[:120]:
+            if panel.get("mode") == "scene" and chosen in bases and family(bases[chosen]) != "moss":
+                panel = dict(panel, mode="none")
+            frames.append(override or request(dict(self.book, model=chosen), panel, self.db, queued))
         if any(not p["shot"].strip() for p in targets):
             raise ValueError("Заполни описание пустых кадров")
         if group == "one" and not override and targets[0]["src"]:

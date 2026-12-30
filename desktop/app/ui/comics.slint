@@ -1,0 +1,235 @@
+import { UiLang } from "language.slint";
+import { Theme } from "theme.slint";
+import { Button } from "widgets.slint";
+import { ImText, Pick } from "imagine-kit.slint";
+
+export struct ComicBubble { left: float, top: float, span: float, label: string }
+export global ComicDesk {
+    in-out property <bool> sheet;
+    in-out property <[ComicBubble]> bubbles;
+    in-out property <float> ratio: 0.706;
+    in-out property <string> page-label;
+    in-out property <[string]> library;
+    in-out property <[string]> frames;
+    in-out property <[string]> models;
+    in-out property <[string]> styles;
+    in-out property <string> key;
+    in-out property <string> title;
+    in-out property <string> note;
+    in-out property <string> idea;
+    in-out property <string> shot;
+    in-out property <string> line;
+    in-out property <string> progress;
+    in-out property <string> model-name;
+    in-out property <string> model-info;
+    in-out property <string> style: "Digital Manga";
+    in-out property <int> count: 6;
+    in-out property <int> per: 3;
+    in-out property <int> slot;
+    in-out property <int> stamp;
+    in-out property <int> picker;
+    in-out property <bool> script;
+    in-out property <bool> busy;
+    in-out property <bool> loading;
+    in-out property <bool> dirty;
+    in-out property <bool> ready;
+    in-out property <bool> complete;
+    in-out property <bool> can-draw;
+    in-out property <bool> drawn;
+    in-out property <image> picture;
+    callback act(string, int);
+}
+
+component Caption inherits Text {
+    color: Theme.dim;
+    font-size: 12.5px;
+    font-weight: 500;
+    overflow: elide;
+    vertical-alignment: center;
+}
+
+component Count inherits HorizontalLayout {
+    in-out property <int> n;
+    in property <int> limit;
+    height: 34px;
+    spacing: 6px;
+    Pick { text: "−"; clicked => { root.n = max(1, root.n - 1); } }
+    Text { text: root.n; color: Theme.ink; width: 28px; horizontal-alignment: center; vertical-alignment: center; }
+    Pick { text: "+"; clicked => { root.n = min(root.limit, root.n + 1); } }
+}
+
+component Entries inherits Flickable {
+    in property <[string]> rows;
+    in property <int> selected: -1;
+    callback choose(int);
+    content-height: max(self.height, root.rows.length * 46px);
+    for row[idx] in root.rows: Rectangle {
+        y: idx * 46px; height: 40px; width: root.width - 4px;
+        border-radius: 10px;
+        background: idx == root.selected ? Theme.accent.with-alpha(0.19) : (touch.has-hover ? Theme.hover : Theme.panel);
+        border-width: 1px;
+        border-color: idx == root.selected ? Theme.accent.with-alpha(0.5) : Theme.line;
+        Caption {
+            x: 12px; width: parent.width - 24px; height: parent.height;
+            text: row; color: idx == root.selected ? Theme.accent : Theme.ink;
+        }
+        touch := TouchArea { mouse-cursor: pointer; clicked => { root.choose(idx); } }
+    }
+}
+
+component Choice inherits Rectangle {
+    in property <string> title;
+    callback clicked;
+    height: 39px;
+    border-radius: 10px; border-width: 1px; border-color: Theme.line;
+    background: area.has-hover ? Theme.hover : Theme.panel;
+    Caption { x: 12px; width: parent.width - 43px; height: parent.height; text: root.title; color: Theme.ink; }
+    Caption { x: parent.width - 23px; text: "⌄"; height: parent.height; }
+    area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+export component ComicPage inherits Rectangle {
+    property <bool> fresh: ComicDesk.key == "";
+    property <bool> locked: ComicDesk.busy || ComicDesk.loading;
+    HorizontalLayout {
+        padding-left: 24px; padding-right: 24px; padding-bottom: 18px; spacing: 22px;
+        VerticalLayout {
+            width: min(266px, root.width * 0.25);
+            spacing: 10px;
+            HorizontalLayout {
+                height: 34px; spacing: 6px;
+                Caption { text: root.fresh ? UiLang.t("comic_library") : UiLang.t("comic_count"); horizontal-stretch: 1; }
+                Button { small: true; kind: "ghost"; text: "↻"; about: UiLang.t("comic_retry");
+                    enabled: !ComicDesk.loading; clicked => { ComicDesk.act("refresh", 0); } }
+            }
+            if !root.fresh: Button { kind: "ghost"; text: "‹  " + UiLang.t("comic_library");
+                enabled: !ComicDesk.loading; clicked => { ComicDesk.act("home", 0); } }
+            if root.fresh && ComicDesk.library.length == 0: Text {
+                color: Theme.faint; text: UiLang.t("comic_empty"); font-size: 13px; wrap: word-wrap;
+            }
+            Entries { vertical-stretch: 1; rows: root.fresh ? ComicDesk.library : ComicDesk.frames;
+                selected: root.fresh ? -1 : ComicDesk.slot;
+                choose(i) => { ComicDesk.act(root.fresh ? "open" : "frame", i); } }
+            Button { kind: "ghost"; enabled: !root.locked && (root.fresh || ComicDesk.ready); text: UiLang.t("comic_editor"); clicked => { ComicDesk.act("editor", 0); } }
+        }
+        Rectangle { width: 1px; background: Theme.line; }
+        VerticalLayout {
+            horizontal-stretch: 1; spacing: 10px;
+            HorizontalLayout {
+                height: 36px; spacing: 10px;
+                Text { text: root.fresh ? UiLang.t("comic_new") : ComicDesk.title;
+                    vertical-alignment: center; font-size: 24px; font-family: "Playfair Display";
+                    overflow: elide; color: Theme.ink; horizontal-stretch: 1; }
+                if !root.fresh && ComicDesk.frames.length > 0: Pick {
+                    text: ComicDesk.page-label; on: ComicDesk.sheet;
+                    clicked => { ComicDesk.act("sheet", 0); }
+                }
+                Caption { text: root.fresh ? "Imagine Comics" : ComicDesk.progress; color: Theme.accent; }
+            }
+            if root.fresh: VerticalLayout {
+                spacing: 9px; vertical-stretch: 1;
+                HorizontalLayout {
+                    height: 30px;
+                    Caption { text: UiLang.t("comic_idea"); horizontal-stretch: 1; }
+                    Pick { text: UiLang.t("comic_script"); on: ComicDesk.script; clicked => { ComicDesk.script = !ComicDesk.script; } }
+                }
+                ImText { blocked: ComicDesk.loading; vertical-stretch: 1; min-height: 78px; hint: UiLang.t("comic_hint");
+                    value: ComicDesk.idea; edit(v) => { ComicDesk.idea = v; } }
+                HorizontalLayout {
+                    spacing: 18px; height: 62px;
+                    VerticalLayout { spacing: 4px; horizontal-stretch: 1;
+                        Caption { text: UiLang.t("comic_style"); }
+                        Choice { title: ComicDesk.style; clicked => { ComicDesk.picker = 2; } }
+                    }
+                    VerticalLayout { spacing: 4px; Caption { text: UiLang.t("comic_count"); }
+                        Count { n <=> ComicDesk.count; limit: 24; } }
+                    VerticalLayout { spacing: 4px; Caption { text: UiLang.t("comic_per"); }
+                        Count { n <=> ComicDesk.per; limit: 8; } }
+                }
+            }
+            if !root.fresh && ComicDesk.frames.length > 0: HorizontalLayout {
+                vertical-stretch: 1; spacing: 16px;
+                Rectangle {
+                    min-height: 0px; preferred-height: 0px; vertical-stretch: 1; width: root.width * 0.335; background: Theme.panel;
+                    border-radius: 14px; clip: true;
+                    Image { source: ComicDesk.picture; image-fit: contain; width: parent.width; height: parent.height; }
+                    Rectangle {
+                        width: ComicDesk.sheet ? min(parent.width, parent.height * ComicDesk.ratio) : parent.width;
+                        height: ComicDesk.sheet ? self.width / max(0.01, ComicDesk.ratio) : parent.height;
+                        for b in ComicDesk.bubbles: Rectangle {
+                            x: b.left * parent.width; y: b.top * parent.height;
+                            width: min(parent.width - self.x, max(12px, parent.width * b.span));
+                            height: max(15px, bubble.preferred-height + 7px);
+                            background: #fffaf3; border-radius: 7px;
+                            bubble := Text {
+                                x: 4px; width: parent.width - 8px; text: b.label; color: #241932;
+                                horizontal-alignment: center; wrap: word-wrap; font-size: 11px;
+                            }
+                        }
+                    }
+                    if !ComicDesk.drawn: Text { text: ComicDesk.slot < 9 ? "0" + (ComicDesk.slot + 1) : "" + (ComicDesk.slot + 1); color: Theme.faint.with-alpha(0.4);
+                        font-family: "Playfair Display"; font-size: 52px;
+                        vertical-alignment: center; horizontal-alignment: center; }
+                }
+                VerticalLayout {
+                    spacing: 6px; horizontal-stretch: 1;
+                    Caption { text: UiLang.t("comic_shot"); }
+                    ImText { blocked: root.locked || !ComicDesk.ready; value: ComicDesk.shot; stamp: ComicDesk.stamp; vertical-stretch: 2;
+                        edit(v) => { ComicDesk.shot = v; ComicDesk.dirty = true; } }
+                    Caption { text: UiLang.t("comic_line"); }
+                    ImText { blocked: root.locked || !ComicDesk.ready; value: ComicDesk.line; stamp: ComicDesk.stamp; vertical-stretch: 1; min-height: 51px;
+                        edit(v) => { ComicDesk.line = v; ComicDesk.dirty = true; } }
+                }
+            }
+            if !root.fresh && ComicDesk.frames.length == 0: Rectangle { vertical-stretch: 1;
+                Text { text: ComicDesk.busy ? UiLang.t("comic_planning") + "…" : ComicDesk.note;
+                    color: Theme.dim; font-size: 19px; horizontal-alignment: center; vertical-alignment: center; wrap: word-wrap; }
+            }
+            if root.fresh || ComicDesk.ready: VerticalLayout {
+                height: 66px; spacing: 5px;
+                Caption { text: UiLang.t("comic_model") + "   ·   " + ComicDesk.model-info; }
+                Choice { title: ComicDesk.model-name == "" ? UiLang.t("comic_later") : ComicDesk.model-name;
+                    clicked => { if (!root.locked) { ComicDesk.picker = 1; } } }
+            }
+            if ComicDesk.note != "": Text { text: ComicDesk.note; color: Theme.accent; font-size: 13px; wrap: word-wrap; }
+            HorizontalLayout {
+                height: 40px; alignment: end; spacing: 8px;
+                if ComicDesk.dirty: Button { kind: "ghost"; enabled: !root.locked; text: UiLang.t("comic_discard");
+                    clicked => { ComicDesk.act("discard", 0); } }
+                if root.fresh: Button { text: UiLang.t("comic_plan"); enabled: !root.locked && ComicDesk.idea != "";
+                    clicked => { ComicDesk.act("create", 0); } }
+                if !root.fresh && ComicDesk.busy: Button { text: UiLang.t("comic_stop"); kind: "ghost";
+                    clicked => { ComicDesk.act("stop", 0); } }
+                if !root.fresh && !ComicDesk.busy && !ComicDesk.ready: Button {
+                    enabled: !root.locked; text: UiLang.t("comic_continue"); clicked => { ComicDesk.act("continue", 0); } }
+                if !root.fresh && !ComicDesk.busy && ComicDesk.ready: Button {
+                    kind: "ghost"; text: UiLang.t("comic_save"); enabled: !root.locked && ComicDesk.dirty;
+                    clicked => { ComicDesk.act("save", 0); } }
+                if !root.fresh && !ComicDesk.busy && ComicDesk.ready: Button {
+                    kind: ComicDesk.complete ? "primary" : "ghost"; text: UiLang.t(ComicDesk.drawn ? "comic_again" : "comic_one");
+                    enabled: !root.locked && ComicDesk.can-draw && !ComicDesk.dirty; clicked => { ComicDesk.act("one", 0); } }
+                if !root.fresh && !ComicDesk.busy && ComicDesk.ready && !ComicDesk.complete: Button {
+                    text: UiLang.t("comic_render"); enabled: !root.locked && ComicDesk.can-draw && !ComicDesk.dirty;
+                    clicked => { ComicDesk.act("render", 0); } }
+            }
+        }
+    }
+    if ComicDesk.picker > 0: Rectangle {
+        background: #0a0917ab;
+        TouchArea { clicked => { ComicDesk.picker = 0; } }
+        Rectangle {
+            width: min(640px, root.width * 0.85); height: root.height * 0.85;
+            background: Theme.bg; border-radius: 16px; border-color: Theme.line; border-width: 1px;
+            VerticalLayout {
+                spacing: 12px; padding: 18px;
+                HorizontalLayout {
+                    height: 32px;
+                    Caption { text: UiLang.t(ComicDesk.picker == 1 ? "comic_model" : "comic_style"); horizontal-stretch: 1; }
+                    Pick { text: "×"; clicked => { ComicDesk.picker = 0; } }
+                }
+                Entries { vertical-stretch: 1; rows: ComicDesk.picker == 1 ? ComicDesk.models : ComicDesk.styles;
+                    choose(i) => { ComicDesk.act(ComicDesk.picker == 1 ? "model" : "style", i); ComicDesk.picker = 0; } }
+            }
+        }
+    }
+}

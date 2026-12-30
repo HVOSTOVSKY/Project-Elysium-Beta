@@ -13,6 +13,8 @@ use crate::{AppWindow, ImLora, ImModel, ImTech, ImThumb, imagine_civitai, model,
 
 #[path = "imagine_bundles.rs"]
 mod bundles;
+#[path = "imagine_comics.rs"]
+mod comics;
 
 pub(crate) type Pixels = SharedPixelBuffer<Rgba8Pixel>;
 
@@ -72,6 +74,7 @@ pub fn wire(app: &AppWindow, client: Client) {
         ..Default::default()
     }));
     imagine_civitai::wire(app, client.clone());
+    comics::wire(app, client.clone());
     app.set_im_engine(s("imagine"));
     app.set_im_status(s(
         "Опиши изображение и выбери модель. Для генерации может понадобиться освободить видеопамять.",
@@ -97,6 +100,11 @@ pub fn opened(app: &AppWindow, client: &Client) {
 fn act(app: &AppWindow, client: &Client, st: &Rc<RefCell<State>>, what: &str, arg: &str, num: f32) {
     match what {
         "comics" => {
+            app.set_im_tab(6);
+            comics::opened(app);
+        }
+        "comic-editor" => {
+            let key = arg.to_owned();
             let home = crate::profile::root();
             let Some(script) = crate::profile::plugin_file("imagegen/comics/launch.py") else {
                 return app.set_im_status(s(crate::labels::t("comics_missing")));
@@ -109,6 +117,7 @@ fn act(app: &AppWindow, client: &Client, st: &Rc<RefCell<State>>, what: &str, ar
                 let status = std::process::Command::new(python)
                     .args(["-I", "-B"])
                     .arg(script)
+                    .env("ELY_COMIC_BOOK", key)
                     .current_dir(home)
                     .status();
                 if !matches!(status, Ok(code) if code.success()) {
@@ -131,6 +140,7 @@ fn act(app: &AppWindow, client: &Client, st: &Rc<RefCell<State>>, what: &str, ar
                 }
                 2..=4 => imagine_civitai::tab_opened(app, client, num as i32),
                 5 => load_techs(app, client),
+                6 => comics::opened(app),
                 _ => {}
             }
         }

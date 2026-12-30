@@ -1,0 +1,312 @@
+"""Shared storyboard projects. Clients address books and shots, never server paths."""
+
+from __future__ import annotations
+
+import base64
+import io
+import logging
+import re
+import secrets
+import threading
+import time
+from pathlib import Path
+
+from ely.core.creative import creative
+
+from ..style_ref import family
+from . import batch, story
+from .book import STYLES, Store, W, height, item, panels, record, request
+from .planning import series, validate
+
+_KEY = re.compile("[a-f0-9]{14}")
+_LOG = logging.getLogger("ely.comics")
+
+
+def _root(studio):
+    root = Path(studio.ctx.cfg.paths.home) / "comics"
+    if root.is_symlink():
+        raise ValueError("Проверьте каталог комиксов")
+    return root
+
+
+def _store(root, key):
+    if not isinstance(key, str) or not _KEY.fullmatch(key):
+        raise ValueError("Неизвестная книга")
+    directory = root / key
+    if any(p.is_symlink() for p in (directory, directory / "book.json", directory / "assets",
+                                     directory / "history", directory / ".lock")):
+        raise ValueError("В каталоге книги обнаружена ссылка")
+    return Store(directory)
+
+
+def _read(store):
+    try:
+        book = store.read()
+        if book.get("space", {}).get("version") != 1:
+            raise ValueError
+        return book
+    except (OSError, ValueError, TypeError, AttributeError, KeyError) as error:
+        raise ValueError("Не удалось открыть раскадровку") from error
+
+
+def _models(studio):
+    return [{"name": m.name, "title": m.title or m.name, "base": m.base,
+             "scene": family(m.base) == "moss"} for m in studio.registry.models()]
+
+
+def _choose(studio, name):
+    if name == "":
+        return ""
+    if not isinstance(name, str) or sum(row["name"] == name for row in _models(studio)) != 1:
+        raise ValueError("Выбранной модели больше нет. Обновите список моделей.")
+    return name
+
+
+def _shelf(studio, root):
+    books = []
+    if root.is_dir():
+        for path in root.iterdir():
+            if not _KEY.fullmatch(path.name):
+                continue
+            try:
+                store = _store(root, path.name)
+                b = _read(store)
+                books.append({"key": path.name, "title": str(b["title"])[:120],
+                              "count": b["space"]["count"], "updated": store.path.stat().st_mtime})
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+    books.sort(key=lambda row: row["updated"], reverse=True)
+    return {"books": books, "models": _models(studio), "styles": list(STYLES)[:8]}
+
+
+def _number(value, lo, hi):
+    if type(value) is not int or not lo <= value <= hi:
+        raise ValueError(f"Выберите число от {lo} до {hi}")
+    return value
+
+
+def _shots(book):
+    for page_idx, page in enumerate(book["pages"], 1):
+        for p in page:
+            if p["kind"] == "panel":
+                text = next((d for d in page if d.get("owner") == p["id"] and d["kind"] in
+                             ("bubble", "caption", "thought", "sfx")), None)
+                yield page_idx, page, p, text
+
+
+def _view(key, book, job):
+    meta = book["space"]
+    frames = [{"page": page, "shot": p["shot"], "line": text["text"] if text else "",
+               "ready": bool(p["src"]), "id": p["id"], "model": (p["history"] or [{}])[-1].get("model", "")}
+              for page, _, p, text in _shots(book)]
+    busy = bool(job and "finished" not in job)
+    note = job.get("text", "") if job else ""
+    if job and job.get("state") == "ошибка" and job.get("phase") != "plan":
+        note = "Не удалось нарисовать кадр. Проверьте модель и журнал Imagine. Готовые кадры сохранены."
+    if job and job.get("state") == "остановлено":
+        note = "Остановлено. Можно продолжить с сохранённого кадра."
+    return {"key": key, "rev": book["rev"], "title": book["title"], "style": book["style"],
+            "model": book["model"], "count": meta["count"], "per": meta["per"], "planned": len(frames),
+            "busy": busy, "phase": job.get("phase", "render") if busy else "", "note": note,
+            "frames": frames, "done": sum(1 for f in frames if f["ready"])}
+
+
+def _picture(store, path, size):
+    from PIL import Image
+    if not re.fullmatch(r"assets/[0-9a-f]{32}\.(?:png|jpeg|webp)", path) or (store.root / path).is_symlink():
+        raise ValueError("Нет изображения кадра")
+    with Image.open(store.asset(path), formats=["PNG", "JPEG", "WEBP"]) as image:
+        if image.width * image.height > 50_000_000:
+            raise ValueError("Слишком большое изображение")
+        image.thumbnail(size)
+        return image.convert("RGB")
+
+
+def _preview(store, book, slot, sheet):
+    from PIL import Image, ImageOps
+    rows = list(_shots(book))
+    page, _, panel, _ = rows[_number(slot, 0, len(rows)-1)]
+    bubbles = []
+    if sheet:
+        h = height(book)
+        image = Image.new("RGB", (W//2, h//2), "#fffaf4")
+        for number, _, p, text in rows:
+            if number != page or p["hidden"]:
+                continue
+            x, y, w, span = (int(p[k]) for k in ("x", "y", "w", "h"))
+            if not (0 <= x < W and 0 <= y < h and 2 <= w <= W and 2 <= span <= h):
+                raise ValueError("Проверьте размеры кадра")
+            size = (w//2, span//2)
+            if p["src"]:
+                shot = ImageOps.fit(_picture(store, p["src"], image.size), size)
+            else:
+                shot = Image.new("RGB", size, "#39324d")
+            image.paste(shot, (x//2, y//2))
+            if text and not text.get("hidden"):
+                bubbles.append({"x": (x+20)/W, "y": (y+20)/h,
+                                "w": max(1, min(w-40, 520))/W, "line": text["text"][:400]})
+    else:
+        image = _picture(store, panel["src"], (900, 900))
+    stream = io.BytesIO()
+    image.save(stream, "JPEG", quality=87)
+    return {"jpeg": base64.b64encode(stream.getvalue()).decode("ascii"), "bubbles": bubbles}
+
+
+def _plan(studio, store, book):
+    job, stop = "plan-" + secrets.token_hex(12), threading.Event()
+    meta = book["space"]
+    options = {"action": "comic_plan", "idea": book["idea"], "count": meta["count"],
+               "style": book["style"], "per": meta["per"], "script": meta["script"]}
+
+    def checkpoint(plan):
+        pages = story.board(plan, book["style"], meta["per"], direct=False)
+        for panel in panels(pages):
+            for actor in panel["actors"].split(","):
+                if name := actor.strip():
+                    pages["cast"].setdefault(name, {"desc": name, "refs": [], "lora": ""})
+        for field in ("pages", "cast", "title", "place", "direction"):
+            book[field] = pages[field]
+        if len(plan["panels"]) == meta["count"]:
+            meta.pop("plan", None)
+        store.save(book)
+
+    def finish(state, note=""):
+        with studio._jobs_lock:
+            studio._jobs[job].update(state=state, text=note, finished=time.time())
+            studio._comic_stops.pop(job, None)
+
+    def run():
+        try:
+            series(lambda data: story.handle(studio, data), options, plan=meta["plan"],
+                   saved=checkpoint, stop=stop)
+            finish("остановлено" if stop.is_set() else "готово")
+        except Exception as exc:
+            _LOG.warning("Storyboard interrupted (%s)", type(exc).__name__)
+            if "времени" in str(exc):
+                finish("ошибка", "Модели не хватило времени. Черновик сохранён, можно продолжить.")
+            else:
+                finish("ошибка", "Раскадровка прервана. Проверьте модель Элизы и версию книги.")
+
+    studio._jobs[job] = {"at": time.time(), "state": "идёт", "scope": "", "phase": "plan", "text": ""}
+    studio._comic_stops[job] = stop
+    try:
+        creative.submit(job, "imagine", "", run, lambda: finish("остановлено"))
+    except (RuntimeError, ValueError) as error:
+        finish("ошибка", "Очередь занята. Попробуйте продолжить позже.")
+        _LOG.warning("Storyboard not scheduled (%s)", type(error).__name__)
+    return job
+
+
+def _edit(book, data):
+    shots = list(_shots(book))
+    _, page, p, text = shots[_number(data.get("slot"), 0, len(shots)-1)]
+    if "shot" in data:
+        shot = data["shot"]
+        validate(shot)
+        if len(shot) > 4000:
+            raise ValueError("Сократите описание кадра до 4000 знаков")
+        p["shot"] = shot.strip()
+    if "line" in data:
+        line = data["line"]
+        if not isinstance(line, str) or len(line) > 400:
+            raise ValueError("Сократите реплику до 400 знаков")
+        if text and not line.strip():
+            page.remove(text)
+        elif text:
+            text["text"] = line.strip()
+        elif line.strip():
+            page.append(item("bubble", p["x"]+25, p["y"]+24, min(432, p["w"]-44),
+                             min(164, p["h"]-40), text=line.strip(), owner=p["id"]))
+
+
+def _render(studio, store, book, slot):
+    all_shots = list(panels(book))
+    targets = [p for p in all_shots if not p["src"] and not p["hidden"]] if slot is None else [
+        all_shots[_number(slot, 0, len(all_shots)-1)]]
+    if not targets:
+        raise ValueError("Все кадры готовы. Выберите один для перерисовки.")
+    name = _choose(studio, book["model"])
+    if not name:
+        raise ValueError("Выберите установленную модель для рисунков")
+    scene = any(m["scene"] and m["name"] == name for m in _models(studio))
+    queued = {p["id"]: idx for idx, p in enumerate(targets)}
+    frames = []
+    for p in targets:
+        if not p["shot"].strip():
+            raise ValueError("Заполните описание кадра")
+        p["mode"] = "scene" if scene else "none"
+        opts = request(book, p, store, queued)
+        if p["src"]:
+            opts["seed"] = secrets.randbelow(2**30) + 1
+        frames.append(opts)
+
+    def on_frame(index, path):
+        p = targets[index]
+        record(store, p, path, frames[index])
+        p["seed"] = frames[index]["seed"]
+        store.save(book)
+
+    return batch.submit(studio, {"action": "comic_batch", "frames": frames}, on_frame=on_frame)["job"]
+
+
+def handle(studio, data):
+    op = data.get("op")
+    root = _root(studio)
+    if op == "shelf":
+        return _shelf(studio, root)
+    if op in ("preview", "sheet"):
+        store = _store(root, data.get("key"))
+        return _preview(store, _read(store), data.get("slot"), op == "sheet")
+    with studio._comic_lock:
+        if studio._studio_closed:
+            raise ValueError("Студия закрыта")
+        if op == "create":
+            idea = data.get("idea")
+            validate(idea)
+            count = _number(data.get("count", 6), 1, 24)
+            per = _number(data.get("per", 3), 1, 8)
+            style = data.get("style", "Digital Manga")
+            if not isinstance(style, str) or style not in STYLES:
+                raise ValueError("Выберите стиль")
+            key = secrets.token_hex(7)
+            store = _store(root, key)
+            book = story.board({"panels": [{"shot": ""}]}, style, per, direct=False)
+            book.update(pages=[[]], title=idea.strip()[:72], idea=idea.strip(),
+                        model=_choose(studio, data.get("model", "")),
+                        space={"version": 1, "count": count, "per": per,
+                               "script": data.get("script") is True, "plan": {"panels": []}})
+            store.save(book)
+        else:
+            key = data.get("key")
+            store = _store(root, key)
+            book = _read(store)
+        with studio._jobs_lock:
+            ident = studio._comic_books.get(key)
+            job = studio._jobs.get(ident, {})
+            busy = bool(job and "finished" not in job)
+            if op == "stop" and busy:
+                batch.submit(studio, {"action": "comic_stop", "job": ident})
+            if op in ("open", "stop"):
+                return _view(key, _read(store), job)
+            if busy:
+                raise ValueError("Дождитесь завершения или остановите задачу")
+            if op != "create" and (type(data.get("rev")) is not int or data["rev"] != book["rev"]):
+                raise ValueError("Книга изменилась. Откройте её снова.")
+            if op in ("continue", "create") and "plan" in book["space"]:
+                studio._comic_books[key] = _plan(studio, store, book)
+            elif op in ("save", "render") and "plan" not in book["space"]:
+                model = _choose(studio, data.get("model", book["model"]))
+                if op == "save" and ("shot" in data or "line" in data):
+                    _edit(book, data)
+                if op == "render" and model != book["model"]:
+                    raise ValueError("Сначала сохраните выбранную модель")
+                if op == "save":
+                    book["model"] = model
+                    store.save(book)
+                if op == "render":
+                    studio._comic_books[key] = _render(studio, store, book, data.get("slot"))
+                else:
+                    studio._comic_books.pop(key, None)
+            else:
+                raise ValueError("Проверьте этап работы над книгой")
+            return _view(key, _read(store), studio._jobs.get(studio._comic_books.get(key), {}))

@@ -6,7 +6,16 @@
 
 ## Start a chapter
 
-Choose the desktop workstation and Imagine. Add `--channels workstation --add imagine` to the install options for your profile. Review the plan and use `--fetch` to obtain missing dependencies. The editor needs PySide6 and Pillow. Image generation requires a compatible ComfyUI setup and model weights. Open **Imagine → Comics and manga**. The window connects to the current workstation session.
+Add `--channels workstation --add imagine` to your installation options. Review the plan and use `--fetch` to get missing dependencies. Eliza needs a language model to plan the story, Pillow for previews and a working ComfyUI setup with compatible weights to draw.
+
+1. Open **Imagine → Comics** on the desktop or in the owner's Telegram Mini App. Enter an idea, or paste a script and choose to keep the scenes and dialogue in order. Choose a style, 1–24 panels and 1–8 panels per page.
+2. Select **Plan story**. The service saves up to three panels at a time. If the model times out on a group, it retries one panel at a time. Open **My books → Resume planning** to finish an interrupted draft. You can close the Mini App while the service works.
+3. Select a panel, edit its description or dialogue and save. Choose an installed model now or before planning. MOSS can use previous drawings as references. Other models get character and setting descriptions. Try one panel, then draw the remaining ones. Select the page number to preview the layout with dialogue.
+4. If you edited the same book elsewhere, copy any unsaved text before discarding local changes to reload the saved version.
+
+## Layers and export
+
+Use **Layers and export** on the desktop for the PySide6 editor, existing standalone books and final lettering. The inline shelf lists books created in the two integrated clients.
 
 1. Choose **New**. Ask Eliza to plan an idea or script with your selected language model, or select **Manual storyboard** and turn off automatic drawing. You can lay out imported artwork without a language model.
 2. Paste one panel per line. The fields are shot, dialogue, comma-separated cast and a visible change. English shot descriptions avoid an extra translation step. Dialogue is a separate layer.

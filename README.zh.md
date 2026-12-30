@@ -100,7 +100,7 @@
 
 ### [Imagine Comics](docs/imagine-comics.zh.md)
 
-在桌面工作室里，Eliza 可以把故事梗概拆成分镜。你可以调整构图、阅读方向和对白。用 `cup=broken` 记录杯子破碎，后续画格会沿用这个状态。支持单独重画一格，导出 PDF 或 CBZ 阅读，也可以用 ZIP 保留图层继续编辑。
+在桌面端或所有者的 Telegram Mini App 中打开 **Imagine → 漫画**，Eliza 会根据创意分批编写分镜。你可以修改对白，选择已安装的图像模型，先试画一格，再画其余部分。两个客户端共用同一本作品。桌面端的**图层与导出**支持调整排版和阅读顺序，导出 PDF、CBZ 或保留图层的 ZIP。
 
 <a name="irida"></a>
 

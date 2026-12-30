@@ -1,6 +1,8 @@
 """Edit pages and individual layers in Imagine Comics."""
 import copy
 import logging
+import os
+import re
 import secrets
 import stat
 from pathlib import Path
@@ -162,7 +164,13 @@ class Editor(QMainWindow, Workshop):
         for key, fn in [("Ctrl+S", self.apply), ("Ctrl+Z", self.undo), ("Ctrl+Shift+Z", lambda: self.undo(True))]:
             QShortcut(QKeySequence(key), self, activated=lambda f=fn: self.guard(f) if not self.waiting else None)
         self.page = 0
-        recent = _latest_book(self.home)
+        selected = os.environ.get("ELY_COMIC_BOOK", "")
+        if re.fullmatch("[0-9a-f]{14}", selected):
+            recent = self.home / selected
+            if recent.is_symlink() or (recent / "book.json").is_symlink():
+                raise ValueError("Недоступная книга")
+        else:
+            recent = _latest_book(self.home)
         self.db = Store(self.home / secrets.token_hex(7))
         self.book = board({"title": tr("Новая глава"), "panels": [{"shot": ""} for _ in range(3)]})
         self.selected = self.first()
@@ -312,7 +320,8 @@ class Editor(QMainWindow, Workshop):
         def ready(data):
             current = self.model.currentText()
             self.model.clear()
-            self.model.addItems([tr("Авто")] + [m["title"] for m in data["models"]])
+            self.model_bases = {m["name"]: m["base"] for m in data["models"]}
+            self.model.addItems([tr("Авто"), *self.model_bases])
             self.model.setCurrentText(current)
             self.status.setText(tr("Модели загружены"))
         self.async_call(tr("Читаю каталог…"), lambda: api("catalog"), ready)

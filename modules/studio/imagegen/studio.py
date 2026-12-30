@@ -38,6 +38,8 @@ class StudioMixin(ShopMixin, Plugin):
         self._study_lock = threading.Lock()
         self._jobs: dict[str, dict] = {}
         self._jobs_lock = threading.RLock()
+        self._comic_lock = threading.RLock()
+        self._comic_books: dict[str, str] = {}
         self._comic_stops: dict[str, threading.Event] = {}
         self._studio_stop = threading.Event()
 
@@ -144,6 +146,9 @@ class StudioMixin(ShopMixin, Plugin):
             if current_role() != "admin" or self._guest_scope(data):
                 return {"error": "Imagine Comics requires the local workstation."}
             try:
+                if action == "comic_space":
+                    from .comics.space import handle as workspace
+                    return workspace(self, data)
                 if action in ("comic_batch", "comic_stop", "comic_train"):
                     return submit(self, data)
                 if action in ("comic_plan", "comic_review"):
