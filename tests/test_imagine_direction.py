@@ -104,3 +104,60 @@ def test_assistant_keeps_valid_description_and_corrects_empty_camera_reply():
     text, _ = ImagegenPlugin._write_prompt(image, "Mina waits for the last tram, ticket in hand", "natural", "")
     assert "paper ticket" in text and "platform" in text and len(calls) == 2
     assert calls[1][1]["deadline"] == calls[0][1]["deadline"]
+
+
+@pytest.mark.parametrize("shot", [
+    "Close-up of the paper ticket. Gloved fingers crease the corner as the doors close.",
+    "Крупный план рук. Рука в красной перчатке сжимает бумажный билет.",
+])
+def test_hands_detail_does_not_summon_a_face_or_an_entire_set(shot):
+    b = story.board({"cast": "Mina | adult, hazel eyes, black hair, red gloves.",
+                     "place": "Full view of a tram depot.",
+                     "panels": [{"shot": shot, "actors": "Mina"}]}, style="Digital Manga")
+    p = next(book.panels(b))
+    p["mode"] = "none"
+    b["cast"]["Mina"]["lora"] = "glove:0.25"
+    before = deepcopy(b)
+    result = book.request(b, p)
+    text = result["prompt"]
+    assert shot in text and "gloves" in text and "digital manga" in text
+    assert all(word not in text for word in ("eye", "hair", "depot", ".. "))
+    assert result["loras"] == "glove:0.25" and result["seed"] == p["seed"]
+    assert b == before
+
+
+@pytest.mark.parametrize("shot", [
+    "Close-up of her face, a hand resting against her cheek.",
+    "Крупный план. Девушка касается рукой щеки, её глаза полны слёз.",
+    "A wide shot of a passenger with a ticket in her hand.",
+])
+def test_portrait_and_establishing_views_keep_character_and_place(shot):
+    b = story.board({"cast": "Mina | adult, hazel eyes, red gloves", "place": "Tram depot",
+                     "panels": [{"shot": shot, "actors": "Mina"}]}, style="Digital Manga")
+    text = book.request(b, next(book.panels(b)))["prompt"]
+    assert "hazel eyes" in text and "expressive eyes" in text and "Tram depot" in text
+
+
+def test_empty_background_has_no_automatic_portrait_features():
+    b = story.board({"panels": [{"shot": "Evening light across abandoned rails."}]}, style="Manhwa")
+    p = next(book.panels(b))
+    p.update(backdrop=True, original_shot=p["shot"])
+    text = book.request(b, p)["prompt"]
+    assert "abandoned rails" in text and "manhwa" in text and "facial" not in text
+
+
+def test_detail_keeps_the_original_context_for_moderation(monkeypatch):
+    from ely.core import refusal
+
+    b = story.board({"place": "Station clock", "cast": "Mina | hazel eyes, red gloves",
+                     "panels": [{"shot": "Insert shot of two gloved hands.", "actors": "Mina"}]})
+    monkeypatch.setattr(refusal, "minor_in_art", lambda text: "flag" if "Station clock" in text else "")
+    text = book.request(b, next(book.panels(b)))["prompt"]
+    assert "Station clock" in text and "hazel eyes" in text
+
+
+def test_tight_crop_retains_the_gloves_and_does_not_require_a_location():
+    b = story.board({"cast": "Mina | hazel eyes, leather gloves", "place": None,
+                     "panels": [{"shot": "Insert shot of two gloved hands.", "actors": "Mina"}]})
+    text = book.request(b, next(book.panels(b)))["prompt"]
+    assert "leather gloves" in text and "eyes" not in text

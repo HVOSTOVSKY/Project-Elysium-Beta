@@ -81,7 +81,10 @@ without the dialogue, previous panels or change log. For scenery use a visible e
 Example of structure only: "Low angle at the tram stop. Mina lunges from the platform,
 reaching for a paper ticket caught in the closing doors. Wet rails reflect the red tail lights."
 Keep only permanent identifying features in cast. Describe the CURRENT appearance in each shot.
-Only include people the story actually needs. Do not invent ages for offscreen characters.
+Only describe people visible in this panel. Describe props by appearance, omit absent owners.
+For a single person at a mirror describe one subject and their matching reflection.
+In hand or prop inserts describe just the visible detail, material and light, without portrait cues.
+Do not invent ages for offscreen characters.
 Use change for lasting state across panels, never as a substitute for the scene.
 Dialogue must sound spoken. Do not mix languages within a sentence except supplied names,
 brands or deliberate quotations. Leave silent beats empty. Do not reuse the example scene."""

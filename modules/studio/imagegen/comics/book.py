@@ -1,6 +1,7 @@
 """Manage a portable comic project, assets, revisions and panel continuity."""
 import hashlib
 import json
+import re
 import secrets
 import shutil
 import tempfile
@@ -165,6 +166,22 @@ def memory(book, panel):
     return ", ".join(f"{k}: {v}" if v else k for k, v in state.items())
 
 
+_CLOSE = re.compile(r"^(?:(?:extreme |tight )?close[- ]?up|insert(?: shot)?|macro(?: shot)?|(?:сверх)?крупный план|деталь)\b", re.I)
+_HANDS = re.compile(r"\b(?:hands?|fingers?|thumbs?|wrists?|palms?|sleeves?|gloves?|кулак\w*|рук\w*|ладон\w*|пальц\w*|кист[ьи]|перчатк\w*)\b", re.I)
+_PORTRAIT = re.compile(
+    r"\b(?:face[sd]?|facial|portrait|eyes?|eyebrows?|eyelids?|freckles?|hair|head|lips?|mouth|"
+    r"nose|cheeks?|chin|jaw|smil\w*|gaze|лиц[аоеу]|портрет\w*|глаз\w*|щёк\w*|щек\w*|губ\w*|"
+    r"волос\w*|улыб\w*|взгляд\w*|веснуш\w*)\b", re.I)
+
+
+def _without_portrait(text):
+    return ", ".join(part.strip() for part in text.split(",") if not _PORTRAIT.search(part))
+
+
+def _panel_text(*parts):
+    return ". ".join(part.strip().removesuffix(".") for part in parts if part and part.strip())
+
+
 def request(book, panel, store=None, queued=None):
     queued = queued or {}
     anchors = []
@@ -233,9 +250,19 @@ def request(book, panel, store=None, queued=None):
     state = "" if separate else memory(book, panel)
     if state and state in shot:
         state = ""
-    prompt = ". ".join(filter(None, [shot, *desc, setting, state,
-                                      STYLES[book["style"]], book["look"],
-                                      "single panel, no lettering, no speech bubbles, no borders"]))
+    style = STYLES[book["style"]]
+    if panel.get("backdrop"):
+        style = _without_portrait(style)
+    elif not separate and _CLOSE.match(shot.strip()) and _HANDS.search(shot) and not _PORTRAIT.search(shot):
+        from ely.core.refusal import minor_in_art
+
+        # Never remove context needed by the batch safety check.
+        if not minor_in_art(_panel_text(shot, *desc, setting, state, style, book["look"])):
+            desc = [_without_portrait(card) for card in desc]
+            style = _without_portrait(style)
+            setting = "tight crop around the hands, softly blurred background"
+    prompt = _panel_text(shot, *desc, setting, state, style, book["look"],
+                         "single panel, no lettering, no speech bubbles, no borders")
     opts = {"prompt": prompt, "model": book["model"], "seed": panel["seed"],
                 "width": round(24 * ratio**.5)*32, "height": round(24 / ratio**.5)*32,
                 "loras": ", ".join(filter(None, loras))}
