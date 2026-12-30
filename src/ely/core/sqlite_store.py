@@ -215,10 +215,11 @@ class SQLiteConnection:
 
     @contextlib.contextmanager
     def transaction(self, label: str = ""):
-
+        """Keep failed nested writes out of a caller that catches the error and commits."""
         finish = self.open_hold(label)
         try:
-            yield self
+            with self.savepoint() if self._hold > 1 else contextlib.nullcontext():
+                yield self
         except BaseException:
             finish(False)
             raise
@@ -239,8 +240,10 @@ class SQLiteConnection:
                 yield self
             except BaseException:
                 self._rollbacks += 1
-                self._conn.execute(f"ROLLBACK TO {name}")
-                self._conn.execute(f"RELEASE {name}")
+                # SQLite can roll back the entire transaction, removing all savepoints.
+                if self._conn.in_transaction:
+                    self._conn.execute(f"ROLLBACK TO {name}")
+                    self._conn.execute(f"RELEASE {name}")
                 raise
             else:
                 self._conn.execute(f"RELEASE {name}")
