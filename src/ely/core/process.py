@@ -14,6 +14,40 @@ from threading import Event
 _cancel: ContextVar[Event | None] = ContextVar('process_cancel', default=None)
 
 
+def worker_environment(interpreter: str | Path | None) -> dict[str, str]:
+    """Avoid importing the launcher's packages into a separate Python process."""
+    env = dict(os.environ)
+    env.pop("PYTHONPATH", None)
+    if interpreter is not None:
+        # Resolving the executable symlink would select the base interpreter.
+        folder = Path(interpreter).absolute().parent
+        env.pop("PYTHONHOME", None)
+        env.pop("__PYVENV_LAUNCHER__", None)
+        env["VIRTUAL_ENV"] = str(folder.parent)
+        env["PATH"] = os.pathsep.join(filter(None, (str(folder), env.get("PATH", os.defpath))))
+    return env
+
+
+def local_script_environment(args: list[str] | None, index: int, cwd: str) -> dict[str, str]:
+    """Activate only an explicitly named virtual environment beside main.py."""
+    if not args or not 0 < index < len(args):
+        return dict(os.environ)
+    base = Path(cwd or ".")
+    python = base / args[0]
+    script = base / args[index]
+    root = python.parent.parent
+    binaries = ("Scripts/python.exe",) if os.name == "nt" else ("bin/python", "bin/python3")
+    if (root.name in {"venv", ".venv"} and script.name == "main.py"
+            and python in (root / name for name in binaries)
+            and (root / "pyvenv.cfg").is_file() and python.is_file() and script.is_file()):
+        try:
+            if root.parent.samefile(script.parent):
+                return worker_environment(python)
+        except OSError:
+            pass
+    return dict(os.environ)
+
+
 @contextmanager
 def cancellation(event):
     token = _cancel.set(event)

@@ -284,15 +284,9 @@ def _run_once(request, comfy_root: str, models_root: ModelRoots, out_dir: str,
             "cpu": cpu,
         }, ensure_ascii=False, default=str), encoding="utf-8")
 
-        env = dict(os.environ)
-        env.pop("PYTHONPATH", None)
-        if interpreter:
-            # Keep nested commands in the chosen venv, including when python is a symlink.
-            bin_dir = Path(interpreter).parent
-            env.pop("PYTHONHOME", None)
-            env.pop("__PYVENV_LAUNCHER__", None)
-            env["VIRTUAL_ENV"] = str(bin_dir.parent)
-            env["PATH"] = os.pathsep.join(filter(None, (str(bin_dir), env.get("PATH", os.defpath))))
+        from ely.core.process import worker_environment
+
+        env = worker_environment(interpreter)
         # Keep the log protocol independent of the launching terminal and native libraries.
         env["PYTHONIOENCODING"] = "utf-8:backslashreplace"
 

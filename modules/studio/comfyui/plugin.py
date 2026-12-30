@@ -26,6 +26,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple, TypeGuard
 from ely import hardware
 from ely.core import quiet
 from ely.core.creative import local_art
+from ely.core.process import local_script_environment
 from ely.core.refusal import CHILD_ART, minor_in_art
 from ely.core.scope import current_scope
 from ely.core.vram import managed_models
@@ -317,10 +318,13 @@ class ComfyPlugin(Plugin):
             with self.logfile.open("a", encoding="utf-8") as fh:
                 fh.write(f"\n=== запуск {time.strftime('%d.%m %H:%M:%S')} ===\n")
                 fh.flush()
+                args = self._launch_argv()
+                env = local_script_environment(args, self._script_index(args) if args else 0, self.workdir)
+                env["PYTHONUNBUFFERED"] = "1"
                 self.proc = subprocess.Popen(
                     self.command, shell=isinstance(self.command, str), cwd=self.workdir or None,
                     stdout=fh, stderr=subprocess.STDOUT, start_new_session=os.name == "posix",
-                    env={**os.environ, "PYTHONUNBUFFERED": "1"})
+                    env=env)
         except (ValueError, OSError) as exc:
             return False, f"Не удалось запустить ComfyUI: {exc}"
 
