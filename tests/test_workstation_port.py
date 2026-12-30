@@ -1810,6 +1810,22 @@ def test_owner_resumes_telegram_game_on_desktop(tmp_path, monkeypatch):
             panel("act", {"party": key, "action": "work"})
         assert web.telegram_g_state(other, {"party": key}).get("error")
         assert len(web.telegram_g_parties(owner, {})["parties"]) == 1
+        db = web._gm().db
+        where = "WHERE scope='telegram:72' AND campaign='bay'"
+        saved = db.execute("SELECT world FROM gm_campaign " + where).fetchone()[0]
+        with db.transaction():
+            db.execute("UPDATE gm_campaign SET world='{' " + where)
+        denied = {p["key"]: p for p in panel("parties")["parties"]}
+        assert set(denied) == {key, "bay"}
+        assert denied[key]["unavailable"] is True and "unavailable" not in denied["bay"]
+        assert denied[key]["title"] == "Telegram · bay"
+        assert web.telegram_g_parties(owner, {})["parties"][0]["unavailable"] is True
+        assert "unavailable" not in web.telegram_g_parties(other, {})["parties"][0]
+        with db.transaction():
+            db.execute("UPDATE gm_campaign SET world=? " + where, (saved,))
+        restored = {p["key"]: p for p in panel("parties")["parties"]}
+        assert "unavailable" not in restored[key]
+
         panel("act", {"party": key, "revision": 1, "action": "mirror", "on": True})
         panel("say", dict(move, revision=2))
         assert len(sent) == 1 and sent[0][0] == 72

@@ -7,6 +7,14 @@ use std::{
     path::Path,
 };
 
+#[derive(Default)]
+pub struct PartyRow {
+    pub key: String,
+    pub title: String,
+    pub sub: String,
+    pub unavailable: bool,
+}
+
 pub fn choose<'a>(
     list: &'a [Value],
     requested: &str,
@@ -14,31 +22,29 @@ pub fn choose<'a>(
     remembered: &str,
     selected: &str,
 ) -> (&'a str, &'a str) {
-    let key = |id: &str| {
+    let row = |id: &str| {
         list.iter()
-            .filter_map(|p| p["key"].as_str())
-            .find(|k| !k.is_empty() && *k == id)
+            .find(|p| !id.is_empty() && p["key"].as_str() == Some(id))
     };
-    if let Some(found) = key(requested) {
-        return (found, hero);
-    }
-    let fallback = key(remembered)
-        .or_else(|| key(selected))
-        .or_else(|| {
-            list.iter()
-                .find(|p| p["current"] == true)?
-                .get("key")?
-                .as_str()
-        })
-        .or_else(|| {
-            list.iter()
-                .find(|p| p["at_table"] == true)?
-                .get("key")?
-                .as_str()
-        })
-        .or_else(|| list.first()?.get("key")?.as_str())
+    let target = row(requested)
+        .or_else(|| row(remembered))
+        .or_else(|| row(selected))
+        .or_else(|| list.iter().find(|p| p["current"] == true));
+    // A broken selection may have disappeared from the server's selected field.
+    // In that case let the player choose instead of opening someone else's sheet.
+    let chosen = target.or_else(|| {
+        if list.iter().any(|p| p["unavailable"] == true) {
+            return None;
+        }
+        list.iter()
+            .find(|p| p["at_table"] == true)
+            .or_else(|| list.first())
+    });
+    let key = chosen
+        .filter(|p| p["unavailable"] != true)
+        .and_then(|p| p["key"].as_str())
         .unwrap_or("");
-    (fallback, "")
+    (key, if !key.is_empty() && key == requested { hero } else { "" })
 }
 
 pub fn read(path: &Path) -> String {
@@ -141,7 +147,7 @@ impl Drafts {
         party: &str,
         state: &Value,
         text: &str,
-        list: &[(String, String, String)],
+        list: &[PartyRow],
     ) -> String {
         let next = (!party.is_empty()).then(|| {
             (
@@ -161,7 +167,7 @@ impl Drafts {
             self.active = next;
         }
         self.saved.retain(|(key, created, _), _| {
-            list.iter().any(|p| p.0 == *key)
+            list.iter().any(|p| p.key == *key)
                 && self
                     .active
                     .as_ref()
@@ -188,7 +194,7 @@ mod tests {
     #[test]
     fn only_clear_the_acknowledged_move_in_its_original_sheet() {
         let mut d = Drafts::default();
-        let list = [("bay".into(), String::new(), String::new())];
+        let list = [PartyRow { key: "bay".into(), ..Default::default() }];
         let iris = json!({"created_at": 1, "hero":{"name":"Iris"}});
         let kai = json!({"created_at": 1, "hero":{"name":"Kai"}});
         d.change("bay", &iris, "", &list);
@@ -228,6 +234,42 @@ mod tests {
     }
 
     #[test]
+    fn unreadable_world_keeps_the_draft_until_the_same_hero_returns() {
+        let mut drafts = Drafts::default();
+        let mut row = [PartyRow { key: "port".into(), ..Default::default() }];
+        let hero = json!({"created_at":7, "hero":{"name":"Iris"}});
+        drafts.change("port", &hero, "", &row);
+        row[0].unavailable = true;
+        assert_eq!(drafts.change("", &Value::Null, "my turn", &row), "");
+        assert!(drafts.submit(Some("my turn")).is_none());
+        row[0].unavailable = false;
+        assert_eq!(drafts.change("port", &hero, "", &row), "my turn");
+    }
+
+    #[test]
+    fn unavailable_party_waits_for_user_and_does_not_redirect_a_draft() {
+        let mut rows = vec![
+            json!({"key":"pier","hero":"Iris","at_table":true}),
+            json!({"key":"port","hero":"Iris","unavailable":true}),
+        ];
+        for (want, bookmark, selection) in [
+            ("port", "pier", "pier"),
+            ("", "port", "pier"),
+            ("", "", "port"),
+            ("", "", ""),
+        ] {
+            assert_eq!(choose(&rows, want, "Iris", bookmark, selection), ("", ""));
+        }
+        assert_eq!(choose(&rows[1..], "", "", "", ""), ("", ""));
+        assert_eq!(choose(&rows, "pier", "Iris", "port", ""), ("pier", "Iris"));
+        assert_eq!(choose(&rows, "", "", "pier", "port"), ("pier", ""));
+        rows[1]["current"] = json!(true);
+        assert_eq!(choose(&rows, "", "", "", ""), ("", ""));
+        rows[1].as_object_mut().unwrap().remove("unavailable");
+        assert_eq!(choose(&rows, "", "", "port", ""), ("port", ""));
+    }
+
+    #[test]
     fn resume_only_a_visible_party_and_drop_the_previous_hero_on_fallback() {
         let list = vec![
             json!({"key":"bay","at_table":true}),
@@ -253,7 +295,7 @@ mod tests {
         let mut drafts = Drafts::default();
         let iris = json!({"hero":{"name":"Iris"},"created_at":5});
         let kai = json!({"hero":{"name":"Kai"},"created_at":5});
-        let keys = |k: &str| vec![(k.to_owned(), String::new(), String::new())];
+        let keys = |k: &str| vec![PartyRow { key: k.to_owned(), ..Default::default() }];
         let mut both = keys("east");
         both.extend(keys("west"));
         assert_eq!(drafts.change("east", &iris, "", &both), "");

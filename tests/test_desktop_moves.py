@@ -182,9 +182,9 @@ def test_unreadable_bookmark_keeps_other_campaigns_reachable(tmp_path, monkeypat
             env={**os.environ, **env}, timeout=45,
         )
         assert shot.stat().st_size > 18000
-        assert ("port", "port") in requests
+        assert ("port", "port") not in requests
         assert ("pier", "port") in requests
-        assert ("port", "pier") in requests
+        assert ("port", "pier") not in requests
         assert run.returncode == 0
         assert json.loads(bookmark.read_text()) == "pier"
         assert gm.db.execute(

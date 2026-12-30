@@ -80,6 +80,8 @@ def test_list_and_session_survive_one_bad_world(tmp_path, damage):
         parties = {p["key"]: p for p in data["parties"]}
         assert set(parties) == {"bay", "island"}
         warning = parties["bay"]
+        assert warning["unavailable"] is True
+        assert "unavailable" not in parties["island"]
         assert warning["title"] == "Unable to read save"
         assert not warning["at_table"] and warning["hero"] and warning["turn"] == 1
         assert "private-text" not in str(data)
@@ -95,6 +97,7 @@ def test_list_and_session_survive_one_bad_world(tmp_path, damage):
         assert gm.selected_campaign() == "bay"
         assert web.game_state("bay")["revision"] == 1
         assert gm.can_undo("bay", 1)
+        assert all("unavailable" not in row for row in web.game_parties()["parties"])
 
 
 @pytest.mark.parametrize("raw", [b"[]", b"{", b"\xff"])

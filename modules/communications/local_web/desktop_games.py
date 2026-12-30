@@ -37,6 +37,10 @@ class DesktopGames:
 
     def parties(self):
         result = self.web.game_parties()
+        # An unreadable world has no title. The desktop shows its own translated warning.
+        for row in result["parties"]:
+            if row.get("unavailable"):
+                row["title"] = row["key"]
         scope = owner_scope(self.web)
         if scope and "gm" in self.web.app.registry.plugins:
             result["chats"] = ["Local", "Telegram"]
@@ -45,7 +49,7 @@ class DesktopGames:
                     result["parties"].append(
                         {
                             **row,
-                            "title": "Telegram · " + row["title"],
+                            "title": "Telegram · " + (row["key"] if row.get("unavailable") else row["title"]),
                             "key": reference(scope, row["key"]),
                         }
                     )

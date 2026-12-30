@@ -246,6 +246,14 @@ async function gameView(key="", section=10, hero="", opened=[], reply="", snapsh
     node(top,"h2","",t[0]);
     button(top,"＋ "+t[1],()=>gameWizard(root,t,s.themes||[],s.setup),"btn");
     for (const item of s.parties || []) {
+      if (item.unavailable===true) {
+        const show=()=>gameView(item.key,10,moveDrafts.get(item.key)?.hero || "",[],"",item);
+        const b=button(root,"",show,"gm-card gm-party");
+        node(b,"span","eyebrow",item.key);
+        node(b,"strong","",item.title);
+        node(b,"span","","↻ "+t[17]);
+        continue;
+      }
       const b=button(root,"",()=>gameView(item.key),"gm-card gm-party");
       node(b,"span","eyebrow", item.time+" · "+t[35]+" "+item.turn);
       node(b,"strong","",item.title);
@@ -257,13 +265,19 @@ async function gameView(key="", section=10, hero="", opened=[], reply="", snapsh
   button(top,"‹ "+t[0],()=>gameView());
   let refreshHero=hero;
   const refresh=button(top,"↻ "+t[17],()=>gameView(key,section,refreshHero));
+  if (s.unavailable===true) {
+    node(root,"p","",s.title).setAttribute("role","status");
+    return;
+  }
   if (s.error || !s.hero) {
     if (s.error==="missing") moveDrafts.delete(key);
     return void node(root,"p","",t[53]);
   }
   const sim=s.simulation || {}, h=s.hero, allowed=s.actions || [];
   const drafts=campaignDrafts(key,s);
-  const receipts=moveDrafts.get(key).checks;
+  const session=moveDrafts.get(key);
+  session.hero=h.name;
+  const receipts=session.checks;
   if (check && receipts.get(check.hero)===check && s.revision>check.revision) {
     receipts.delete(check.hero);
     if (s.move_revision===check.revision+1) {

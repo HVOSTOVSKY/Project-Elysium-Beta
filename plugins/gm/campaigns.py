@@ -375,7 +375,7 @@ class Campaigns:
                 # Keep the key visible so clients do not discard unsent moves.
                 unavailable.append({
                     "key": key, "title": self.lines["unreadable_save"], "hero": "—",
-                    "turn": turn, "last": 0, "at_table": False,
+                    "turn": turn, "last": 0, "at_table": False, "unavailable": True,
                     "ended": "", "here": "", "time": "",
                 })
                 continue

@@ -174,6 +174,40 @@ async function run(page) {
   await hero("Iris");
   assert.equal(await field.inputValue(), "");
   await field.fill("Iris at port");
+  // Simulate a catalogue that can still identify a temporarily unreadable save.
+  await page.evaluate(() => {
+    const api = timedGameApi;
+    window.failedReads = [];
+    timedGameApi = async (method, params, ...rest) => {
+      if (method === "game" && params.party === "port") window.failedReads.push(params.party);
+      const result = await api(method, params, ...rest);
+      if (method === "game" && !params.party) {
+        const item = result.parties.find(p => p.key === "port");
+        Object.assign(item, {unavailable:true, title:"Unreadable", here:"", hero:"—", time:""});
+        window.restoreGameApi = () => { timedGameApi = api; };
+      }
+      return result;
+    };
+  });
+  await back();
+  const warning = page.locator(".gm-party").filter({hasText:"Unreadable"});
+  await warning.waitFor();
+  assert.match(await warning.innerText(), /port/);
+  await warning.click();
+  await page.getByRole("status").filter({hasText:"Unreadable"}).waitFor();
+  assert.equal(await field.count(),0);
+  assert.equal(await page.locator("#view [data-gm-move]").count(),0);
+  assert.deepEqual(await page.evaluate(() => {
+    window.restoreGameApi();
+    return window.failedReads;
+  }), []);
+  await button(page,"↻ "+t[17]).click();
+  await page.locator(".gm-hero h2").filter({hasText:"port"}).waitFor();
+  assert.equal(await field.inputValue(),"Iris at port");
+  await hero("Kai");
+  assert.equal(await field.inputValue(),"  wait 1h  ");
+  await hero("Iris");
+
   await back();
   await open("pier");
   await hero("Kai");

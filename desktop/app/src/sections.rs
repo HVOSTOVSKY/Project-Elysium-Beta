@@ -283,8 +283,9 @@ pub fn wire(app: &AppWindow, client: Client) {
     }
 }
 
-type PartyRows = Vec<(String, String, String)>;
+type PartyRows = Vec<crate::game_switch::PartyRow>;
 
+#[derive(Default)]
 struct GameData {
     parties: PartyRows,
     key: String,
@@ -369,9 +370,18 @@ fn load_game_as(app: &AppWindow, client: &Client, want: String, hero: String) {
                     let mut notice = true;
                     if let Some((catalog, rows)) = available {
                         // A failed sheet must not discard the list or take over the active draft.
+                        let unavailable = rows.iter().any(|p| p.unavailable && p.key == selected.as_str());
                         *crate::game_extra::PARTIES.lock().unwrap() = catalog;
-                        show_parties(&app, &rows, selected.as_str());
-                        if selected.is_empty() && !rows.is_empty() {
+                        let pick = unavailable || (selected.is_empty() && !rows.is_empty());
+                        if unavailable {
+                            // Put the draft away under its original identity and close stale controls.
+                            GAME_TARGET.with(|p| p.borrow_mut().clear());
+                            crate::game_extra::set_hero("");
+                            show_game(&app, GameData { parties: rows, ..Default::default() });
+                        } else {
+                            show_parties(&app, &rows, selected.as_str());
+                        }
+                        if pick {
                             let mut info = app.get_game_info();
                             notice = !initial || message != tr("gm_pick_failed");
                             info.title = s(tr("gm_pick_campaign"));
@@ -418,11 +428,12 @@ fn load_game_as(app: &AppWindow, client: &Client, want: String, hero: String) {
                 .cloned()
                 .collect::<Vec<_>>()
                 .join(" · ");
-                (
-                    p["key"].as_str().unwrap_or("").to_string(),
-                    p["title"].as_str().unwrap_or("").to_string(),
+                crate::game_switch::PartyRow {
+                    key: p["key"].as_str().unwrap_or("").to_owned(),
+                    title: p["title"].as_str().unwrap_or("").to_owned(),
                     sub,
-                )
+                    unavailable: p["unavailable"] == true,
+                }
             })
             .collect();
         let path = crate::profile::root().join("game-selection.json");
@@ -430,16 +441,15 @@ fn load_game_as(app: &AppWindow, client: &Client, want: String, hero: String) {
         let (key, hero) = crate::game_switch::choose(
             &list, &want, &hero, &remembered, d["selected"].as_str().unwrap_or_default(),
         );
+        if key.is_empty() && !list.is_empty() {
+            fail(tr("gm_pick_failed").into(), Some((d, parties)));
+            return;
+        }
         let (key, hero) = (key.to_owned(), hero.to_owned());
         let mut data = GameData {
             parties,
             key: key.clone(),
-            info: Value::Null,
-            turns: vec![],
-            choices: vec![],
-            busy: false,
-            portrait: None,
-            hist: Value::Null,
+            ..Default::default()
         };
         if !key.is_empty() {
             let hq = if hero.is_empty() {
@@ -558,11 +568,12 @@ fn show_parties(app: &AppWindow, rows: &PartyRows, selected: &str) {
     app.set_parties(model(
         rows
             .iter()
-            .map(|(k, t, sub)| PartyItem {
-                key: s(k),
-                title: s(t),
-                sub: s(sub),
-                current: k == selected,
+            .map(|p| PartyItem {
+                key: s(&p.key),
+                title: s(&p.title),
+                sub: if p.unavailable { s(tr("gm_pick_failed")) } else { s(&p.sub) },
+                current: p.key == selected,
+                unavailable: p.unavailable,
             })
             .collect(),
     ));

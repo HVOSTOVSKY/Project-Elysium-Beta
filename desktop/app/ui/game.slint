@@ -9,6 +9,7 @@ export struct PartyItem {
     title: string,
     sub: string,
     current: bool,
+    unavailable: bool,
 }
 
 export struct Turn {
@@ -787,7 +788,7 @@ component CampaignRow inherits Rectangle {
             horizontal-stretch: 0;
             alignment: center;
             Button {
-                text: UiLang.t("open");
+                text: root.item.unavailable ? UiLang.t("retry") : UiLang.t("open");
                 kind: "secondary";
                 enabled: root.enabled;
                 clicked => { root.pick(); }
