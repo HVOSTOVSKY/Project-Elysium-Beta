@@ -54,6 +54,22 @@ def shared_panel(will):
     return None
 
 
+def study_link(will) -> tuple[str, str, str] | None:
+    """Bind private study to the current owner, desktop session and link revision."""
+    channels = getattr(will.app.registry, "channels", {})
+    panel = channels.get("local_web")
+    if (not panel or panel is not will._web() or not getattr(panel, "enabled", False)
+            or getattr(panel, "role", None) != "admin"
+            or getattr(panel, "WEB_SESSION", None) != "web-local"
+            or channels.get("telegram") is not will._tg()):
+        return None
+    epoch = panel.mirror_epoch()
+    scope = shared_panel(will)
+    if scope and panel.owner_scope() == scope and epoch == panel.mirror_epoch():
+        return scope, panel.WEB_SESSION, epoch
+    return None
+
+
 def mood_scope(will):
     """Read only the effective linked owner mood, without migrating other chats."""
     scope = shared_panel(will)

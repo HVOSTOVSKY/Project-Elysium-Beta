@@ -60,11 +60,18 @@ class Learning:
                  outcome.summary[:800], outcome.next_step[:400], outcome.created))
         return key
 
-    def pending(self, scope: str, limit: int = 12, *, actionable: bool = False) -> list[dict]:
+    def pending(self, scope: str, limit: int = 12, *, actionable: bool = False,
+                session: str | None = None, offset: int = 0) -> list[dict]:
+        query = 'SELECT * FROM learning_observations WHERE scope=? AND processed=0 '
+        params: tuple[str, ...] = (scope,)
+        if session is not None:
+            query += 'AND session=? '
+            params = (scope, session)
+        if actionable:
+            query += "AND status IN ('failed','validated') "
         return [dict(r) for r in self.db.execute(
-            'SELECT * FROM learning_observations WHERE scope=? AND processed=0 ' +
-            ("AND status IN ('failed','validated') " if actionable else '') + 'ORDER BY created,id LIMIT ?',
-            (scope, max(1, min(50, limit))))]
+            query + 'ORDER BY created,id LIMIT ? OFFSET ?',
+            (*params, max(1, min(50, limit)), max(0, offset)))]
 
     def coding_trained(self, scope: str, checker: str, code_hash: str) -> bool:
         rows = self.db.execute("SELECT evidence FROM learning_observations WHERE scope=? "
@@ -76,7 +83,8 @@ class Learning:
         row = self.db.execute('SELECT * FROM learning_lessons WHERE id=?', (lesson_id,)).fetchone()
         return dict(row) if row else {}
 
-    def propose(self, scope: str, trigger: str, rule: str, limits: str, evidence_ids: list[str]) -> int:
+    def propose(self, scope: str, trigger: str, rule: str, limits: str, evidence_ids: list[str],
+                *, session: str | None = None) -> int:
         if not scope or not trigger.strip() or not rule.strip() or not 1 <= len(evidence_ids) <= 8:
             raise ValueError('нужны ситуация, правило и 1–8 оснований')
         family = hashlib.sha256(' '.join(trigger.lower().split()).encode()).hexdigest()[:24]
@@ -88,10 +96,13 @@ class Learning:
                                       (key, scope)).fetchone()
                 if row is None:
                     raise ValueError('основание отсутствует или принадлежит другой области')
+                if session is not None and row['session'] != session:
+                    raise ValueError('основание принадлежит другому разговору')
                 rows.append(dict(row))
             previous = self.db.execute('SELECT * FROM learning_lessons WHERE scope=? AND family=? '
                                        'ORDER BY version DESC LIMIT 1', (scope, family)).fetchone()
-            if previous and previous['rule'] == rule[:400] and previous['limits'] == limits[:250] \
+            if previous and (session is None or previous['source_session'] == session) \
+                    and previous['rule'] == rule[:400] and previous['limits'] == limits[:250] \
                     and previous['status'] in ('candidate', 'validated'):
                 return previous['id']
             version = previous['version'] + 1 if previous else 1

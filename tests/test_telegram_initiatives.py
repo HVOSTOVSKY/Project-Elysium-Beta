@@ -576,3 +576,126 @@ def test_diary_traits_follow_only_the_explicit_owner_link(owner):
     assert thought in prompt(room)
     app.store.trait_set_status(trait, "retired")
     assert thought not in prompt(room)
+
+
+@pytest.mark.parametrize("owner", ["telegram will local_web verify goals memory"], indirect=True)
+@pytest.mark.parametrize("change", ["none", "unlink", "relink", "switch", "tamper", "before", "supersede", "other-rule", "failure"])
+def test_study_link(owner, change):
+    from ely.core.learning import Outcome
+    from ely.kernel import Event
+
+    t, will = owner
+    panel = will._web()
+    plugin = t.chat.app.registry.plugins["memory"].instance
+    memory = plugin.learning
+    room = "tg:72"
+
+    def switch():
+        t.rich.tg.owner_work_chat = "73"
+
+    will.intentions = lambda: []
+
+    def add(key, area, session, text="UNRELATED", *, status="failed", evidence=True):
+        return memory.observe(Outcome(key, area, session, "turn", None, "tool", status,
+                                      [{"type": "journal", "ref": "private-id"}] if evidence else [],
+                                      text, "next", 1 if text == "UNRELATED" else 2))
+
+    for i in range(14):
+        add(str(i), room, f"party-{i}")
+        add("no-proof" + str(i), room, "web-local", evidence=False)
+    add("other", "tg:99", "web-local")
+    add("chat", room.replace("tg:", "telegram:"), "web-local")
+    add("neutral", room, "web-local", status="observed")
+    previous = None
+    if change == "other-rule":
+        old = add("old", room, "another-session")
+        previous = memory.propose(room, "missing WAV", "verify source", "local", [old])
+    src = add("item", room, "web-local", "MISSING WAV", status="validated")
+    panel.set_unified(False)
+    assert not will.learning_choice(99)
+    assert panel.set_unified(True)["unified"]
+    goal = will.learning_choice(100)
+    assert goal and "MISSING WAV" not in goal["title"]
+    assert room not in will.owner_scopes()
+    assert [r[0] for r in memory.db.execute(
+        "SELECT id FROM learning_observations WHERE processed=1 AND session='web-local'")] == [src]
+    assert all(r["session"] == "web-local" for r in memory.pending(room, session="web-local"))
+    assert not any(r["id"] == src for r in memory.pending(room, 50, session="web-local"))
+    calls = []
+
+    def ask(session, prompt, *, lesson):
+        assert lesson and "MISSING WAV" in prompt and "UNRELATED" not in prompt
+        assert "private-id" not in prompt
+        calls.append(session)
+        if change in ("unlink", "relink"):
+            panel.set_unified(False)
+            if change == "relink":
+                panel.set_unified(True)
+        elif change == "switch":
+            switch()
+        elif change == "failure":
+            raise ValueError("MISSING WAV: private model exception")
+        elif change == "supersede":
+            memory.db.execute("UPDATE learning_observations SET status='superseded' WHERE id=?", (src,))
+            memory.db.commit()
+        elif change == "tamper":
+            memory.db.execute("UPDATE learning_observations SET session='party' WHERE id=?", (src,))
+            memory.db.commit()
+        return {"trigger": "missing WAV", "rule": "verify source", "limits": "local"}, None
+
+    will._ask = ask
+    key = goal["id"]
+    assert will.run_learning_step(key, now=101)["failures"] == 0
+    if change == "before":
+        panel.set_unified(False)
+    will.run_learning_step(key, now=102)
+    assert len(calls) == (0 if change == "before" else 1)
+    rows = memory.db.execute("SELECT scope,source_session,status FROM learning_lessons WHERE id>?", (previous or 0,))
+    success = change in ("none", "other-rule")
+    assert [tuple(r) for r in rows] == ([(room, "web-local", "candidate")] if success else [])
+    assert "MISSING WAV" not in str(will.learning_panel())
+    if success:
+        assert will.run_learning_step(key, now=103)["status"] == "blocked"
+        assert not will.learning_choice(104)
+        lesson = memory.db.execute("SELECT max(id) FROM learning_lessons").fetchone()[0]
+        assert not plugin.relevant_lessons("missing WAV", room)
+
+        def accept(area, role="admin"):
+            plugin.learning_start(Event("turn.start", dict(role=role, session="web-local", scope=area,
+                                                           text=f"/lesson accept {lesson}", turn_id="review")))
+
+        accept("tg:99")
+        accept("default")
+        accept(room, role="guest")
+        assert memory.get(lesson)["status"] == "candidate"
+        accept(room)
+        assert memory.get(lesson)["status"] == "validated"
+        assert not will.learning_choice(105)
+        assert will.learning_panel()[0]["status"] == "done"
+        assert not plugin.relevant_lessons("missing WAV", "tg:99")
+        assert not plugin.relevant_lessons("missing WAV", "default")
+        event = Event("prompt.build", dict(scope=room, session="web-local", role="admin",
+                                           said="Проверь missing WAV", tail=[]))
+        plugin.learning_prompt(event)
+        assert "verify source" in str(event.data["tail"])
+        plugin.learning_used(Event("model.used", dict(scope=room, session="web-local", turn_id="apply")))
+        assert memory.db.execute("SELECT count(*) FROM learning_applications").fetchone()[0] == 0
+        plugin.learning_start(Event("turn.start", dict(scope=room, session="web-local", role="admin",
+                                                       text="Проверь missing WAV", turn_id="apply")))
+        plugin.learning_prompt(event)
+        plugin.learning_used(Event("model.used", dict(scope=room, session="web-local", turn_id="apply")))
+        assert memory.db.execute("SELECT lesson_id FROM learning_applications").fetchone()[0] == lesson
+    elif change in ("before", "unlink", "switch", "relink"):
+        assert [r["id"] for r in memory.pending(room, 50, session="web-local")].count(src) == 1
+        if change != "relink":
+            assert not will.learning_choice(10000)
+        if change == "switch":
+            return
+        panel.set_unified(True)
+        retry = will.learning_choice(10001)
+        assert retry["id"] != key
+        change = "none"
+        for now in (10002, 10003, 10004):
+            will.run_learning_step(retry["id"], now=now)
+        assert not will.learning_choice(10005)
+        assert memory.db.execute("SELECT count(*) FROM learning_lessons").fetchone()[0] == 1
