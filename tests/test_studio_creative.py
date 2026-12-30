@@ -146,13 +146,16 @@ def test_local_sketch_does_not_deliver_intermediate_art(tmp_path):
         _prompted={"test": (0, "bird", plan["prompt"])},
         imagine_draw=draw,
     )
+    generator._asked = {}
+    generator._art_request = lambda: NS(**vars(generator))
     assert generate(generator, None, plan, dest) == dest
-    assert generate(generator, NS(imagine=draw, output_dir=dest.parent), plan) == dest
+    comfy = NS(imagine_art=lambda art, **kw: draw(**kw), output_dir=dest.parent)
+    assert generate(generator, comfy, plan) == dest
     assert not local_art.get()
     with pytest.raises(RuntimeError):
         generate(
             generator,
-            NS(imagine=lambda **kw: (_ for _ in ()).throw(RuntimeError())),
+            NS(imagine_art=lambda art, **kw: (_ for _ in ()).throw(RuntimeError())),
             plan,
         )
     assert not local_art.get()

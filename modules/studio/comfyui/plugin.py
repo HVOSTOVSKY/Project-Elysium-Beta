@@ -33,6 +33,7 @@ from ely.i18n import pack, profile_locale
 from ely.kernel import Context, Manifest, Plugin, Risk, tool
 
 _log = logging.getLogger("ely.comfyui.plugin")
+_art: contextvars.ContextVar[tuple[object, Any] | None] = contextvars.ContextVar("comfy_art", default=None)
 
 if TYPE_CHECKING:
     from ely.app import App
@@ -721,14 +722,18 @@ class ComfyPlugin(Plugin):
     def _is_auto(self, name: str) -> bool:
         return str(name or "").strip().lower() in self.AUTO_MODEL
 
-    def _prompting_attempted(self, scope: str) -> bool:
+    def imagine_art(self, imagegen: Any, **kwargs: Any) -> str:
+        """Use the studio request only for this render on this instance."""
+        token = _art.set((self, imagegen))
+        try:
+            return self.imagine(**kwargs)
+        finally:
+            _art.reset(token)
 
-        registry = getattr(getattr(self, "app", None), "registry", None)
-        if registry is None:
+    def _prompting_attempted(self, scope: str) -> bool:
+        if getattr(getattr(self, "app", None), "registry", None) is None:
             return True
-        entry = registry.plugins.get("imagegen")
-        imagegen = entry.instance if entry else None
-        tried = getattr(imagegen, "prompting_tried", None)
+        tried = getattr(self._imagegen(), "prompting_tried", None)
         return bool(tried(scope)) if callable(tried) else False
 
     def _require_prompting(self) -> str | None:
@@ -752,18 +757,10 @@ class ComfyPlugin(Plugin):
                 "the checkpoint. Then call imagine() without arguments to use the saved result.")
 
     def _prompting_ready(self) -> bool:
-        """Check whether this conversation has a prepared prompt."""
-        registry = getattr(getattr(self, "app", None), "registry", None)
-        if registry is None:
+        if getattr(getattr(self, "app", None), "registry", None) is None:
             return True
-        scope = current_scope()
-        entry = registry.plugins.get("imagegen")
-        imagegen = entry.instance if entry else None
-        if imagegen is not None and hasattr(imagegen, "prompting_done"):
-            if imagegen.prompting_done(scope):
-                return True
-
-        return False
+        done = getattr(self._imagegen(), "prompting_done", None)
+        return bool(done(current_scope())) if callable(done) else False
 
     def _maybe_imagine(self, prompt: str, negative: str, seed: int,
                        aspect: str, model: str = "", sampler: str = "",
@@ -953,7 +950,9 @@ class ComfyPlugin(Plugin):
         return None
 
     def _imagegen(self):
-
+        bound = _art.get()
+        if bound is not None and bound[0] is self:
+            return bound[1]
         app = getattr(self, "app", None)
         entry = app.registry.plugins.get("imagegen") if app else None
         instance: Any = entry.instance if entry else None

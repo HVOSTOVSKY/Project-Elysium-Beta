@@ -28,7 +28,9 @@ def direction(title, style, subject, seed, feedback):
 def generate(imagegen, comfy, plan, reference=None):
     token = local_art.set(True)
     try:
-        return _render(imagegen, comfy, plan, reference)
+        art = imagegen._art_request()
+        art._asked = imagegen._asked.copy()
+        return _render(art, comfy, plan, reference)
     finally:
         local_art.reset(token)
 
@@ -46,7 +48,7 @@ def _render(imagegen, comfy, plan, reference):
             **request, reference=str(reference), denoise=0.43
         )
     else:
-        result = comfy.imagine(**request)
+        result = comfy.imagine_art(imagegen, **request)
     found = re.search(r"^(?:файл: |MEDIA:)(.+)$", str(result), re.M)
     if not found:
         raise ValueError("Студия не вернула иллюстрацию. " + str(result)[:120])
