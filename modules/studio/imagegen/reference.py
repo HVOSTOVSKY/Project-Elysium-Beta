@@ -30,7 +30,7 @@ class Reference:
     grow_mask: int = 6
 
 def load_image(path: str, spec_step: int = 8,
-               max_side: int = MAX_SOURCE_SIDE):
+               max_side: int = MAX_SOURCE_SIDE, *, canvas: tuple[int, int] | None = None):
 
     import numpy as np
     import torch
@@ -38,6 +38,24 @@ def load_image(path: str, spec_step: int = 8,
 
     with Image.open(path) as original:
         image = ImageOps.exif_transpose(original).convert("RGB")
+    if canvas is not None:
+        from PIL import ImageFilter
+
+        # Keep the complete subject. Extend edge colours instead of repeating the face.
+        w, h = canvas
+        if min(w, h) < 1 or max(w, h) > max_side:
+            raise ValueError("Scene reference canvas exceeds image limits")
+        scale = min(w / image.width, h / image.height)
+        size = (max(1, round(image.width * scale)), max(1, round(image.height * scale)))
+        subject = image.resize(size, Image.Resampling.LANCZOS)
+        dx, dy = w - subject.width, h - subject.height
+        if dx or dy:
+            pad = ((dy // 2, dy - dy // 2), (dx // 2, dx - dx // 2), (0, 0))
+            edges = np.pad(np.asarray(subject), pad, mode="edge")
+            image = Image.fromarray(edges).filter(ImageFilter.GaussianBlur(min(canvas) / 24))
+            image.paste(subject, (dx // 2, dy // 2))
+        else:
+            image = subject
     w, h = image.size
     if max(w, h) > max_side:
         scale = max_side / max(w, h)

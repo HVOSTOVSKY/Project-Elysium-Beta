@@ -840,6 +840,8 @@ class ImagegenPlugin(SelectionMixin, CatalogMixin):
             telemetry=self._setting("draw_telemetry", "off") == "on",
 
             reference=reference or "", references=references or [],
+            frame_canvas=bool(gm_frame and frame and frame.get("width") and frame.get("height")
+                              and reference and not (mask or edit or held)),
             mask=mask or "",
             edit=bool(edit),
             hold=held,

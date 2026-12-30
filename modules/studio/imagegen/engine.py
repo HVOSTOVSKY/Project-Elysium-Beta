@@ -83,6 +83,7 @@ class Request:
     telemetry: bool = False
 
     ddrk_extra: dict = field(default_factory=dict)
+    frame_canvas: bool = False
 
     def __post_init__(self) -> None:
         self.base = family(self.base)
@@ -355,7 +356,10 @@ class Engine:
             return latent, None, denoise
 
         step = max(1, latent_spec(model)["spacial"])
-        pixels = ref.load_image(request.reference, spec_step=step)
+        if request.frame_canvas and not (request.edit or request.hold or request.mask or request.moss_control):
+            pixels = ref.load_image(request.reference, spec_step=step, canvas=(width, height))
+        else:
+            pixels = ref.load_image(request.reference, spec_step=step)
         with torch.inference_mode():
             latent = vae.encode(pixels[:, :, :, :3])
         latent = latent.detach().clone()
