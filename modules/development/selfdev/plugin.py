@@ -10,7 +10,6 @@ from pathlib import Path
 from typing import Any
 
 from ely.kernel import Context, Manifest, Plugin, hook, tool
-from ely.paths import profile_home
 
 from .policy import diff_problems, tests_count
 from .practice import PracticeMixin
@@ -53,7 +52,7 @@ class SelfDevPlugin(PracticeMixin, Plugin):
         self.app: Any = None
         raw = getattr(ctx.cfg, "selfdev", None) or {}
         self.enabled = bool(raw.get("enabled", True))
-        self.repo = Path(str(raw.get("repo", str(profile_home() / "workspace")))).expanduser()
+        self.repo = Path(raw.get("repo") or ctx.cfg.paths.workdir).expanduser()
         self.home = Path(ctx.cfg.paths.home)
         self.store = Proposals(self.home)
         self.ws: Workspace | None = None

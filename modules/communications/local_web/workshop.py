@@ -6,8 +6,6 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from ely.paths import profile_home
-
 SKIP = {".git", "__pycache__", "node_modules", ".venv", "venv", ".mypy_cache", ".ruff_cache",
         ".pytest_cache", "dist", "build"}
 MAX_FILE = 2 * 2**20
@@ -28,10 +26,10 @@ class WorkshopMixin(WorkshopActions):
     log: Any
 
     def ide_roots(self) -> list[Path]:
-        raw = getattr(getattr(self, "ctx", None), "cfg", None)
-        extra = list((getattr(raw, "local_web", None) or {}).get("ide_roots") or []) if raw else []
-        home = self.ctx.home
-        roots = [profile_home() / "workspace", home / "sandbox", *(Path(str(x)).expanduser() for x in extra)]
+        cfg = self.ctx.cfg
+        extra = (getattr(cfg, "local_web", None) or {}).get("ide_roots") or []
+        roots = [Path(cfg.paths.workdir), self.ctx.home / "sandbox",
+                 *(Path(str(x)).expanduser() for x in extra)]
         from ely.core.source_version import worktree_roots
         return worktree_roots(roots)
 

@@ -12,7 +12,6 @@ from typing import Any
 
 from ely.i18n import response_language
 from ely.kernel import Context, Manifest, Plugin, hook, tool
-from ely.paths import profile_home
 
 TICK = 120.0
 QUIET = 6 * 60
@@ -115,7 +114,7 @@ class PulsePlugin(Plugin):
         self.app: Any = None
         raw = getattr(ctx.cfg, "pulse", None) or {}
         self.enabled = bool(raw.get("enabled", True))
-        repos = raw.get("repos") or [str(profile_home() / "workspace")]
+        repos = raw.get("repos") or [ctx.cfg.paths.workdir]
         self.repos = [Path(str(r)).expanduser() for r in repos]
         self.path = Path(ctx.cfg.paths.home) / "pulse.json"
         self.state = self._load()

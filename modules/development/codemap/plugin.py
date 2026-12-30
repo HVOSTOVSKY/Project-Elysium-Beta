@@ -6,7 +6,6 @@ import time
 from pathlib import Path
 
 from ely.kernel import Context, Manifest, Plugin, Risk, tool
-from ely.paths import profile_home
 
 from .graph import CodeGraph
 
@@ -30,13 +29,15 @@ class CodeMapPlugin(Plugin):
         self.ctx, self.log = ctx, ctx.log
         raw = getattr(ctx.cfg, "codemap", None) or {}
 
-        own = Path(__file__).resolve().parents[2]
-
-        legacy = profile_home() / "workspace"
-        default = [str(own)] + ([str(legacy)] if legacy.is_dir()
-                                and legacy.resolve() != own else [])
-        self.roots = [Path(p).expanduser() for p in
-                      (raw.get("projects") or default)]
+        projects = raw.get("projects")
+        if projects:
+            self.roots = [Path(p).expanduser() for p in projects]
+        else:
+            own = Path(__file__).resolve().parents[2]
+            workdir = Path(ctx.cfg.paths.workdir)
+            self.roots = [own]
+            if workdir.is_dir() and workdir.resolve() != own:
+                self.roots.append(workdir)
         self.cache: dict[str, dict] = {}
         self.built_at = 0.0
 

@@ -13,7 +13,6 @@ from typing import Any
 from ely import hardware
 from ely.core import quiet
 from ely.kernel import Context, Manifest, Plugin, hook, tool
-from ely.paths import profile_home
 from ely.providers import managed_server
 
 _log = logging.getLogger("ely.watchdog.plugin")
@@ -104,7 +103,8 @@ class WatchdogPlugin(Plugin):
 
         self.tests_at = str(raw.get("tests_at", "05:00"))
         self.summary_at = str(raw.get("summary_at", "08:30"))
-        self.repo = Path(str(raw.get("repo") or profile_home() / "workspace")).expanduser()
+        workdir = getattr(ctx.cfg.paths, "workdir", Path(ctx.cfg.paths.home) / "workspace")
+        self.repo = Path(raw.get("repo") or workdir).expanduser()
         self._morning_busy = threading.Event()
 
     def start(self) -> None:

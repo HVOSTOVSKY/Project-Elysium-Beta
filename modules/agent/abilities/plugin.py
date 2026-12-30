@@ -14,7 +14,6 @@ from ely.core.scope import current_scope, current_session
 from ely.core.store import is_game_session
 from ely.i18n import pack
 from ely.kernel import Context, Manifest, Plugin, hook, tool
-from ely.paths import profile_home
 
 AREAS: list[tuple[str, list[str]]] = [
     ("Память и отношения", ["memory", "habits", "traits", "tom", "affect", "skills"]),
@@ -138,7 +137,7 @@ class AbilitiesPlugin(Plugin):
         self.app: Any = None
         raw = getattr(ctx.cfg, "abilities", None) or {}
         self.enabled = bool(raw.get("enabled", True))
-        self.repo = Path(str(raw.get("repo", str(profile_home() / "workspace")))).expanduser()
+        self.repo = Path(raw.get("repo") or ctx.cfg.paths.workdir).expanduser()
         self.path = Path(ctx.cfg.paths.home) / "abilities.json"
         self._lock = threading.Lock()
         self._cache: tuple[float, str, str] = (0.0, "", "")
