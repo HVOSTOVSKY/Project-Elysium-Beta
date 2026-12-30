@@ -45,6 +45,22 @@ def review(memory, scope, lid, accept, source):
     return True
 
 
+def feedback(memory, scope, turn, result, source):
+    """Both command paths must acknowledge only an existing, fully rated turn."""
+    from .learning import _IncompleteDecision
+
+    try:
+        with memory.learning.db.transaction("оценка уроков в чате"):
+            if not memory.learning.db.execute(
+                "SELECT 1 FROM learning_applications WHERE scope=? AND turn_id=?", (scope, turn)
+            ).fetchone():
+                return False
+            memory.learning.feedback(scope, turn, helped=result == "helped", source=source)
+            return True
+    except _IncompleteDecision:
+        return False
+
+
 def command(memory, scope, body, labels, *, local):
     if not (local and scope == "default") and (local or scope != linked(memory.app)):
         return labels["denied"]
@@ -95,13 +111,7 @@ def command(memory, scope, body, labels, *, local):
             return labels["lesson_saved"]
         return labels["lesson_missing"]
     if match := re.fullmatch(r"feedback (\S{1,128}) (helped|failed)", body):
-        if memory.learning.db.execute(
-            "SELECT 1 FROM learning_applications WHERE scope=? AND turn_id=?",
-            (scope, match[1]),
-        ).fetchone():
-            memory.learning.feedback(
-                scope, match[1], helped=match[2] == "helped", source=source
-            )
+        if feedback(memory, scope, match[1], match[2], source):
             return labels["lesson_saved"]
         return labels["lesson_missing"]
     return labels["lesson_help"]

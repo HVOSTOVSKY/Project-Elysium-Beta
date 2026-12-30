@@ -201,17 +201,24 @@ class Learning:
         if not source:
             raise ValueError('нужен источник отзыва')
         with self.db.transaction('отзыв о применении'):
-            rows = list(self.db.execute('SELECT lesson_id FROM learning_applications WHERE scope=? AND turn_id=?',
-                                        (scope, turn_id)))
-            if lesson_id is not None:
-                rows = [r for r in rows if r[0] == lesson_id]
-            self.db.execute('UPDATE learning_applications SET result=?,feedback_source=?,updated=? '
-                            'WHERE scope=? AND turn_id=? AND (? IS NULL OR lesson_id=?)',
-                            ('helped' if helped else 'failed', source, time.time(), scope, turn_id, lesson_id, lesson_id))
+            matches = 'scope=? AND turn_id=? AND (? IS NULL OR lesson_id=?)'
+            params = (scope, turn_id, lesson_id, lesson_id)
+            rows = list(self.db.execute(
+                f'SELECT lesson_id FROM learning_applications WHERE {matches}', params))
+            if not rows:
+                return
+            now = time.time()
+            changed = self.db.execute(
+                f'UPDATE learning_applications SET result=?,feedback_source=?,updated=? WHERE {matches}',
+                ('helped' if helped else 'failed', source, now, *params))
+            if changed.rowcount != len(rows):
+                raise _IncompleteDecision
             if not helped:
                 for row in rows:
-                    self.db.execute("UPDATE learning_lessons SET status='retired',updated=? WHERE id=?",
-                                    (time.time(), row[0]))
+                    retired = self.db.execute(
+                        "UPDATE learning_lessons SET status='retired',updated=? WHERE id=?", (now, row[0]))
+                    if retired.rowcount != 1:
+                        raise _IncompleteDecision
 
     def relevant(self, query: str, scope: str, limit: int = 3) -> list[dict]:
         rows = [dict(r) for r in self.db.execute(

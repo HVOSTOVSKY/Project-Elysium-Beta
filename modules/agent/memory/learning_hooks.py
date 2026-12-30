@@ -16,6 +16,7 @@ if TYPE_CHECKING:
 from ely.core.learning import Outcome
 from ely.core.scope import current_role, current_scope, current_session
 from ely.core.store import is_game_session
+from ely.i18n import pack, profile_locale
 from ely.kernel import Risk, hook, tool
 
 from . import lesson_chat
@@ -61,9 +62,17 @@ class LearningHooks(LearningValidation):
             return
         text, turn_id = str(ev.get('text') or ''), str(ev.get('turn_id') or '')
         command = re.fullmatch(r'/lesson (accept|reject) ([1-9][0-9]{0,17})', text.strip())
-        if command and local_admin:
-            ok = lesson_chat.review(self, scope, int(command[2]), command[1] == "accept", f"{session}:{turn_id}")
-            ev.data['reply'] = 'Решение об уроке сохранено.' if ok else 'Нет такого кандидата в этой области.'
+        correction = re.fullmatch(r'/lesson feedback (\S+) (helped|failed)', text.strip())
+        if local_admin and (command or correction):
+            cfg = getattr(getattr(self, 'ctx', None), 'cfg', None)
+            labels = pack(profile_locale(cfg) if cfg else 'ru')['ui']
+            source = f'{session}:{turn_id}'
+            if command:
+                ok = lesson_chat.review(self, scope, int(command[2]), command[1] == 'accept', source)
+            else:
+                assert correction is not None
+                ok = lesson_chat.feedback(self, scope, correction[1], correction[2], source)
+            ev.data['reply'] = labels['lesson_saved' if ok else 'lesson_missing']
             ev.cancel(ev.data['reply'])
             return
         if local_admin:
@@ -72,13 +81,6 @@ class LearningHooks(LearningValidation):
 
         if len(self._learning_turns) > 128:
             self._learning_turns.pop(next(iter(self._learning_turns)))
-
-        correction = re.fullmatch(r'/lesson feedback (\S+) (helped|failed)', text.strip())
-        if correction and local_admin:
-            self.learning.feedback(scope, correction[1], helped=correction[2] == 'helped',
-                                    source=f'{session}:{turn_id}')
-            ev.data['reply'] = 'Отзыв о применении сохранён.'
-            ev.cancel(ev.data['reply'])
 
     @hook('model.used', priority=50)
     def learning_used(self, ev) -> None:
