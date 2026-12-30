@@ -9,7 +9,7 @@ from typing import Any
 
 KINDS = ("all", "lora", "checkpoint", "slider", "tool")
 
-GUEST = ("catalog", "draw", "job", "gallery", "gallery_delete", "assist")
+GUEST = ("catalog", "draw", "job", "gallery", "gallery_delete", "assist", "assist_start", "assist_status")
 HOLDS = ("", "style", "structure", "character")
 
 def _text(limit: int) -> Callable[[Any], str]:
@@ -125,14 +125,21 @@ class TelegramStudio:
         elif action == "gallery_delete":
             task = {"action": action, "path": str(self._own_picture(auth, str(data.get("path") or "")))}
         else:
-            fields = FIELDS.get(action)
+            if action == "assist_start":
+                fields = {**FIELDS["assist"], "job": _text(33)}
+            elif action == "assist_status":
+                fields = {"job": _text(33)}
+            else:
+                fields = FIELDS.get(action)
             if fields is None:
                 raise ValueError(f"нет действия «{action[:30]}»")
             task = {"action": action}
             for key, check in fields.items():
                 if data.get(key) not in (None, ""):
                     task[key] = check(data[key])
-            if action == "assist" and "loras" in data:
+            if action in ("assist_start", "assist_status"):
+                task["_actor"] = self._scope_of(auth)
+            if action in ("assist", "assist_start") and "loras" in data:
                 task["loras"] = self._loras(str(data.get("loras") or ""))
         if guest:
 

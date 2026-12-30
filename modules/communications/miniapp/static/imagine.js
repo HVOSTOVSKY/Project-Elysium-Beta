@@ -88,6 +88,11 @@ async function imDraw() {
       ${S.me?.owner && l.model_id ? `<button class="linkish" onclick="imModelOpen(${Number(l.model_id)},${J(l.version || "")})">Примеры этой версии</button>` : ""}
       ${on ? `<div class="slide"><input aria-label="Вес ${esc(l.title)} · ${esc(l.name)}" type="range" min="${lo}" max="${hi}" step="${step}" value="${w}" oninput="imSetW(${J(l.name)},this.value,this)"><b class="num">${(w > 0 && l.tool ? "+" : "") + Number(w).toFixed(2)}</b></div>` : ""}</div>`;
   };
+  if (IF.assist) {
+    I.aiBusy = true;
+    if (!I.status) I.status = "Проверяю, готов ли промпт…";
+    afterHooks.push(imAssistPoll);
+  }
   const shownStyle = imSelected().filter((l) => !l.tool);
   afterHooks.push(loadThumbs);
   if (I.job) afterHooks.push(imPoll);
@@ -96,7 +101,8 @@ async function imDraw() {
     <label class="f">Промпт</label>
     <div class="pbox ${I.aiBusy ? "busy" : ""}"><textarea id="imPrompt" placeholder="Что нарисовать — словами, как придёт в голову" oninput="IF.prompt=this.value;imSave()">${esc(IF.prompt)}</textarea>
       <div class="pbar">${IF.prompt ? `<button class="pclear" onclick="IF.prompt='';imSave();render()" aria-label="Стереть">${icon("close")}</button>` : ""}<span class="grow"></span>
-        <button class="ai-chip" onclick="imAssist()" ${I.aiBusy ? "disabled" : ""}><span class="orb">${icon("sparkle")}</span>${I.aiBusy ? "Элиза пишет…" : IF.prompt ? "Улучшить с Элизой" : "Написать с Элизой"}</button></div></div>
+        <button class="ai-chip" onclick="imAssist()" ${I.aiBusy ? "disabled" : ""}><span class="orb">${icon("sparkle")}</span>${I.aiBusy ? "Элиза пишет…" : IF.proposal ? "Вариант Элизы" : IF.prompt ? "Улучшить с Элизой" : "Написать с Элизой"}</button></div></div>
+    ${imAssistReview()}
     <details class="more" ${IF.negative ? "open" : ""}><summary>Негатив</summary><div>
       <textarea class="field" style="min-height:70px" placeholder="чего не надо (на турбо-моделях с CFG 1 не работает)" oninput="IF.negative=this.value;imSave()">${esc(IF.negative)}</textarea></div></details>
     <label class="f">Модель</label>
@@ -266,23 +272,126 @@ function filterRows(q) { q = q.toLowerCase(); document.querySelectorAll(".sheet 
 
 /* Prompt workshop */
 function imAssist() {
-  sheet(`<h2>Элиза пишет промпт</h2><p class="faint">Под выбранную модель — её язык, обязательные понятия, приёмы из учёбы. Минута-две.</p>
+  if (IF.proposal) {
+    const box = $("#imProposal");
+    if (box) { box.open = true; box.scrollIntoView({ block: "nearest" }); }
+    return;
+  }
+  sheet(`<h2>Элиза пишет промпт</h2><p class="faint">Под выбранную модель — её язык, обязательные понятия, приёмы из учёбы. Можно закрыть окно и вернуться позже.</p>
     <textarea class="field" id="imAsk" style="margin-top:10px;min-height:90px" placeholder="например: ведьма в осеннем лесу, акварель"></textarea>
     <div class="row" style="margin-top:12px;gap:8px"><button class="btn ghost grow" onclick="imAssistGo(true)" ${IF.prompt ? "" : "disabled"}>Доработать мой</button>
       <button class="btn grow" onclick="imAssistGo(false)">${icon("sparkle")}Написать новый</button></div>`);
+  $("#imAsk").value = IF.assistAsk || "";
   $("#imAsk").focus();
 }
+function imAssistSnapshot() {
+  return JSON.stringify([IF.prompt, IF.negative, IF.engine, IF.model, IF.engine === "comfy" ? "" : imLoraSpec()]);
+}
+
+function imAssistReview() {
+  const p = IF.proposal;
+  if (!p) return "";
+  return `<details class="more" id="imProposal"><summary>Вариант Элизы · твои правки сохранены</summary>
+    <div><p style="overflow-wrap:anywhere">${esc(p.prompt)}</p>
+    ${p.negative ? `<p class="faint" style="overflow-wrap:anywhere">Негатив · ${esc(p.negative)}</p>` : ""}
+    <div class="row"><button class="btn grow" onclick="imChoosePrompt(true)">Применить текст</button>
+    <button class="btn ghost" onclick="imChoosePrompt(false)">Оставить мой</button></div></div></details>`;
+}
+
+function imChoosePrompt(apply) {
+  if (apply && IF.proposal) {
+    IF.prompt = IF.proposal.prompt;
+    IF.negative = IF.proposal.negative;
+  }
+  delete IF.proposal;
+  I.status = apply ? "Промпт применён." : "Сохранён твой вариант.";
+  imSave(); render();
+}
+
+let assistTimer, assistStarting = false, assistPolling = false, assistRetries = 0;
+function imAssistStatus(message) {
+  I.status = message;
+  const note = $("#imStatus");
+  if (note) note.textContent = message;
+}
+
+function imAssistFinish(message, failed = false) {
+  clearTimeout(assistTimer);
+  delete IF.assist;
+  if (!failed) delete IF.assistAsk;
+  I.aiBusy = false;
+  imSave();
+  imAssistStatus(message);
+  toast(message, failed);
+  if (S.tab === "imagine" && S.imgSeg === "draw") render();
+}
+
+function imAssistReconnect(error) {
+  if (error.status >= 400 && error.status < 500 && ![408, 429].includes(error.status)) {
+    return imAssistFinish(error.message, true);
+  }
+  assistRetries++;
+  imAssistStatus("Восстанавливаю связь с Элизой. Идею повторно отправлять не нужно.");
+  imAssistPoll();
+}
+
+function imAssistPoll() {
+  if (!IF.assist || assistStarting || assistPolling) return;
+  clearTimeout(assistTimer);
+  assistTimer = setTimeout(async () => {
+    const pending = IF.assist;
+    if (!pending || assistPolling) return;
+    assistPolling = true;
+    let reply;
+    try {
+      reply = await st("assist_status", { job: pending.job });
+    } catch (error) {
+      assistPolling = false;
+      return imAssistReconnect(error);
+    }
+    assistPolling = false;
+    if (pending !== IF.assist) return;
+    assistRetries = 0;
+    if (reply.state === "running") {
+      imAssistStatus("Элиза готовит промпт. Можно вернуться позже.");
+      return imAssistPoll();
+    }
+    if (reply.state !== "done" || !reply.prompt) {
+      return imAssistFinish(reply.message || "Задача недоступна. Идея сохранена, можно попробовать снова.", true);
+    }
+    const text = { prompt: reply.prompt, negative: reply.negative || "" };
+    if (pending.before !== imAssistSnapshot()) {
+      IF.proposal = text;
+      return imAssistFinish("Промпт готов. Твои изменения сохранены отдельно от варианта Элизы.");
+    }
+    Object.assign(IF, text);
+    imAssistFinish("Промпт готов");
+  }, Math.min(20000, 1800 * 2 ** Math.min(assistRetries, 4)));
+}
+
 async function imAssistGo(rework, ask = null, prompt = null) {
+  if (IF.assist) return;
+  if (IF.proposal) return toast("Сначала выбери, какой вариант промпта оставить.", true);
   ask = ask ?? ($("#imAsk")?.value || "").trim();
   if (!ask && !rework) return toast("Напиши, что рисовать", true);
-  closeSheet(); I.aiBusy = true; I.status = "Элиза пишет промпт под эту модель… (минута-две)"; S.imgSeg = "draw"; go("imagine");
+  const job = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, "0")).join("");
+  const body = { job, ask, model: IF.model, loras: IF.engine === "comfy" ? "" : imLoraSpec(),
+    prompt: prompt ?? (rework ? IF.prompt : "") };
+  IF.assist = { job, before: imAssistSnapshot() };
+  IF.assistAsk = ask;
+  imSave();
+  assistRetries = 0;
+  assistStarting = true;
+  closeSheet(); I.aiBusy = true; I.status = "Элиза готовит промпт…"; S.imgSeg = "draw"; go("imagine");
   try {
-    const r = await st("assist", { ask, model: IF.model, loras: IF.engine === "comfy" ? "" : imLoraSpec(),
-      prompt: prompt ?? (rework ? IF.prompt : "") });
-    IF.prompt = r.prompt || IF.prompt; IF.negative = r.negative || ""; imSave();
-    I.status = "Элиза переписала промпт — глянь и рисуй."; toast("Промпт готов");
-  } catch (e) { I.status = e.message; toast(e.message, true); }
-  I.aiBusy = false; if (S.tab === "imagine" && S.imgSeg === "draw") render();
+    await st("assist_start", body);
+  } catch (error) {
+    // The acknowledgement may have been lost. Poll the saved ticket, never resubmit.
+    assistStarting = false;
+    return imAssistReconnect(error);
+  }
+  assistStarting = false;
+  imAssistPoll();
 }
 
 async function imDrawGo() {

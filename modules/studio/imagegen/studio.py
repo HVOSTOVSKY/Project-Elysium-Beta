@@ -40,6 +40,7 @@ class StudioMixin(ShopMixin, Plugin):
         self._study_lock = threading.Lock()
         self._jobs: dict[str, dict] = {}
         self._jobs_lock = threading.RLock()
+        self._assist_jobs: dict[tuple[str, str, str], dict] = {}
         self._comic_lock = threading.RLock()
         self._comic_books: dict[str, str] = {}
         self._comic_stops: dict[str, threading.Event] = {}
@@ -52,6 +53,7 @@ class StudioMixin(ShopMixin, Plugin):
     def teardown(self):
         with self._jobs_lock:
             self._studio_stop.set()
+            self._assist_jobs.clear()
             for flag in self._comic_stops.values():
                 flag.set()
             pending = [(key, job["scope"]) for key, job in self._jobs.items() if "finished" not in job]
@@ -160,6 +162,7 @@ class StudioMixin(ShopMixin, Plugin):
         handler = {
             "catalog": self._api_catalog, "draw": self._api_draw, "job": self._api_job,
             "gallery": self._api_gallery, "passport": self._api_passport,
+            "assist_start": self._api_assist_job, "assist_status": self._api_assist_job,
             "assist": self._api_assist, "techniques": self._api_techniques,
             "civitai_search": self._api_search, "civitai_digest": self._api_digest,
             "civitai_updates": self._api_updates, "civitai_install": self._api_install,
@@ -384,6 +387,60 @@ class StudioMixin(ShopMixin, Plugin):
         if path.parent.resolve() != self._out().resolve():
             raise ValueError("картинка не из Imagine")
         return {"passport": self._passport_of(path)}
+
+    def _api_assist_job(self, data: dict) -> dict:
+        """Reserve a prompt ticket before the slow call. Never use the drawing queue."""
+        actor = str(data.get("_actor") or "")
+        ticket = str(data.get("job") or "")
+        if not actor or not re.fullmatch("[a-f0-9]{32}", ticket):
+            raise ValueError("Неверный номер задачи")
+        # Telegram supplies the authenticated user. A role change invalidates access.
+        key = (actor, self._guest_scope(data), ticket)
+        with self._jobs_lock:
+            jobs = self._assist_jobs
+            now = time.monotonic()
+            for old in list(jobs):
+                if now - jobs[old].get("finished", now) >= 3600:
+                    del jobs[old]
+            if data["action"] == "assist_status":
+                return dict(jobs[key]["result"]) if key in jobs else {"state": "missing"}
+            if self._studio_closed:
+                raise ValueError("Студия остановлена")
+            if key in jobs:
+                return {"job": ticket}
+            if not any(str(data.get(field) or "").strip() for field in ("ask", "prompt")):
+                raise ValueError("нечего готовить")
+            active = [k for k, item in jobs.items() if "finished" not in item]
+            if any(k[0] == actor for k in active):
+                raise ValueError("Элиза уже готовит твой промпт")
+            if len(active) >= 4:
+                raise ValueError("Элиза занята. Попробуй чуть позже.")
+            if len(jobs) >= 64:
+                oldest = min(jobs, key=lambda k: jobs[k].get("finished", float("inf")))
+                del jobs[oldest]
+            jobs[key] = {"result": {"state": "running"}}
+            try:
+                threading.Thread(target=self._finish_assist, args=(key, dict(data)),
+                                 name="imagine-assist", daemon=True).start()
+            except RuntimeError as exc:
+                del jobs[key]
+                raise ValueError("Не удалось запустить подготовку промпта") from exc
+        return {"job": ticket}
+
+    def _finish_assist(self, key: tuple[str, str, str], data: dict) -> None:
+        if self._studio_closed:
+            return
+        try:
+            prepared = self._api_assist(data)
+            result = {"state": "done", "prompt": prepared["prompt"], "negative": prepared["negative"]}
+        except ValueError as exc:
+            result = {"state": "failed", "message": str(exc)[:400]}
+        except Exception as exc:
+            _log.warning("Prompt preparation failed (%s)", type(exc).__name__)
+            result = {"state": "failed", "message": "Не удалось подготовить промпт. Попробуй ещё раз."}
+        with self._jobs_lock:
+            if key in self._assist_jobs and not self._studio_closed:
+                self._assist_jobs[key] = {"result": result, "finished": time.monotonic()}
 
     def _api_assist(self, data: dict) -> dict:
 
