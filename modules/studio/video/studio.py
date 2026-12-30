@@ -12,6 +12,7 @@ from collections.abc import Callable
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from ely.core.creative import creative
+from ely.core.music_root import music_root
 from ely.core.studio_store import atomic_write, write_guard
 
 from . import enhance, storyboard, timing, tracks
@@ -64,12 +65,24 @@ def _project(doc, key):
         doc["selected"] = -1
     return doc
 
-def _studio_file(value: str) -> tuple[str, str] | None:
+def _studio_file(value: str) -> tuple[str, str, str] | None:
     """Match studio filenames lexically. Never probe a previous profile."""
     source = PurePosixPath(value) if value.startswith("/") else PureWindowsPath(value)
-    if not source.is_absolute() or source.parent.parent.name != "video":
+    if not source.is_absolute():
         return None
     folder, name = source.parent.name, source.name
+    score = re.fullmatch(r"sketch-([a-f0-9]{32})\.wav", name)
+    if folder == "renders" and score:
+        return folder, name, score[1]
+    if (
+        source.parent.parent.name == "sketches"
+        and source.parent.parent.parent.name == "studios"
+        and re.fullmatch("[a-f0-9]{32}", folder)
+        and re.fullmatch(r"(?:[a-f0-9]{32}|shot[12])\.png|speech\.ogg", name)
+    ):
+        return "sketches", name, folder
+    if source.parent.parent.name != "video":
+        return None
     if (
         (folder == "generated" and re.fullmatch(r"[a-f0-9]{32}\.mp4", name))
         or (folder == "enhanced" and re.fullmatch(r"[a-f0-9]{64}\.mp4", name))
@@ -77,7 +90,7 @@ def _studio_file(value: str) -> tuple[str, str] | None:
         or (folder == "exports" and re.fullmatch(r"(vid[a-f0-9]{12}|sketch-[a-f0-9]{32})\.mp4", name))
         or (folder == "import" and source.suffix.lower() in MEDIA and PureWindowsPath(name).name == name)
     ):
-        return folder, name
+        return folder, name, ""
     return None
 
 
@@ -98,13 +111,34 @@ def _media_fields(doc):
                     yield record, field, parts
 
 
+def _media_paths(doc, base: Path):
+    fields = list(_media_fields(doc))
+    # The original sketch writer saved no ownership flags. Match its
+    # storyboard score to a visual or narration from the very same job.
+    story = doc.get("story") if isinstance(doc, dict) else None
+    track = story.get("track") if isinstance(story, dict) else None
+    frames = {job for _, _, (folder, _, job) in fields if folder == "sketches"}
+    sketch = next((
+        job for item, key, (folder, _, job) in fields
+        if item is track and key == "path" and folder == "renders" and job in frames
+    ), None)
+    for record, field, (folder, name, job) in fields:
+        if folder == "renders":
+            root = music_root(base.parent.resolve() / "music")
+            yield record, field, root, Path(folder, name), job == sketch
+        elif folder == "sketches":
+            yield record, field, base.parent / "studios", Path(folder, job, name), job == sketch
+        else:
+            yield record, field, base, Path(folder, name), folder != "import"
+
+
 def _encode(doc: dict, base: Path) -> bytes:
     # Disambiguate explicit cross-profile imports and arbitrary inbox filenames.
     overrides = {}
-    for record, field, (folder, name) in _media_fields(doc):
+    for record, field, root, relative, default in _media_paths(doc, base):
         value = record[field]
-        owned = Path(value) == base / folder / name
-        if owned != (folder != "import"):
+        owned = Path(value) == root / relative
+        if owned != default:
             overrides[value] = owned
     if overrides:
         doc = {**doc, "_video_owned": overrides}
@@ -118,10 +152,14 @@ def _decode(raw: bytes, key: str, base: Path) -> dict:
         if not isinstance(ownership, dict) or not all(isinstance(v, bool) for v in ownership.values()):
             raise ValueError("Повреждён список исходников")
         # The storyboard summary checks file existence during validation.
-        for record, field, (folder, name) in _media_fields(doc):
-            if ownership.get(record[field], folder != "import"):
-                target = base / folder / name
-                if base.is_symlink() or target.parent.is_symlink() or target.is_symlink():
+        for record, field, root, relative, default in _media_paths(doc, base):
+            if ownership.get(record[field], default):
+                target = root
+                for part in relative.parts:
+                    if target.is_symlink():
+                        raise ValueError("Ссылка вместо файла видеостудии")
+                    target = target / part
+                if target.is_symlink():
                     raise ValueError("Ссылка вместо файла видеостудии")
                 record[field] = str(target)
         return _project(doc, key)

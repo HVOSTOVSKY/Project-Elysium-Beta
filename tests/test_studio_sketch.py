@@ -260,3 +260,24 @@ def test_unreadable_pixels_cannot_be_imported_into_design(sketch, broken_jpeg):
     asset = describe("imagine", broken_jpeg)
     with pytest.raises(ValueError, match="изображение"):
         studios._design(asset, studios._plugin("design"))
+
+
+def test_reopen_sketch_in_copied_profile(sketch, tmp_path):
+    from modules.studio.video.studio import Studio
+
+    sketch.job.run()
+    assert sketch.job.info["status"] == "complete"
+    key = sketch.job.info["project"]
+    copy = tmp_path.with_name("Вторая студия")
+    shutil.copytree(tmp_path, copy)
+    project = copy / "video/projects" / (key + ".json")
+    original = project.read_bytes()
+    editor = Studio(copy)
+    doc = editor.load(key)
+    assert project.read_bytes() == original
+    for item in [*doc["clips"], doc["story"]["track"]]:
+        path = Path(item["path"])
+        assert path.is_relative_to(copy) and path.is_file()
+    editor.commit(doc)
+    assert Studio(copy).p == doc
+    assert str(tmp_path) not in project.read_text()

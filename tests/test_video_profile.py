@@ -286,3 +286,95 @@ def test_render_uses_local_scene_for_monitor_and_export(tmp_path):
     with pytest.raises(ValueError, match="Нет исходника"):
         session.render_file(False)
     assert Path(exported).is_file()
+
+
+def sketch_copy(tmp_path):
+    job = "f" * 32
+    old = tmp_path / "А"
+    new = tmp_path / "Б"
+    s = Studio(old)
+    frame = Path("studios/sketches") / job / "shot1.png"
+    voice = frame.with_name("speech.ogg")
+    song = Path("renders") / f"sketch-{job}.wav"
+    tracks = [old / frame, old / voice, tmp_path / "Библиотека 1" / song]
+    for path in tracks:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"original")
+    clips = [
+        {"kind": kind, "path": str(path), "duration": 3}
+        for kind, path in zip(("image", "audio", "audio"), tracks, strict=True)
+    ]
+    # The coordinator writes plain timeline JSON, independently of the editor.
+    s.p.update(clips=clips, story={"track": clips[-1], "shots": [{"frames": 72}]})
+    key = s.p["id"]
+    (s.projects / f"{key}.json").write_text(json.dumps(s.p))
+    shutil.copytree(old, new)
+    return new, key, frame, voice, song
+
+
+def test_copied_sketch_voice_and_relocated_score(tmp_path, monkeypatch):
+    new, key, frame, voice, song = sketch_copy(tmp_path)
+    library = tmp_path / "Библиотека 2"
+    (library / song).parent.mkdir(parents=True)
+    (library / song).write_bytes(b"local mix")
+    (new / voice).write_bytes(b"local voice")
+    (new / frame).unlink()
+    (new / "music").symlink_to(library, target_is_directory=True)
+    monkeypatch.setenv("ELY_MUSIC_ROOT", str(library))
+    s = Studio(new)
+    doc = s.load(key)
+    image, speech, score = (Path(item["path"]) for item in doc["clips"])
+    assert image == new / frame and not image.exists()
+    assert speech.read_bytes() == b"local voice"
+    assert score.read_bytes() == b"local mix"
+    assert str(score) == doc["story"]["track"]["path"]
+    s.commit(doc)
+    assert Studio(new).p == doc
+    monkeypatch.delenv("ELY_MUSIC_ROOT")
+    with pytest.raises(ValueError, match="Ссылка"):
+        s.load(key)
+
+
+@pytest.mark.parametrize("redirect", ["studios", "voice", "loop"])
+def test_copied_sketch_refuses_nested_links(tmp_path, redirect):
+    new, key, frame, voice, song = sketch_copy(tmp_path)
+    if redirect == "studios":
+        (new / "studios").rename(new / "away")
+        (new / "studios").symlink_to(new / "away", target_is_directory=True)
+    else:
+        (new / voice).unlink()
+        (new / voice).symlink_to(new / (voice if redirect == "loop" else frame))
+    s = Studio(new)
+    with pytest.raises(ValueError, match="Ссылка"):
+        s.load(key)
+
+
+def test_sketch_explicit_import_survives_profile_change(tmp_path):
+    new, key, frame, voice, song = sketch_copy(tmp_path)
+    s = Studio(new)
+    doc = s.load(key)
+    s.commit(doc)
+    external = tmp_path / "Примеры" / voice
+    external.parent.mkdir(parents=True)
+    external.write_bytes(b"outtake")
+    doc["clips"].append({"path": str(external), "kind": "audio", "duration": 1})
+    s.commit(doc)
+    last = tmp_path / "В"
+    shutil.copytree(new, last)
+    restored = Studio(last).p
+    assert Path(restored["clips"][1]["path"]) == last / voice
+    assert Path(restored["clips"][-1]["path"]) == external
+
+
+def test_unmarked_external_sketch_pair_stays_external(tmp_path):
+    new, key, frame, voice, song = sketch_copy(tmp_path)
+    s = Studio(new)
+    path = s.projects / (key + ".json")
+    doc = json.loads(path.read_bytes())
+    # An old manual import can contain both the reference image and its mix.
+    # It lacks the automatic edit's music storyboard.
+    del doc["story"]
+    path.write_text(json.dumps(doc))
+    assert [c["path"] for c in s.load(key)["clips"]] == [
+        c["path"] for c in doc["clips"]
+    ]
