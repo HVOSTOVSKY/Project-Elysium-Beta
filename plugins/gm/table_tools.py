@@ -65,6 +65,10 @@ def _validate(tools, tool, args):
     return args
 
 
+def _read_only(tool, args):
+    return tool in _READ or (tool == "gm_mode" and not args.get("which"))
+
+
 def _version(state):
     return state["turn"], state.get("created_at", 0)
 
@@ -136,7 +140,7 @@ def _invoke(spec, args):
 def request(game, key, message, *, menu=None, revision=None, actor=""):
     table = game.for_campaign(key)
     identity = current_scope(), current_session()
-    state = game._read(key)
+    source, state = game._read_snapshot(key)
     if not state:
         return {"error": "missing"}
     if revision is not None and revision != state["turn"]:
@@ -147,14 +151,15 @@ def request(game, key, message, *, menu=None, revision=None, actor=""):
         return {"error": "illegal"}
     if not message:
         return review(game, key, menu=menu, actor=actor)
-    model = getattr(game.ctx, "llm", None)
+    ctx = game.ctx
+    model = getattr(ctx, "llm", None)
     if not model:
         return {"error": "offline"}
     tools = _tools(table)
     question = name(message, 1200)
     address = drafts.table_address(menu, actor)
     previous = game.db.execute(
-        "SELECT token FROM gm_table_requests WHERE scope=? AND campaign=?",
+        "SELECT CAST(token AS BLOB) FROM gm_table_requests WHERE scope=? AND campaign=?",
         (address, key),
     ).fetchone()
     frames = [
@@ -183,6 +188,8 @@ def request(game, key, message, *, menu=None, revision=None, actor=""):
         )
     except (LLMError, OSError):
         return {"error": "offline"}
+    if game.ctx is not ctx:
+        return {"error": "offline"}
     if (
         not reply
         or len(reply.tool_calls) != 1
@@ -203,9 +210,11 @@ def request(game, key, message, *, menu=None, revision=None, actor=""):
     scope = identity[0]
     revision, created = _version(state)
     with saving(game.db, "gm.table.request"):
-        if not game.matches_focus(key, state, menu, actor) or _version_changed(game, key, revision, created):
+        if game.ctx is not ctx:
+            return {"error": "offline"}
+        if not game.matches_focus(key, state, menu, actor) or _scene_changed(game, key, source):
             return {"error": "stale"}
-        if tool in _READ or (tool == "gm_mode" and not args.get("which")):
+        if _read_only(tool, args):
             if actor and tool == "gm_craft":
                 info = {"tool": tool, "value": craft.guide(state, game.game_labels["craft"], actor)}
             elif actor and tool == "gm_party":
@@ -214,7 +223,7 @@ def request(game, key, message, *, menu=None, revision=None, actor=""):
                 info = _invoke(tools[tool], args)
             return (
                 {"error": "stale"}
-                if _version_changed(game, key, revision, created)
+                if _scene_changed(game, key, source)
                 else info
             )
         token = secrets.token_hex(8)
@@ -223,25 +232,39 @@ def request(game, key, message, *, menu=None, revision=None, actor=""):
             "INSERT OR REPLACE INTO gm_table_requests "
             "(scope,campaign,revision,created,token,tool,args) "
             "SELECT ?,campaign,revision,?,?,?,? FROM gm_campaign "
-            "WHERE scope=? AND campaign=? AND revision=? "
-            "AND (SELECT token FROM gm_table_requests WHERE scope=? AND campaign=?) IS ?",
-            (address, created, token, tool, text(args), scope, key, revision,
+            "WHERE scope=? AND campaign=? AND revision=? AND world=? "
+            "AND (SELECT CAST(token AS BLOB) FROM gm_table_requests WHERE scope=? AND campaign=?) IS ?",
+            (address, created, token, tool, text(args), scope, key, revision, source,
              address, key, previous[0] if previous else None),
         )
-        if saved.rowcount != 1 or _version_changed(game, key, revision, created):
-            _remove(game.db, (address, key), token)
+        if saved.rowcount != 1:
             return {"error": "stale"}
         return info
 
 
-def _version_changed(game, key, revision, created):
-    state = game._read(key)
-    return not state or _version(state) != (revision, created)
+def _scene_changed(game, key, source):
+    return not game.db.execute(
+        "SELECT 1 FROM gm_campaign WHERE scope=? AND campaign=? AND world=?",
+        (current_scope(), key, source),
+    ).fetchone()
+
+
+def _stored_proposal(tools, token, tool, raw):
+    """Decode only the draft fields. Old or unreadable proposals cannot become moves."""
+    try:
+        token = str(token, "utf-8")
+        tool = str(tool, "utf-8")
+        args = _validate(tools, tool, json.loads(str(raw, "utf-8")))
+        if token and not _read_only(tool, args):
+            return token, tool, args
+    except (TypeError, ValueError, RecursionError):
+        return None
+    return None
 
 
 def _remove(db, owner, token):
     return db.execute(
-        "DELETE FROM gm_table_requests WHERE scope=? AND campaign=? AND token=?",
+        "DELETE FROM gm_table_requests WHERE scope=? AND campaign=? AND CAST(token AS BLOB)=?",
         (*owner, token),
     ).rowcount
 
@@ -252,7 +275,7 @@ def review(game, key, verb="table", token="", *, menu=None, actor=""):
     db = game.db
     with saving(db, "gm.table.review"):
         row = db.execute(
-            "SELECT revision,created,token,tool,args FROM gm_table_requests "
+            "SELECT revision,created,CAST(token AS BLOB),CAST(tool AS BLOB),CAST(args AS BLOB) FROM gm_table_requests "
             "WHERE scope=? AND campaign=?",
             owner,
         ).fetchone()
@@ -264,7 +287,7 @@ def review(game, key, verb="table", token="", *, menu=None, actor=""):
             return {"error": "stale"}
         if verb != "table":
             require(verb in {"apply", "discard"})
-            if token != stored:
+            if not isinstance(token, str) or not token or token.encode() != stored:
                 return {"error": "stale"}
             if _remove(db, owner, stored) != 1:
                 return {"error": "stale"}
@@ -275,7 +298,10 @@ def review(game, key, verb="table", token="", *, menu=None, actor=""):
         if verb == "discard":
             return {"cancelled": True}
         tools = _tools(table)
-        args = _validate(tools, tool, json.loads(raw))
+        proposal = _stored_proposal(tools, stored, tool, raw)
+        if not proposal:
+            return {"error": "table_invalid"}
+        stored, tool, args = proposal
         if verb == "table":
             return _display_request(tool, args, state, stored)
         rename = actor and tool in {"gm_create", "gm_hero"} and (
@@ -295,13 +321,14 @@ def review(game, key, verb="table", token="", *, menu=None, actor=""):
 def pending(game, key, state, actor):
     """Read a preview without consuming a token or mutating a stale save."""
     row = game.db.execute(
-        "SELECT token,tool,args FROM gm_table_requests "
+        "SELECT CAST(token AS BLOB),CAST(tool AS BLOB),CAST(args AS BLOB) FROM gm_table_requests "
         "WHERE scope=? AND campaign=? AND revision=? AND created=?",
         (drafts.table_address(None, actor), key, state["revision"], state.get("created_at", 0)),
     ).fetchone()
     if not row:
         return None
-    token, tool, raw = row
-    tools = _tools(game.for_campaign(key))
-    args = _validate(tools, tool, json.loads(raw))
+    proposal = _stored_proposal(_tools(game.for_campaign(key)), *row)
+    if not proposal:
+        return None
+    token, tool, args = proposal
     return _display_request(tool, args, state, token)

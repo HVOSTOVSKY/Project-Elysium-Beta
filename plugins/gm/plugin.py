@@ -572,6 +572,7 @@ class GameMaster(Selection, Album, Rewind, Panel, GameSession, Director, Plugin)
                     (payload, *token, saved_turn),
                 ).rowcount:
                     return unsaved("invalid" if too_large else "stale")
+                self._clear_scene_proposals(campaign)
                 self.reviews.clear(campaign)
                 self.finish_capture(campaign, state)
             self.reviews.schedule(campaign, state, payload, result["narration"])

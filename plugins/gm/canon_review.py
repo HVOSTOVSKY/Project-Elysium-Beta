@@ -261,6 +261,7 @@ class Reviews:
                     (saved, *token, world),
                 ).rowcount:
                     return text({"error": "stale"})
+                game._clear_scene_proposals(key)
                 self.clear(key)
             self.schedule(key, state, saved, prose)
             state.update(self.view(key, state))

@@ -15,15 +15,22 @@ from .campaigns import checked, public, text
 from .saving import SaveBusy, saving
 
 
+def _forum_member(owner):
+    return f"(substr({owner},1,6)='forum:' AND instr(scope,{owner}||'/member/')=1)"
+
+
+def _proposal_cleanup(owner, key):
+    return (f"DELETE FROM gm_table_requests WHERE campaign={key} AND "
+            f"(scope={owner} OR instr(scope,{owner}||'/actor/')=1 OR {_forum_member(owner)})")
+
+
 def _session_cleanup(owner, key):
     """Use only SQL references or bound placeholders for the two identifiers."""
     for table in ("gm_album", "gm_player_focus", "gm_dialogue", "gm_snapshots", "gm_activity"):
         yield f"DELETE FROM {table} WHERE scope={owner} AND campaign={key}"
-    participant = f"(substr({owner},1,6)='forum:' AND instr(scope,{owner}||'/member/')=1)"
-    yield (f"DELETE FROM gm_table_requests WHERE campaign={key} AND "
-           f"(scope={owner} OR instr(scope,{owner}||'/actor/')=1 OR {participant})")
+    yield _proposal_cleanup(owner, key)
     yield (f"DELETE FROM gm_sheet_drafts WHERE campaign={key} AND "
-           f"(scope={owner} OR {participant})")
+           f"(scope={owner} OR {_forum_member(owner)})")
 
 
 class GameSession:
@@ -35,6 +42,10 @@ class GameSession:
                 f"CREATE TRIGGER IF NOT EXISTS gm_sessions_on_{event.lower()} "
                 f"AFTER {event} ON gm_campaign BEGIN {body}; END"
             )
+
+    def _clear_scene_proposals(self, key):
+        """Expire confirmations in the transaction that changes the scene within a turn."""
+        self.db.execute(_proposal_cleanup("?1", "?2"), (current_scope(), key))
 
     def setup_sessions(self):
         self._tables = {}
