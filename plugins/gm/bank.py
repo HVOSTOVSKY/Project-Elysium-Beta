@@ -134,7 +134,7 @@ def entry(party, purpose, amount, *, sheet=None, at=None):
     del rows[:-80]
 
 
-def spend(party, amount, purpose, *, mandatory=False, sheet=None):
+def spend(party, amount, purpose, *, mandatory=False, sheet=None, at=None):
     s = party.state if sheet is None else sheet
     if (
         barter.active(party.state)
@@ -150,7 +150,7 @@ def spend(party, amount, purpose, *, mandatory=False, sheet=None):
         raise ValueError("insufficient funds")
     owner = debt_owner(party, s)
     owner["debt"] = owner.get("debt", 0) + due
-    entry(party, purpose, -amount, sheet=s)
+    entry(party, purpose, -amount, sheet=s, at=at)
     return due
 
 
@@ -226,7 +226,7 @@ def eligible(party):
     )
 
 
-def savings(party, sheet):
+def savings(party, sheet, *, at=None):
     if not available(party):
         return 0
     name = sheet["name"]
@@ -235,7 +235,7 @@ def savings(party, sheet):
         return 0
     gain = min(economy.price(party.state, SAVINGS_CAP), max(1, amount // 200))
     deposit(party, name, gain)
-    entry(party, "savings", gain, sheet=sheet)
+    entry(party, "savings", gain, sheet=sheet, at=at)
     return gain
 
 

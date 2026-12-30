@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from ely.core.store import Store
-from plugins.gm import bank
+from plugins.gm import bank, life
 from plugins.gm.campaigns import Party
 from plugins.gm.plugin import GameMaster
 
@@ -133,5 +133,62 @@ def test_rent_follows_the_tenant_when_a_companion_advances_time(game):
         move(game, "wait 24")
     other = state(game, "Jo")
     assert other["home"]["due"] == due + 8
-    assert len([p for p in other["payments"] if p["reason"] == "rent"]) == 2
+    rents = [p for p in other["payments"] if p["reason"] == "rent"]
+    assert len(rents) == 2
+    assert rents[0]["time"] == Party(home).total()
+    # The disabled day pushed the next rent date back by one midnight.
+    assert rents[1]["time"] == due * 1440
     assert state(game)["coins"] == 12 and not state(game).get("debt")
+
+
+def test_midnight_payments_match_split_turn_after_restart_and_undo(tmp_path):
+    from test_campaign_employment import opened
+
+    def payments(gm):
+        return [state(gm, who)["payments"] for who in ("Iris", "Kai")]
+
+    with opened(tmp_path) as gm:
+        gm.gm_create("bay", "Quay", "Find the pier", "Iris")
+        gm.gm_hero("bay", "two", "Kai")
+        deposit = move(gm, "deposit 10")
+        loan = move(gm, "bank_loan 1000", "Kai")
+        before = payments(gm)
+        assert before[0][-1]["time"] == Party(deposit).total()
+        assert before[1][-1]["time"] == Party(loan).total()
+        move(gm, "wait 23:59")
+        long_turn = move(gm, "wait 121m")
+        assert Party(long_turn).total() == 1560
+        unsplit = payments(gm)
+
+    with opened(tmp_path) as gm:
+        assert payments(gm) == unsplit
+        gm.rewind("bay", long_turn["revision"])
+        assert payments(gm) == before
+        move(gm, "wait 1m", "Kai")
+        move(gm, "wait 120m")
+        split = payments(gm)
+        assert [(p["time"], p["amount"]) for rows in split for p in rows[1:]] == [
+            (1440, 1), (1440, 5), (1440, -20),
+        ]
+        assert unsplit == split
+        withdrawn = move(gm, "withdraw 1")
+        assert withdrawn["payments"][-1]["time"] == Party(withdrawn).total() > 1560
+
+
+@pytest.mark.parametrize("shared", [False, True])
+def test_tick_dates_each_day_and_charges_shared_interest_only_once(game, shared):
+    game.gm_hero("bay", "two", "Jo")
+    move(game, "bank_loan 1000")
+    world = game._read("bay")
+    party = Party(world)
+    before = party.total()
+    world["shared_debt"] = shared
+    world["hour"] += 72
+    life.tick(party, before, game.lines["finance"])
+    assert [(p["reason"], p["time"]) for p in world["payments"][1:]] == [
+        (reason, midnight)
+        for midnight in (1440, 2880, 4320)
+        for reason in ("savings", "interest")
+    ]
+    # Each 2% charge rounds down independently on 1000, 1020 and 1040.
+    assert world["debt"] == 1060

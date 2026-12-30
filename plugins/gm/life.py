@@ -167,21 +167,23 @@ def tick(party, old, labels, study_labels=None):
         old = end
         if current_day == party.day:
             break
+        # The party clock already points to the end of the move. Each completed
+        # day settles at its own midnight, including during multi-day travel.
         day = current_day + 1
         for sheet in active:
             prefix = sheet["name"] + " · " if members else ""
-            notes.extend(prefix + note for note in _settle(party, sheet, day, labels))
+            notes.extend(prefix + note for note in _settle(party, sheet, day, labels, at=end))
             if not shared:
-                notes.extend(prefix + note for note in _interest(party, sheet, day, labels))
+                notes.extend(prefix + note for note in _interest(party, sheet, day, labels, at=end))
         # All rent shortfalls enter a shared balance before one daily interest charge.
         if shared:
-            notes.extend(_interest(party, state, day, labels))
+            notes.extend(_interest(party, state, day, labels, at=end))
     return notes
 
 
-def _settle(party, sheet, day, labels):
+def _settle(party, sheet, day, labels, *, at):
     home = sheet.get("home")
-    gain = bank.savings(party, sheet)
+    gain = bank.savings(party, sheet, at=at)
     if gain:
         yield f"{labels['savings']} · +{gain}"
     rent = housing.payment(home) if home else 0
@@ -191,11 +193,11 @@ def _settle(party, sheet, day, labels):
         period = home.get("period", 7)
         cycles = 1 + (day - home["due"]) // period
         home["due"] += cycles * period
-        bank.spend(party, rent * cycles, "rent", mandatory=True, sheet=sheet)
+        bank.spend(party, rent * cycles, "rent", mandatory=True, sheet=sheet, at=at)
         yield f"{labels['rent']} · {rent * cycles}"
 
 
-def _interest(party, sheet, day, labels):
+def _interest(party, sheet, day, labels, *, at):
     loan = sheet.get("loan")
     if loan and daily.enabled(party.state, "credit") and day > loan["day"]:
         if loan.get("bank") and not bank.available(party):
@@ -203,7 +205,7 @@ def _interest(party, sheet, day, labels):
         interest = max(1, min(INTEREST_CAP, sheet["debt"] * loan["rate"] // 100))
         sheet["debt"] += interest
         loan["day"] = day
-        bank.entry(party, "interest", -interest, sheet=sheet)
+        bank.entry(party, "interest", -interest, sheet=sheet, at=at)
         yield f"{labels['interest']} · {interest}"
         if sheet["debt"] >= economy.price(party.state, COLLECT_AT) and not loan.get("notice") and not loan.get("bank"):
             loan["notice"] = day
