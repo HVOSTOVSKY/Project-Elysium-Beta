@@ -18,6 +18,7 @@ from typing import Any
 
 from ely.core.creative import creative
 from ely.core.heavy import heavy_job
+from ely.core.music_root import music_path
 from ely.core.vram import VramLoan
 
 API = "http://127.0.0.1:23765"
@@ -661,10 +662,47 @@ class AceGenerator:
             temp.write_text(json.dumps(job, ensure_ascii=False, indent=2), encoding="utf-8")
             temp.replace(self.folder / f"{ident}.json")
 
-    @staticmethod
-    def _read(path: Path) -> dict:
+    def _local_outputs(self, job: dict) -> None:
+        """Bind generated files to this profile. Never probe the old absolute paths."""
+        from .stems import NAMES
+
+        ident = job["id"]
+
+        def local(name: str) -> str:
+            candidate = music_path(self.home, Path("generations") / name)
+            return str(candidate) if candidate.is_file() else ""
+
+        def saved(value: object) -> Path:
+            return Path(str(value).replace("\\", "/"))
+
+        if job.get("operation") != "upload" and saved(job.get("file")).name == f"{ident}.flac":
+            job["file"] = local(f"{ident}.flac")
+            if not job["file"]:
+                job.update(status="failed", master_url="", url="", error="В библиотеке нет мастера ACE")
+        for field, name in (("midi", f"{ident}.mid"), ("audio_midi", f"{ident}-audio/transcription.mid")):
+            if job.get(field):
+                job[field] = local(name)
+                if not job[field]:
+                    if field == "midi":
+                        job["midi_url"] = ""
+                    job["midi_status"] = "failed"
+        if not job.get("stems"):
+            return
+        if not isinstance(job["stems"], list):
+            raise ValueError("Invalid ACE stems")
+        for row in job["stems"]:
+            if not isinstance(row, dict) or row.get("name") not in NAMES:
+                raise ValueError("Invalid ACE stem")
+            parts = saved(row.get("path")).parts
+            layout = "htdemucs" if len(parts) >= 3 and parts[-3] == "htdemucs" else "float"
+            row["path"] = local(f"stems/{layout}/{ident}/{row['name']}.wav")
+        if not all(row["path"] for row in job["stems"]):
+            job.update(stems=[], stem_status="failed")
+
+    def _read(self, path: Path) -> dict:
         try:
-            job = json.loads(path.read_text(encoding="utf-8"))
+            receipt = music_path(self.home, Path("generations") / path.name)
+            job = json.loads(receipt.read_text(encoding="utf-8"))
             if not isinstance(job, dict) or job.get("id") != path.stem or not isinstance(job.get("status"), str):
                 raise ValueError("Invalid ACE receipt")
             created = job.get("created", 0)
@@ -675,6 +713,7 @@ class AceGenerator:
             for key in ("stem_status", "midi_status"):
                 if job.get(key) == "running":
                     job[key] = "failed"
+            self._local_outputs(job)
             return job
         except (OSError, ValueError, OverflowError, RecursionError):
             return {"id": path.stem, "status": "failed", "error": "паспорт не читается"}
