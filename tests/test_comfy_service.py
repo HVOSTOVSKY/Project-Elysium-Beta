@@ -884,3 +884,113 @@ def test_canvas_leaves_unrelated_picker_untouched(server, monkeypatch):
     plugin._inject(graph, "boat", "", 7, "1:1", 256, 192)
     assert graph["0"]["inputs"]["height_override"] == 192
     picker.assert_called_once()
+
+
+@pytest.mark.parametrize("bad", [b'{"demo":', b'[]', b'{"demo":["x"]}',
+                                 b'{"demo":{"status":"processing"}}',
+                                 b'{"demo":{"status":{"completed":"false"}}}'])
+def test_interrupted_history_recovers_the_same_job(server, monkeypatch, bad):
+    requests = []
+    success = {"demo": {"status": {"status_str": "success", "completed": True},
+                        "outputs": {"9": {"images": [{"filename": "sea.png"}]}}}}
+    replies = iter((bad, bad, b"{}", bad, bad, json.dumps(success).encode()))
+
+    class Handler(BaseHTTPRequestHandler):
+        def reply(self, body):
+            requests.append((self.command, self.path))
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            self.reply(b'{"prompt_id":"demo"}')
+
+        def do_GET(self):
+            self.reply(next(replies, b"{}"))
+
+    with HTTPServer(("127.0.0.1", 0), Handler) as http:
+        plugin = completed_task(server, monkeypatch, {}, [])
+        plugin.output_dir.mkdir(parents=True)
+        path = plugin.output_dir / "sea.png"
+        path.touch()
+        plugin.url = f"http://127.0.0.1:{http.server_port}"
+        plugin.timeout = 2
+        for name in ("_post", "_get"):
+            monkeypatch.setattr(plugin, name, getattr(ComfyPlugin, name).__get__(plugin))
+        thread = threading.Thread(target=http.serve_forever, args=(0.01,), daemon=True)
+        thread.start()
+        try:
+            result = plugin._imagine_locked("sea", "", 1, "1:1")
+        finally:
+            http.shutdown()
+            thread.join(2)
+    assert plugin.last_success_images == [str(path)], result
+    assert requests == [("POST", "/prompt")] + [("GET", "/history/demo")] * 6
+    assert result.count("MEDIA:") == 1
+    plugin.ctx.bus.emit.assert_called_once()
+
+
+def test_unreadable_history_stops_before_publishing_partial_outputs(server, monkeypatch):
+    plugin = completed_task(server, monkeypatch, {}, [])
+    plugin.output_dir.mkdir(parents=True)
+    (plugin.output_dir / "sea.png").touch()
+    plugin.timeout = 1
+    invalid = {"demo": {"status": {"completed": 1},
+                        "outputs": {"9": {"images": [{"filename": "sea.png"}]}}}}
+    history = Mock(return_value=invalid)
+    monkeypatch.setattr(plugin, "_get", history)
+    result = plugin._imagine_locked("sea", "", 1, "1:1")
+    assert history.call_count == 3
+    assert not plugin.last_success_images and "MEDIA:" not in result
+    assert "ComfyUI" in result and "demo" in result
+    plugin.ctx.bus.emit.assert_not_called()
+
+
+def test_error_without_diagnostics_does_not_look_like_a_python_failure(server, monkeypatch):
+    plugin = completed_task(server, monkeypatch, {"status_str": "error", "messages": None}, [])
+    result = plugin._imagine_locked("sea", "", 1, "1:1")
+    assert "ComfyUI" in result and "NoneType" not in result
+    assert not plugin.last_success_images
+    plugin.ctx.bus.emit.assert_not_called()
+
+
+@pytest.mark.parametrize("answer", [[], {"prompt_id": ["demo"]}, {"prompt_id": " "}, None])
+def test_invalid_job_acknowledgement_never_resubmits(server, monkeypatch, answer):
+    plugin = completed_task(server, monkeypatch, {}, [])
+    post = Mock(return_value=answer)
+    monkeypatch.setattr(plugin, "_post", post)
+    monkeypatch.setattr(plugin, "_get", lambda *a, **k: pytest.fail("invalid job lookup"))
+    result = plugin._imagine_locked("sea", "", 1, "1:1")
+    assert "ComfyUI" in result and "prompt_id" in result
+    post.assert_called_once()
+    assert not plugin.last_success_images
+    plugin.ctx.bus.emit.assert_not_called()
+
+
+def test_pending_history_never_emits_a_preview_as_the_final_frame(server, monkeypatch):
+    plugin = completed_task(server, monkeypatch, {}, [])
+    plugin.output_dir.mkdir(parents=True)
+    for name in ("preview.png", "final.png"):
+        (plugin.output_dir / name).touch()
+
+    def page(name, status):
+        return {"demo": {"outputs": {"9": {"images": [{"filename": name}]}}, "status": status}}
+
+    history = Mock(side_effect=[page("preview.png", {"completed": False}), page("final.png", None)])
+    monkeypatch.setattr(plugin, "_get", history)
+    result = plugin._imagine_locked("sea", "", 1, "1:1")
+    assert history.call_count == 2
+    assert result.count("MEDIA:") == 1 and "preview" not in result
+    assert plugin.last_success_images == [str(plugin.output_dir / "final.png")]
+
+
+def test_unreadable_prompt_acknowledgement_is_not_retried(server, monkeypatch):
+    plugin = completed_task(server, monkeypatch, {}, [])
+    post = Mock(side_effect=json.JSONDecodeError("cut off", "{", 1))
+    monkeypatch.setattr(plugin, "_post", post)
+    result = plugin._imagine_locked("sea", "", 1, "1:1")
+    assert "prompt_id" in result and "очередь" in result
+    post.assert_called_once()
+    plugin.ctx.bus.emit.assert_not_called()

@@ -1555,30 +1555,37 @@ class ComfyPlugin(Plugin):
                               width, height, steps, sampler)
         self.log.info("подстановка: %s", report)
 
-        answer = self._post("/prompt", {"prompt": nodes, "client_id": self.client_id})
-        prompt_id = answer.get("prompt_id")
-        if not prompt_id:
-            return f"ComfyUI не принял задачу: {answer}"
+        try:
+            answer = self._post("/prompt", {"prompt": nodes, "client_id": self.client_id})
+        except (ValueError, RecursionError):
+            answer = None
+        prompt_id = answer.get("prompt_id") if isinstance(answer, dict) else None
+        if not isinstance(prompt_id, str) or not prompt_id.strip():
+            return "ComfyUI не вернул prompt_id. Проверь очередь перед повторной отправкой."
         self.log.info("задача ComfyUI %s поставлена", prompt_id)
-
-        deadline = time.time() + self.timeout
-        connection_failures = 0
-        while time.time() < deadline:
+        endpoint = "/history/" + urllib.parse.quote(prompt_id, safe="")
+        deadline = time.monotonic() + self.timeout
+        failures = 0
+        while time.monotonic() < deadline:
             time.sleep(POLL_INTERVAL)
             try:
-                history = self._get(f"/history/{prompt_id}", timeout=15)
-                connection_failures = 0
-            except ComfyUnavailable as error:
-                connection_failures += 1
-                if connection_failures >= 3:
-                    raise ComfyUnavailable(f"API перестал отвечать во время задачи: {error}") from error
+                history = self._get(endpoint, timeout=15)
+                entry = history.get(prompt_id, {}) if isinstance(history, dict) else None
+                if not isinstance(entry, dict):
+                    raise ValueError("неверная запись истории")
+                status = entry["status"] if entry.get("status") is not None else {}
+                if not isinstance(status, dict) or not isinstance(status.get("completed", False), bool):
+                    raise ValueError("неверный формат истории")
+            except (ComfyUnavailable, ValueError, RecursionError) as error:
+                failures += 1
+                if failures >= 3:
+                    raise ComfyUnavailable(f"ComfyUI не вернул историю задачи {prompt_id}: {error}") from error
                 continue
-            entry = history.get(prompt_id)
-            if not entry:
-                continue
-            status = (entry.get("status") or {}).get("status_str", "")
-            if status == "error":
+            failures = 0
+            if status.get("status_str") == "error":
                 return f"ComfyUI сообщил об ошибке: {self._error_of(entry)}"
+            if status.get("completed") is False:
+                continue
             images = self._images_of(entry)
             if images:
 
@@ -1586,7 +1593,7 @@ class ComfyPlugin(Plugin):
                 if warning := report.get("предупреждение"):
                     lines.append(f"ВНИМАНИЕ: {warning}")
                 return _Rendered("\n".join(lines), images)
-            if entry.get("status", {}).get("completed"):
+            if status.get("completed"):
                 return "ComfyUI отчитался о завершении, но картинок не отдал"
         return f"ComfyUI не уложился в {int(self.timeout / 60)} мин"
 
@@ -1620,7 +1627,8 @@ class ComfyPlugin(Plugin):
 
     @staticmethod
     def _error_of(entry: dict) -> str:
-        for message in (entry.get("status") or {}).get("messages", []):
+        messages = (entry.get("status") or {}).get("messages")
+        for message in messages if isinstance(messages, list) else ():
             if isinstance(message, list) and len(message) > 1 and "error" in str(message[0]):
                 return str(message[1])[:300]
         return "подробностей нет"
