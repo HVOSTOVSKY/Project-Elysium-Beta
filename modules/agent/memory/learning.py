@@ -3,18 +3,42 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import time
 from collections.abc import Callable
 
 from ely.core.morph import STOPWORDS, stem, stems
 
-_STOP_STEMS = frozenset(stem(word) for word in STOPWORDS)
+# A command verb or a polite opener alone is not evidence that a lesson
+# belongs to this task. Keep these exclusions local to lesson retrieval.
+_REQUEST_WORDS = """
+проверь проверьте проверить покажи покажите показать найди найдите найти
+сделай сделайте сделать исправь исправить настрой настроить отправь отправить
+нарисуй нарисовать перечисли перечислить добавь добавить загрузи загрузить
+реализуй реализовать создай создать скажи расскажи давай пожалуйста можешь мой мои
+check show make list fix create find send implement verify configure review
+the an this that these those it me my your our you please can could would should
+for of from to with in on at and or by is are how do all every
+查看 检查 查找 列出 创建 確認 作って 調べて 検索
+"""
+_STOP_STEMS = frozenset(stem(w) for w in (*STOPWORDS, *_REQUEST_WORDS.split()))
+_CJK_COMMAND = re.compile(
+    r"^(?:请(?:帮我)?|帮我)?(?:查看|检查|查找|列出|创建)|"
+    r"(?:を|の)?(?:確認|検索)(?:して(?:ください)?)?[。！!？?]*$|"
+    r"(?:を)?(?:作って|調べて)(?:ください)?[。！!？?]*$"
+)
+
+
+def _subject(text: str) -> set[str]:
+    # These requests often have no space between the verb and its object.
+    return set(stems(_CJK_COMMAND.sub(" ", str(text or "").strip()))) - _STOP_STEMS
+
 
 def situation_score(query: str, trigger: str) -> float:
-
-    wanted = set(stems(query)) - _STOP_STEMS
-    found = set(stems(trigger)) - _STOP_STEMS
+    wanted = _subject(query)
+    found = _subject(trigger)
     return len(wanted & found) / len(wanted) if wanted else 0.
+
 
 class _IncompleteDecision(Exception):
     """A skipped write must roll back the entire lesson decision."""

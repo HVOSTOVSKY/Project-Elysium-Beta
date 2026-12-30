@@ -177,3 +177,67 @@ def test_explicit_failure_still_overrides_an_inferred_confirmation(applied):
     send(plugin, "/lesson feedback apply failed", "explicit")
     assert result(plugin) == "failed"
     assert plugin.learning.get(key)["status"] == "retired"
+
+
+@pytest.mark.parametrize("trigger,other,related", [
+    ("Проверь каталог стикеров", "Проверь погоду в Омске", "Покажи все стикеры"),
+    ("Найди треки Эвтерпы", "Найди магазины на карте", "Покажи трек"),
+    ("Сделай чистый рендер WAV", "Сделай таблицу расходов", "Проверь WAV"),
+    ("Покажи мои проекты", "Покажи мои фотографии", "Найди проект"),
+    ("Check the sticker catalog", "Check the weather in Lisbon", "Show my sticker catalog"),
+    ("Make a song", "Make a video", "Review my song"),
+    ("Review my playlist", "Show my calendar", "List every playlist"),
+    ("查看 贴纸目录", "查看 明天的天气", "请查看贴纸目录"),
+    ("ステッカー一覧 確認", "天気予報 確認", "ステッカー一覧を確認してください"),
+])
+def test_shared_request_words_do_not_apply_or_retire_an_unrelated_lesson(
+    tmp_path, trigger, other, related,
+):
+    store = Store(tmp_path / "review.db")
+    try:
+        store.open_session("desk", scope="default")
+        db = Learning(store)
+        obs = db.observe(Outcome("seen", "default", "desk", "base", None, "tool", "validated",
+                                 [{"ref": "desk:base"}], "Observed", "", 1))
+        lid = db.propose("default", trigger, "ONLY-FOR-THIS-TASK", "", [obs])
+        assert db.review(lid, "default", accept=True, source="owner")
+        plugin = MemoryPlugin.__new__(MemoryPlugin)
+        plugin.store, plugin.learning = store, db
+        plugin._learning_turns = {}
+        plugin._semantic = lambda *args: []
+
+        def ask(turn, text):
+            send(plugin, text, turn)
+            store.log("desk", "user", text)
+            ctx = {"scope": "default", "session": "desk", "role": "admin", "turn_id": turn}
+            event = Event("prompt.build", {**ctx, "said": text, "tail": []})
+            plugin.learning_prompt(event)
+            plugin.learning_used(Event("model.used", ctx))
+            store.log("desk", "assistant", "Ответ.")
+            plugin.learning_end(Event("turn.end", ctx))
+            return "ONLY-FOR-THIS-TASK" in str(event.data["tail"])
+
+        assert not ask("other", other)
+        assert not db.db.execute("SELECT 1 FROM learning_applications").fetchone()
+        ask("other-reply", "Это неверно.")
+        assert db.get(lid)["status"] == "validated"
+        assert ask("relevant", related)
+        ask("correction", "Это неверно.")
+        assert db.get(lid)["status"] == "retired"
+        assert not ask("again", related)
+        assert [tuple(r) for r in db.db.execute(
+            "SELECT turn_id,result FROM learning_applications")] == [("relevant", "failed")]
+    finally:
+        store.db.close()
+
+
+def test_command_overlap_does_not_hide_a_semantic_match(applied):
+    plugin, original = applied
+    db = plugin.learning
+    obs = db.observe(Outcome("second", "default", "desk", "second", None, "tool", "validated",
+                             [{"ref": "desk:second"}], "Another task", "", 2))
+    other = db.propose("default", "Найди погоду", "Сверить прогноз", "", [obs])
+    assert db.review(other, "default", accept=True, source="owner")
+    plugin._semantic = lambda *args: [(0.95, "lesson", original, "")]
+    results = plugin.relevant_lessons("Найди наклейки", "default")
+    assert [r["id"] for r in results] == [original]
