@@ -146,3 +146,90 @@ def test_early_retry_spends_only_unused_wait_and_restores_timeout(
     if not succeeds:
         assert 99 <= limits[-1] <= 101
     assert db.execute("PRAGMA busy_timeout").fetchone()[0] == 1000
+
+
+def test_slow_log_handler_does_not_block_the_next_reader(connections, monkeypatch):
+    db, _, _ = connections
+    db._slow_lock = 0
+    logging_started = threading.Event()
+    finish_log = threading.Event()
+
+    def log(fmt, *args):
+        if "замок базы держали" in fmt:
+            logging_started.set()
+            assert finish_log.wait(5)
+
+    def write():
+        with db.transaction("save"):
+            db.execute("UPDATE log SET n=1")
+
+    monkeypatch.setattr(sqlite_store._log, "warning", log)
+    with ThreadPoolExecutor(2) as pool:
+        writer = pool.submit(write)
+        try:
+            assert logging_started.wait(3)
+            assert pool.submit(db.execute, "SELECT n FROM log").result(1).fetchone() == (1,)
+        finally:
+            finish_log.set()
+        writer.result(3)
+
+
+def test_diagnostic_failure_cannot_turn_a_successful_commit_into_a_retry(
+    connections, monkeypatch
+):
+    db, _, reader = connections
+    db._slow_lock = 0
+
+    def full_disk(fmt, *args):
+        if "замок базы держали" in fmt:
+            raise OSError("diagnostic output unavailable")
+
+    monkeypatch.setattr(sqlite_store._log, "warning", full_disk)
+    with db.transaction("save"):
+        db.execute("UPDATE log SET n=n+1")
+    assert reader.execute("SELECT n FROM log").fetchone() == (1,)
+    assert not db.in_transaction
+
+
+def test_slow_reader_identifies_operation_without_query_or_parameters(
+    connections, monkeypatch, caplog
+):
+    db, raw, _ = connections
+    db._slow_lock = 0
+    reading = threading.Event()
+    waiting = threading.Event()
+    lock = db._lock
+
+    class ObservedLock:
+        def acquire(self, blocking=True):
+            if blocking and reading.is_set():
+                waiting.set()
+            return lock.acquire(blocking)
+
+        def release(self):
+            lock.release()
+
+    def read(value):
+        reading.set()
+        return value if waiting.wait(3) else None
+
+    raw.create_function("private_name", 1, read)
+    monkeypatch.setattr(db, "_lock", ObservedLock())
+    with ThreadPoolExecutor(1) as pool:
+        result = pool.submit(db.execute, " select private_name(?)", ("private_value",))
+        assert reading.wait(3)
+        assert db.execute("SELECT 1").fetchone() == (1,)
+        assert result.result(2).fetchone() == ("private_value",)
+    assert "ждал замок базы" in caplog.text
+    assert "SELECT" in caplog.text
+    assert "private" not in caplog.text
+
+
+def test_rollback_with_terminator_invalidates_snapshots(connections):
+    db, _, _ = connections
+    db.execute("BEGIN")
+    db.execute("INSERT INTO log VALUES (2)")
+    before = db.version()
+    db.execute("ROLLBACK;")
+    assert db.version()[1] == before[1] + 1
+    assert db.execute("SELECT n FROM log").fetchall() == [(0,)]
