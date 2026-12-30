@@ -277,7 +277,7 @@ mod tests {
     #[test]
     fn accepts_only_freeze_cache_references() {
         let name = "пьеса-ch1-123.wav";
-        for prefix in ["", "/home/old/music/", "C:/archive/"] {
+        for prefix in ["", "/archive/old/music/", "C:/archive/"] {
             assert_eq!(
                 freeze_name(&format!("{prefix}cache/freeze/{name}")).as_deref(),
                 Some(name)
