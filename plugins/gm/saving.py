@@ -11,7 +11,12 @@ def decode_world(raw: bytes, revision: int | None = None) -> tuple[str, dict | N
     """Keep exact text for conditional writes. Only restore points lack a current revision."""
     try:
         source = raw.decode("utf-8")
-        state = json.loads(source, parse_float=_finite, parse_constant=_finite)
+        state = json.loads(
+            source,
+            parse_float=_finite,
+            parse_constant=_finite,
+            object_pairs_hook=_unique_fields,
+        )
         # Escaped lone surrogates survive JSON decoding but fail on SQLite/HTTP output.
         if "\\ud" in source or "\\uD" in source:
             json.dumps(state, ensure_ascii=False).encode("utf-8")
@@ -19,7 +24,20 @@ def decode_world(raw: bytes, revision: int | None = None) -> tuple[str, dict | N
             return "", None
     except (ValueError, RecursionError, OverflowError):
         return "", None
+    if state.get("mode") == "open":
+        # Older worlds predate per-party seeds and timestamps. Use the simulation
+        # and session defaults in memory, retaining the original text for CAS.
+        state.setdefault("seed", state["world"])
+        state.setdefault("created_at", 0)
+        state.setdefault("minute", 0)
     return source, state
+
+
+def _unique_fields(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("duplicate world field")
+    return obj
 
 
 def _finite(token):
@@ -36,6 +54,43 @@ def _valid_actor(actor):
         return False
     bag = actor.get("bag")
     return isinstance(bag, dict) and all(type(count) is int for count in bag.values())
+
+
+def _integers(data, fields):
+    return isinstance(data, dict) and all(type(data.get(key)) is int for key in fields)
+
+
+def _valid_classic(state, history):
+    # Salt Ward has fixed supplies and factions. Its history has no turn numbers.
+    enemy = state.get("enemy", False)
+    if enemy is not None and not (
+        _integers(enemy, ("hp", "dc", "damage")) and isinstance(enemy.get("kind"), str)
+    ):
+        return False
+    return (
+        not any(
+            key in state for key in ("actions", "dialogue", "market_price", "revision")
+        )
+        and _integers(
+            state,
+            (
+                "weapon",
+                "danger",
+                "clues",
+                "rescued",
+                "exhaustion",
+                "heat",
+                "trauma",
+                "dependence",
+            ),
+        )
+        and _integers(state["bag"], ("bandage", "ration", "ember"))
+        and _integers(state.get("factions"), ("ward", "watch", "smugglers"))
+        and isinstance(state.get("crisis"), str)
+        and isinstance(state.get("events"), list)
+        and all(isinstance(event, str) for event in state["events"])
+        and all(isinstance(row, dict) for row in history)
+    )
 
 
 def _valid_world(state, revision):
@@ -59,20 +114,30 @@ def _valid_world(state, revision):
     ):
         if not isinstance(value, str):
             return False
-    if not _valid_actor(state):
+    if not _valid_actor(state) or not _integers(
+        state, ("bleed", "illness", "hunger", "coins", "reputation", "level", "xp")
+    ):
+        return False
+    if (
+        not isinstance(state.get("wounds"), list)
+        or type(state.get("custody")) is not bool
+    ):
         return False
     history = state.get("history")
-    if not isinstance(history, list):
+    if not isinstance(history, list) or not isinstance(state.get("role"), str):
         return False
     if state.get("mode") != "open":
-        # Salt Ward logs have no per-entry turn or narration.
-        return (
-            isinstance(state.get("events"), list)
-            and all(isinstance(event, str) for event in state["events"])
-            and all(isinstance(row, dict) for row in history)
-        )
+        return _valid_classic(state, history)
     if not all(
-        isinstance(state.get(k), str) for k in ("world", "location", "premise", "tone")
+        isinstance(state.get(k), str)
+        for k in ("world", "location", "premise", "tone", "last")
+    ):
+        return False
+    if type(state.get("seed", "")) not in (str, int):
+        return False
+    places = state.get("places")
+    if not isinstance(places, list) or not all(
+        isinstance(place, str) for place in places
     ):
         return False
     if not isinstance(state.get("ledger"), dict) or not isinstance(
