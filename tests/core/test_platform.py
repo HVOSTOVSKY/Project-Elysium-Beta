@@ -50,7 +50,9 @@ def test_priority_and_budget():
     assert apple.vram_mb + apple.ram_mb < 9000
 
 
-def test_command_probes():
+def test_command_probes(monkeypatch):
+    for key in ("CUDA_VISIBLE_DEVICES", "HIP_VISIBLE_DEVICES", "ROCR_VISIBLE_DEVICES"):
+        monkeypatch.delenv(key, raising=False)
     reports = {
         "nvidia-smi": "Mock GPU, 12288, 7424\nBroken, ?, ?",
         "rocm-smi": '{"card0":{"VRAM Total Memory (B)":"8589934592","VRAM Total Used Memory (B)":"1073741824"}}',
@@ -65,6 +67,10 @@ def test_command_probes():
         ("vulkan", 0),
     ]
     assert not list(hw.devices(lambda *_: "garbage", "linux", 0, 0))
+
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "-1")
+    masked = hw.devices(lambda *args: reports.get(args[0], ""), "linux", 16000, 8000)
+    assert [device.backend for device in masked] == ["rocm", "vulkan"]
 
 
 def test_profile_limits_honour_explicit_values(monkeypatch, tmp_path):

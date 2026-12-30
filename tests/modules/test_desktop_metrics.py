@@ -12,6 +12,7 @@ from modules.integrations.desktop import senses
 def test_linux_readings_skip_process_and_volume_inventory(monkeypatch):
     if not sys.platform.startswith("linux"):
         pytest.skip("requires procfs")
+    monkeypatch.delenv("CUDA_VISIBLE_DEVICES", raising=False)
     run = Mock(side_effect=[OSError("no sensors"), "61, 87, 2560, 8192"])
     monkeypatch.setattr(senses, "_cpu_busy", lambda: 19)
     report = senses.Senses(run=run).resource_usage()
@@ -20,6 +21,11 @@ def test_linux_readings_skip_process_and_volume_inventory(monkeypatch):
     assert report["gpu"]["busy"] == 87 and report["gpu"]["vram_gb"] == 2.5
     assert "top" not in report and "disks" not in report
     assert [c.args[0][0] for c in run.call_args_list] == ["sensors", "nvidia-smi"]
+
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "-1")
+    sensors_only = Mock(side_effect=OSError("no sensors"))
+    assert senses.Senses(run=sensors_only).resource_usage()["gpu"] is None
+    assert [c.args[0][0] for c in sensors_only.call_args_list] == ["sensors"]
 
 
 def test_without_procfs_uses_optional_system_library(monkeypatch):
