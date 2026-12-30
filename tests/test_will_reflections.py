@@ -62,3 +62,110 @@ def test_quote_and_emphasis_in_prose_are_not_fields():
     answer = 'Я написала «Во мне: —».\n\n**Завтра хочу** послушать это снова.'
     assert parse(answer) == (answer, [])
     assert trait_of(answer) == ""
+
+
+@pytest.fixture
+def reflections(tmp_path):
+    import logging
+    from types import SimpleNamespace
+
+    from ely.core.store import Store
+    from plugins.will.plugin import WillPlugin
+
+    store = Store(tmp_path / "reflections.sqlite")
+    try:
+        kept = []
+
+        def keep(text, origin, *, evidence):
+            kept.append((text, origin))
+            return 1
+
+        plugin = SimpleNamespace(instance=SimpleNamespace(keep=keep))
+        will = WillPlugin()
+        will.setup(SimpleNamespace(cfg=SimpleNamespace(paths=SimpleNamespace(home=tmp_path), will={}),
+                                   log=logging.getLogger("will-reflections")))
+        will.app = SimpleNamespace(store=store, registry=SimpleNamespace(plugins={"traits": plugin}))
+        yield will, store, kept
+    finally:
+        store.db.close()
+
+
+def note(will, day, **changes):
+    proof = {"source": "diary", "event": "Выбор дубля", "reflection": BODY + "\nВо мне: " + VIEW}
+    will._keep_trait(VIEW, day, evidence={**proof, **changes})
+
+
+@pytest.mark.parametrize("changes", [
+    {"event": "  "}, {"reflection": ""}, {"reflection": "Во мне: " + PLAN},
+    {"source": "benchmark"}, {"source": "selfdev"}, {"source": "eval"},
+    {"source": "autonomy"}, {"source": "a/b"}, {"source": None},
+])
+def test_ineligible_diary_entries_cannot_supply_the_first_two_days(reflections, changes):
+    will, store, kept = reflections
+    for day in ["2026-12-01", "2026-12-02"]:
+        note(will, day, **changes)
+    assert not store.candidates("will", "self_trait")
+    for day in ["2026-12-03", "2026-12-03", "2026-12-04"]:
+        note(will, day)
+        assert not kept
+    note(will, "2026-12-05")
+    assert kept == [(VIEW, "дневник 2026-12-05")]
+
+
+@pytest.mark.parametrize("damage", [
+    "status='rejected'", "status='pending'", "status='self_note'",
+    "source_session='other:' || id", "source_session=NULL",
+    "text=text || ' с другим смыслом'",
+    "text=replace(text,'2026-12-0','2027-12-0')",
+])
+def test_only_matching_dated_rows_participate_in_a_decision(reflections, damage):
+    will, store, kept = reflections
+    for day in ["2026-12-01", "2026-12-02"]:
+        note(will, day)
+    store.db.execute("UPDATE fact_candidates SET " + damage)
+    store.db.commit()
+    before = list(store.db.execute("SELECT * FROM fact_candidates ORDER BY id"))
+    for day in ["2026-12-03", "2026-12-04"]:
+        note(will, day)
+        assert not kept
+    note(will, "2026-12-05")
+    assert kept == [(VIEW, "дневник 2026-12-05")]
+    assert len(store.candidates("will", "self_trait_done")) == 3
+    assert list(store.db.execute("SELECT * FROM fact_candidates ORDER BY id LIMIT 2")) == before
+
+
+@pytest.mark.parametrize("day", ["", "2026-02-29", "2026-12-2", "20261201", "today"])
+def test_non_calendar_dates_are_not_extra_days(reflections, day):
+    will, store, kept = reflections
+    note(will, day)
+    assert not store.candidates("will", "self_trait")
+    assert not kept
+
+
+def test_completed_evidence_stays_closed_after_repetition(reflections):
+    will, store, kept = reflections
+    for day in ["2028-02-28", "2028-02-29", "2028-03-01", "2028-03-02", "2028-03-03"]:
+        note(will, day)
+    assert kept == [(VIEW, "дневник 2028-03-01")]
+    assert len(store.candidates("will", "self_trait_done")) == 3
+    assert not store.candidates("will", "self_trait")
+
+
+def test_skipped_insert_cannot_substitute_a_different_day(reflections):
+    will, store, kept = reflections
+    note(will, "2026-12-01")
+    note(will, "2026-12-02")
+    store.db.execute("""CREATE TEMP TRIGGER no_insert BEFORE INSERT ON fact_candidates
+                        BEGIN SELECT RAISE(IGNORE); END""")
+    note(will, "2026-12-03")
+    assert not kept
+    store.db.execute("DROP TRIGGER no_insert")
+    note(will, "2026-12-03")
+    assert kept == [(VIEW, "дневник 2026-12-03")]
+
+
+def test_distinct_diary_days_may_be_restored_out_of_order(reflections):
+    will, _, kept = reflections
+    for day in ["2026-03-08", "2026-03-05", "2026-03-06"]:
+        note(will, day)
+    assert kept == [(VIEW, "дневник 2026-03-06")]

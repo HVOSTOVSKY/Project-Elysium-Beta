@@ -754,9 +754,17 @@ class WillPlugin(Body, LearningProjects, ArtTime, MusicTime, Pastimes, Plugin):
 
     def _keep_trait(self, text: str, day: str, evidence: dict | None = None) -> None:
 
-        if not text or not self.repeated_trait(text, day):
-            return
+        # Validate each evening before it counts towards a lasting disposition.
+        # Older internal callers supply the extracted statement alone.
+        if evidence is not None:
+            event = evidence.get("event")
+            reflection = evidence.get("reflection")
+            if (evidence.get("source") != "diary" or not isinstance(event, str) or not event.strip()
+                    or not isinstance(reflection, str) or trait_of(reflection) != text):
+                return
         try:
+            if not text or not self.repeated_trait(text, day):
+                return
             entry = self.app.registry.plugins.get("traits")
             plug = getattr(entry, "instance", None) if entry else None
             if plug is None or not plug.keep(text, f"дневник {day}", evidence=evidence):

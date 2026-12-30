@@ -7,7 +7,8 @@ import re
 import threading
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from datetime import date
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -75,6 +76,37 @@ class StudyLLM(LLM):
 
         body['max_tokens'] = min(600, int(body.get('max_tokens') or 600))
         return body
+
+def _diary_day(day: str) -> bool:
+    try:
+        return date.fromisoformat(day).isoformat() == day
+    except (TypeError, ValueError):
+        return False
+
+
+def _trait_prefix(text: str) -> str:
+    key = hashlib.sha256(' '.join(text.lower().split()).encode()).hexdigest()[:24]
+    return f'[черта:{key}:'
+
+
+def _trait_rows(db, text: str) -> Iterator[tuple[int, str, str]]:
+    """Match the diary session, day and statement, not just the lookup prefix."""
+    prefix = _trait_prefix(text)
+    rows = db.execute(
+        "SELECT id,source_session,status,text FROM fact_candidates "
+        "WHERE scope='will' AND status IN ('self_trait','self_trait_done') AND text LIKE ?",
+        (prefix + '%',))
+    for row in rows:
+        session = row['source_session']
+        if not isinstance(session, str) or not session.startswith('diary:'):
+            continue
+        day = session[len('diary:'):]
+        header = f'{prefix}{day}] '
+        entry = row['text']
+        if (isinstance(entry, str) and entry.startswith(header) and _diary_day(day)
+                and entry[len(header):].lower().split() == text.lower().split()):
+            yield row['id'], day, row['status']
+
 
 class LearningProjects(LearningRecovery):
     if TYPE_CHECKING:
@@ -371,18 +403,21 @@ class LearningProjects(LearningRecovery):
                                                    "FROM goals WHERE scope='will' ORDER BY updated DESC LIMIT 12")]
 
     def repeated_trait(self, text: str, day: str) -> bool:
-        key = hashlib.sha256(' '.join(text.lower().split()).encode()).hexdigest()[:24]
-        prefix = f'[черта:{key}:'
+        if not text.strip() or not _diary_day(day):
+            return False
         store = self.app.store
         with store.db.transaction('повторяющийся опыт характера'):
-            store.add_candidate(f'{prefix}{day}] {text}', scope='will',
-                                session_id=f'diary:{day}', confidence=.5, status='self_trait')
-            rows = list(store.db.execute("SELECT id,source_session,status FROM fact_candidates "
-                                         "WHERE scope='will' AND text LIKE ?", (prefix + '%',)))
-            if any(r['status'] == 'self_trait_done' for r in rows):
-                return False
-
-            return len({r['source_session'] for r in rows}) >= 3
+            days: set[str] = set()
+            for _, observed, status in _trait_rows(store.db, text):
+                if status == 'self_trait_done' or observed == day:
+                    return False
+                days.add(observed)
+            stored = store.add_candidate(f'{_trait_prefix(text)}{day}] {text}', scope='will',
+                                         session_id=f'diary:{day}', confidence=.5, status='self_trait')
+            # A trigger may ignore the insert without raising an exception.
+            return stored and len(days) >= 2 and any(
+                observed == day and status == 'self_trait'
+                for _, observed, status in _trait_rows(store.db, text))
 
     def repeated_failures_hint(self) -> str:
         _goals, learning = self._learning_services()
@@ -398,10 +433,12 @@ class LearningProjects(LearningRecovery):
                 'Сначала воспроизвести тестом; обычные ограничения selfdev сохраняются.') if common and common[0][1] >= 2 else ''
 
     def trait_kept(self, text: str) -> None:
-        key = hashlib.sha256(' '.join(text.lower().split()).encode()).hexdigest()[:24]
-        self.app.store.db.execute("UPDATE fact_candidates SET status='self_trait_done' "
-            "WHERE scope='will' AND status='self_trait' AND text LIKE ?", (f'[черта:{key}:%',))
-        self.app.store.db.commit()
+        db = self.app.store.db
+        with db.transaction('подтверждённые наблюдения из дневника'):
+            for row_id, _, status in list(_trait_rows(db, text)):
+                if status == 'self_trait':
+                    db.execute("UPDATE fact_candidates SET status='self_trait_done' "
+                               "WHERE id=? AND scope='will' AND status='self_trait'", (row_id,))
 
     def available_intentions(self) -> list[tuple[int, str]]:
         goals, learning = self._learning_services()
