@@ -15,8 +15,6 @@ from ely.paths import profile_home
 
 Run = Callable[[Sequence[str]], str]
 KLIPPER = ["qdbus6", "org.kde.klipper", "/klipper"]
-TESSDATA = profile_home() / "engines" / "tessdata"
-DISKS = (str(profile_home()),)
 
 CLIP_MAX = 4000
 OCR_MAX = 3500
@@ -56,10 +54,13 @@ class Senses:
             raise RuntimeError("снимок экрана не получился")
         return out
 
+    def _tessdata(self) -> list[str]:
+        folder = self.home / "engines" / "tessdata"
+        return ["--tessdata-dir", str(folder)] if folder.is_dir() else []
+
     def ocr(self, image: Path) -> str:
         """Recognize Russian and English screenshot text and remove frame fragments."""
-        local = ["--tessdata-dir", str(TESSDATA)] if TESSDATA.is_dir() else []
-        raw = self.run(["tesseract", str(image), "stdout", *local, "-l", "rus+eng", "--psm", "3"])
+        raw = self.run(["tesseract", str(image), "stdout", *self._tessdata(), "-l", "rus+eng", "--psm", "3"])
         keep = []
         for line in raw.splitlines():
             line = " ".join(line.split())
@@ -69,9 +70,8 @@ class Senses:
 
     def ocr_words(self, image: Path) -> list[dict]:
         """Extract words and positions from Tesseract TSV to locate button labels."""
-        local = ["--tessdata-dir", str(TESSDATA)] if TESSDATA.is_dir() else []
-        raw = self.run(["tesseract", str(image), "stdout", *local, "-l", "rus+eng",
-                        "--psm", "11", "tsv"])
+        raw = self.run(["tesseract", str(image), "stdout", *self._tessdata(), "-l", "rus+eng",
+                        "--psm", "11", "-c", "tessedit_create_tsv=1"])
         words: list[dict] = []
         lines = raw.splitlines()
         if not lines:
@@ -216,12 +216,15 @@ class Senses:
             return info
         info["load"] = Path("/proc/loadavg").read_text().split()[:3]
         info["disks"] = {}
-        for mount in DISKS:
-            try:
-                du = shutil.disk_usage(mount)
-                info["disks"][mount] = {"free_gb": round(du.free / 2 ** 30), "used_pct": round(100 * du.used / du.total)}
-            except OSError:
-                continue
+        try:
+            du = shutil.disk_usage(self.home)
+        except OSError:
+            du = None
+        if du and du.total > 0:
+            info["disks"][str(self.home)] = {
+                "free_gb": round(du.free / 2 ** 30),
+                "used_pct": round(100 * du.used / du.total),
+            }
         try:
             top = self.run(["ps", "-eo", "comm,%cpu,rss", "--sort=-%cpu", "--no-headers"]).splitlines()[:3]
             info["top"] = [{"name": p.split()[0], "cpu": float(p.split()[1]), "ram_gb": round(int(p.split()[2]) / 2 ** 20, 1)}
