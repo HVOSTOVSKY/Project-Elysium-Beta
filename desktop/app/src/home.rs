@@ -51,7 +51,7 @@ pub struct Snapshot {
     pub drawn: i64,
     pub waiting: i64,
     pub images: Vec<String>,
-    pub thumbs: Vec<(Pixels, Pixels)>,
+    thumbs: Vec<Preview>,
     pub feed: Vec<(f64, String)>,
     pub feed_after: u64,
     pub steam_alerts: Vec<(i64, String, String)>,
@@ -61,77 +61,119 @@ pub struct Snapshot {
     pub emotion: String,
 }
 
-pub fn spawn_poller(client: Client, shared: Arc<Mutex<Snapshot>>) {
-    std::thread::spawn(move || {
-        let mut n: u64 = 0;
-        loop {
-            let step = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                let mut snap = shared.lock().unwrap_or_else(|e| e.into_inner()).clone();
-                let before = snap.images.clone();
-                refresh(&client, &mut snap, n.is_multiple_of(15));
-                if n.is_multiple_of(5)
-                    && let Ok(data) = client.get("/api/gamesmith?view=steam_alerts")
-                {
-                    snap.steam_alerts = data["rows"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter_map(|row| {
-                            Some((
-                                row["created"].as_i64()?,
-                                row["id"].as_str()?.into(),
-                                row["title"].as_str()?.into(),
-                            ))
-                        })
-                        .collect();
-                }
-                if n % 15 == 3
-                    && let Ok(data) = client.get("/api/gamesmith?view=proton_alerts")
-                {
-                    snap.proton_alerts = data["rows"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter_map(|row| {
-                            Some((
-                                row["created"].as_i64()?,
-                                row["id"].as_str()?.into(),
-                                row["title"].as_str()?.into(),
-                            ))
-                        })
-                        .collect();
-                }
-                if snap.images != before {
-                    snap.thumbs = snap
-                        .images
-                        .iter()
-                        .take(3)
-                        .filter_map(|name| thumb(&client, name))
-                        .collect();
-                }
-                snap.version = snap.version.wrapping_add(1);
-                *shared.lock().unwrap_or_else(|e| e.into_inner()) = snap;
-            }));
-            if let Err(e) = step {
-                eprintln!(
-                    "опрос демона: сбой шага: {:?}",
-                    e.downcast_ref::<String>()
-                        .map(String::as_str)
-                        .or(e.downcast_ref::<&str>().copied())
-                );
+#[derive(Clone)]
+struct Preview {
+    name: String,
+    sharp: Pixels,
+    soft: Pixels,
+}
+
+type Shared = Arc<Mutex<Snapshot>>;
+
+fn poll(interval: u64, mut step: impl FnMut() + Send + 'static) {
+    std::thread::spawn(move || loop {
+        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(&mut step)).is_err() {
+            eprintln!("home: poll failed, retrying in {interval}s");
+        }
+        std::thread::sleep(Duration::from_secs(interval));
+    });
+}
+
+fn publish(shared: &Shared, update: impl FnOnce(&mut Snapshot)) {
+    let mut snap = shared.lock().unwrap_or_else(|e| e.into_inner());
+    update(&mut snap);
+    snap.version = snap.version.wrapping_add(1);
+}
+
+fn poll_previews(client: Client, shared: Shared, changes: std::sync::mpsc::Receiver<()>) {
+    let mut requested = Vec::new();
+    let mut ready = Vec::<Preview>::new();
+    let mut retries = 0_u8;
+    while changes.recv().is_ok() {
+        let names = shared.lock().unwrap_or_else(|e| e.into_inner()).images.clone();
+        if names != requested {
+            requested = names;
+            ready.retain(|p| requested.contains(&p.name));
+            retries = 0;
+        } else if ready.len() == names.len() {
+            continue;
+        } else if retries >= 3 {
+            retries = (retries + 1) % 15;
+            continue;
+        }
+        retries += 1;
+        for name in &requested {
+            if ready.iter().any(|p| p.name == *name) {
+                continue;
             }
-            n += 1;
-            std::thread::sleep(Duration::from_secs(4));
+            if shared.lock().unwrap_or_else(|e| e.into_inner()).images != requested {
+                break;
+            }
+            if let Ok(Some((sharp, soft))) = std::panic::catch_unwind(
+                std::panic::AssertUnwindSafe(|| thumb(&client, name)),
+            ) {
+                ready.push(Preview { name: name.clone(), sharp, soft });
+            }
+        }
+        let mut snap = shared.lock().unwrap_or_else(|e| e.into_inner());
+        if snap.images == requested {
+            snap.thumbs = requested.iter()
+                .filter_map(|name| ready.iter().find(|p| p.name == *name).cloned())
+                .collect();
+            snap.version = snap.version.wrapping_add(1);
+        }
+    }
+}
+
+pub fn spawn_poller(client: Client, shared: Shared) {
+    // One pending wake-up is enough. Workers always read the newest thumbnail list.
+    let (wake, changes) = std::sync::mpsc::sync_channel(1);
+    let (c, state) = (client.clone(), shared.clone());
+    std::thread::spawn(move || poll_previews(c, state, changes));
+    let (c, state) = (client.clone(), shared.clone());
+    poll(4, move || {
+        let after = state.lock().unwrap_or_else(|e| e.into_inner()).feed_after;
+        let data = c.get(&format!("/api/dashboard/snapshot?after={after}"));
+        let online = data.is_ok();
+        publish(&state, |snap| refresh(data, snap));
+        if online {
+            let _ = wake.try_send(());
         }
     });
+    let (c, state) = (client.clone(), shared.clone());
+    let mut wait = 0;
+    poll(4, move || {
+        if wait > 0 {
+            wait -= 1;
+        } else if let Some(latest) = party(&c) {
+            publish(&state, |snap| snap.party = Some(latest));
+            wait = 14;
+        }
+    });
+    for (view, interval) in [("steam_alerts", 20), ("proton_alerts", 60)] {
+        let (c, state) = (client.clone(), shared.clone());
+        poll(interval, move || {
+            if let Ok(data) = c.get(&format!("/api/gamesmith?view={view}")) {
+                let rows = data["rows"].as_array().into_iter().flatten()
+                    .filter_map(|r| Some((
+                        r["created"].as_i64()?, r["id"].as_str()?.into(), r["title"].as_str()?.into(),
+                    )))
+                    .collect();
+                publish(&state, |snap| match view {
+                    "steam_alerts" => snap.steam_alerts = rows,
+                    _ => snap.proton_alerts = rows,
+                });
+            }
+        });
+    }
 }
 
 fn f(v: &Value) -> Option<f64> {
     v.as_f64()
 }
 
-fn refresh(client: &Client, snap: &mut Snapshot, with_party: bool) {
-    match client.get(&format!("/api/dashboard/snapshot?after={}", snap.feed_after)) {
+fn refresh(data: Result<Value, String>, snap: &mut Snapshot) {
+    match data {
         Ok(data) => {
             snap.reachable = true;
             snap.address = data["today"]["address"].as_str().unwrap_or_default().to_owned();
@@ -175,8 +217,10 @@ fn refresh(client: &Client, snap: &mut Snapshot, with_party: bool) {
                         .filter_map(|x| {
                             x.as_str()
                                 .or_else(|| x["name"].as_str())
+                                .filter(|name| image_name(name))
                                 .map(str::to_string)
                         })
+                        .take(3)
                         .collect()
                 })
                 .unwrap_or_default();
@@ -213,9 +257,6 @@ fn refresh(client: &Client, snap: &mut Snapshot, with_party: bool) {
             snap.web_jobs = 0;
             snap.model_ok = false;
         }
-    }
-    if with_party || snap.party.is_none() {
-        snap.party = party(client).or(snap.party.take());
     }
 }
 
@@ -260,8 +301,10 @@ fn party(client: &Client) -> Option<Party> {
 }
 
 fn snippet(text: &str) -> String {
-    let low = text.to_lowercase();
-    let cut = low.find("варианты:").map(|i| &text[..i]).unwrap_or(text);
+    let cut = text.match_indices(['В', 'в'])
+        .find(|(i, _)| text[*i..].get(.."варианты:".len())
+            .is_some_and(|word| word.to_lowercase() == "варианты:"))
+        .map_or(text, |(i, _)| &text[..i]);
     let flat: String = cut
         .chars()
         .filter(|c| !"*_#>".contains(*c))
@@ -283,6 +326,10 @@ fn snippet(text: &str) -> String {
         }
         _ => format!("{}…", &head[..head.rfind(' ').unwrap_or(head.len())]),
     }
+}
+
+fn image_name(name: &str) -> bool {
+    !name.contains(['/', '\\', '\0']) && !matches!(name, "" | "." | "..")
 }
 
 fn thumb(client: &Client, name: &str) -> Option<(Pixels, Pixels)> {
@@ -629,16 +676,15 @@ pub fn apply(app: &AppWindow, snap: &Snapshot, typing: &mut Typing) {
         sessions: snap.sessions as i32,
     };
     app.set_home(info);
-    let thumbs: Vec<Thumb> = snap
-        .thumbs
-        .iter()
-        .map(|(a, b)| Thumb {
-            sharp: slint::Image::from_rgba8(a.clone()),
-            soft: slint::Image::from_rgba8(b.clone()),
-        })
-        .collect();
-    if app.get_thumbs().row_count() != thumbs.len() || snap.thumbs.is_empty() {
-        app.set_thumbs(model(thumbs));
+    let visible = app.get_thumbs();
+    if visible.row_count() != snap.thumbs.len() || snap.thumbs.iter().enumerate().any(|(i, p)| {
+        visible.row_data(i).is_none_or(|row| row.name.as_str() != p.name)
+    }) {
+        app.set_thumbs(model(snap.thumbs.iter().map(|p| Thumb {
+            name: s(&p.name),
+            sharp: slint::Image::from_rgba8(p.sharp.clone()),
+            soft: slint::Image::from_rgba8(p.soft.clone()),
+        }).collect()));
     }
     let feed: Vec<FeedLine> = snap
         .feed
@@ -858,6 +904,22 @@ fn fresh_work_progress(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn snippet_cuts_at_an_original_character_boundary() {
+        assert_eq!(snippet("İ Варианты: 1"), "İ");
+        assert_eq!(snippet("İİ🌸 **Ключ** ВАРИАНТЫ: 1"), "İİ🌸 Ключ");
+        assert_eq!(snippet("Город в тумане"), "Город в тумане");
+    }
+
+    #[test]
+    fn dashboard_ignores_non_files_and_limits_previews() {
+        let mut snap = Snapshot::default();
+        let data = serde_json::json!({"today": {"latest": ["", "..", "/x", "../x",
+            "a.png", {"name": "цветок.jpg"}, "b.png", "c.png"]}});
+        refresh(Ok(data), &mut snap);
+        assert_eq!(snap.images, ["a.png", "цветок.jpg", "b.png"]);
+    }
 
     #[test]
     fn greeting_uses_owner_address_unless_overridden() {

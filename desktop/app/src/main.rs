@@ -1462,12 +1462,13 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
     {
-        let shared = shared.clone();
+        let weak = app.as_weak();
         let client = client.clone();
         app.on_open_thumb(move |i| {
-            let name = shared.lock().unwrap().images.get(i as usize).cloned();
-            if let Some(name) = name {
-                home::open_image(client.clone(), name);
+            if let Some(app) = weak.upgrade()
+                && let Some(row) = app.get_thumbs().row_data(i as usize)
+            {
+                home::open_image(client.clone(), row.name.to_string());
             }
         });
     }
