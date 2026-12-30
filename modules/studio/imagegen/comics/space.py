@@ -72,7 +72,7 @@ def _shelf(studio, root):
                 store = _store(root, path.name)
                 b = _read(store)
                 books.append({"key": path.name, "title": str(b["title"])[:120],
-                              "count": b["space"]["count"], "updated": store.path.stat().st_mtime})
+                              "count": _count(b), "updated": store.path.stat().st_mtime})
             except (OSError, ValueError, KeyError, TypeError):
                 continue
     books.sort(key=lambda row: row["updated"], reverse=True)
@@ -85,11 +85,18 @@ def _number(value, lo, hi):
     return value
 
 
+def _count(book):
+    # Only a draft still being planned has a fixed target. Layers can change finished pages.
+    if "plan" in book["space"]:
+        return book["space"]["count"]
+    return sum(1 for panel in panels(book) if not panel["hidden"])
+
+
 def _shots(book):
     for page_idx, page in enumerate(book["pages"], 1):
         for p in page:
-            if p["kind"] == "panel":
-                text = next((d for d in page if d.get("owner") == p["id"] and d["kind"] in
+            if p["kind"] == "panel" and not p["hidden"]:
+                text = next((d for d in page if not d.get("hidden") and d.get("owner") == p["id"] and d["kind"] in
                              ("bubble", "caption", "thought", "sfx")), None)
                 yield page_idx, page, p, text
 
@@ -105,8 +112,10 @@ def _view(key, book, job):
         note = "Не удалось нарисовать кадр. Проверьте модель и журнал Imagine. Готовые кадры сохранены."
     if job and job.get("state") == "остановлено":
         note = "Остановлено. Можно продолжить с сохранённого кадра."
+    if not frames and "plan" not in meta:
+        note = "В книге нет видимых кадров. Откройте слои в Desktop и покажите или добавьте кадр."
     return {"key": key, "rev": book["rev"], "title": book["title"], "style": book["style"],
-            "model": book["model"], "count": meta["count"], "per": meta["per"], "planned": len(frames),
+            "model": book["model"], "count": _count(book), "per": meta["per"], "planned": len(frames),
             "busy": busy, "phase": job.get("phase", "render") if busy else "", "note": note,
             "frames": frames, "done": sum(1 for f in frames if f["ready"])}
 
@@ -131,7 +140,7 @@ def _preview(store, book, slot, sheet):
         h = height(book)
         image = Image.new("RGB", (W//2, h//2), "#fffaf4")
         for number, _, p, text in rows:
-            if number != page or p["hidden"]:
+            if number != page:
                 continue
             x, y, w, span = (int(p[k]) for k in ("x", "y", "w", "h"))
             if not (0 <= x < W and 0 <= y < h and 2 <= w <= W and 2 <= span <= h):
@@ -142,7 +151,7 @@ def _preview(store, book, slot, sheet):
             else:
                 shot = Image.new("RGB", size, "#39324d")
             image.paste(shot, (x//2, y//2))
-            if text and not text.get("hidden"):
+            if text:
                 bubbles.append({"x": (x+20)/W, "y": (y+20)/h,
                                 "w": max(1, min(w-40, 520))/W, "line": text["text"][:400]})
     else:
@@ -220,8 +229,8 @@ def _edit(book, data):
 
 
 def _render(studio, store, book, slot):
-    all_shots = list(panels(book))
-    targets = [p for p in all_shots if not p["src"] and not p["hidden"]] if slot is None else [
+    all_shots = [p for _, _, p, _ in _shots(book)]
+    targets = [p for p in all_shots if not p["src"]] if slot is None else [
         all_shots[_number(slot, 0, len(all_shots)-1)]]
     if not targets:
         raise ValueError("Все кадры готовы. Выберите один для перерисовки.")

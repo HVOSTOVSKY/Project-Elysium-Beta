@@ -143,7 +143,8 @@ def test_queued_stop_restart_and_sheet(setup):
     assert not s.tasks
 
 
-def test_single_retry_preserves_progress_and_cast(setup):
+@pytest.mark.parametrize("failure", ["timeout", "truncated", "missing_panels"])
+def test_single_retry_preserves_progress_and_cast(setup, failure):
     s = setup
     original = s.studio.ctx.llm.chat_json
     attempted = []
@@ -151,6 +152,10 @@ def test_single_retry_preserves_progress_and_cast(setup):
     def slow(messages, schema, **opts):
         attempted.append(schema["properties"]["panels"]["minItems"])
         if len(attempted) == 1:
+            if failure == "truncated":
+                return None
+            if failure == "missing_panels":
+                return {"panels": []}
             raise TimeoutError
         result = original(messages, schema, **opts)
         result.pop("cast")
@@ -221,3 +226,56 @@ def test_advanced_editor_rejects_incomplete_draft(setup, tmp_path):
     with pytest.raises(ValueError, match="раскадровк"):
         editor.load(store)
     assert store.path.read_bytes() == before
+
+
+@pytest.mark.parametrize("change", ["drop_page", "copy_page", "add_page"])
+def test_reopen_after_changing_pages_in_layers(setup, tmp_path, monkeypatch, change):
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    pytest.importorskip("PySide6.QtWidgets")
+    from PySide6.QtWidgets import QApplication
+
+    from modules.studio.imagegen.comics.editor import Editor
+
+    s = setup
+    key = s.call("create", idea="Вокзал", model="one", count=4, per=2)["key"]
+    s.tasks.pop()()
+    before = s.call("open", key=key)
+    monkeypatch.setenv("ELY_COMIC_BOOK", key)
+    app = QApplication.instance() or QApplication([])
+    editor = Editor(tmp_path / "comics")
+    try:
+        assert app and editor.db.root.name == key
+        getattr(editor, change)()
+    finally:
+        editor.close()
+    current = s.call("open", key=key)
+    expected = {"drop_page": 2, "copy_page": 6, "add_page": 5}[change]
+    assert current["planned"] == current["count"] == expected
+    assert s.call("shelf")["books"][0]["count"] == expected
+    assert "error" in s.call("save", key=key, slot=0, rev=before["rev"], line="Старая версия")
+    assert not s.call("save", key=key, slot=2 if change == "add_page" else 0,
+                      rev=current["rev"], shot="Station").get("error")
+
+
+def test_hidden_panel_is_not_a_drawing_target(setup, tmp_path):
+    from modules.studio.imagegen.comics.book import Store
+
+    s = setup
+    key = s.call("create", idea="Ключ", model="one", count=3, per=3)["key"]
+    s.tasks.pop()()
+    store = Store(tmp_path / "comics" / key)
+    book = store.read()
+    first, second = book["pages"][0][:2]
+    first["hidden"] = True
+    store.save(book)
+    current = s.call("open", key=key)
+    assert current["planned"] == current["count"] == 2
+    assert current["frames"][0]["id"] == second["id"]
+    changed = s.call("save", key=key, rev=current["rev"], slot=0, shot="Open door", line="Вход")
+    s.call("render", key=key, rev=changed["rev"], slot=0)
+    s.tasks.pop()()
+    first, second = store.read()["pages"][0][:2]
+    assert first["hidden"] and not first["src"] and first["shot"] == "Door"
+    assert second["src"] and second["shot"] == "Open door"
+    assert s.call("sheet", key=key, slot=0)["bubbles"][0]["line"] == "Вход"
+    assert s.call("preview", key=key, slot=0)["jpeg"]

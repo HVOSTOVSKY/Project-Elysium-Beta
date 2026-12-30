@@ -85,13 +85,12 @@ In change list only visible changes, one English key=value per line. Keep costum
         if isinstance(exc, TimeoutError) or any(x in str(exc).lower() for x in ("deadline", "timed out", "timeout")):
             raise ValueError("Модели не хватило времени на ответ. Повторите попытку.") from exc
         raise ValueError(f"Модель Элизы недоступна: {exc}") from exc
-    if not isinstance(result, dict):
-        raise ValueError("Нет ответа Элизы. Проверь, запущена ли локальная модель")
     if review:
-        if not isinstance(result.get("score"), int) or not 1 <= result["score"] <= 5:
+        score = result.get("score") if isinstance(result, dict) else None
+        if type(score) is not int or not 1 <= score <= 5:
             raise ValueError("Проверка не вернула оценку")
     else:
-        panels = result.get("panels")
+        panels = result.get("panels") if isinstance(result, dict) else None
         if (not isinstance(panels, list) or len(panels) != count
                 or any(not isinstance(result.get(k, ""), str) for k in ("title", "place", "cast"))
                 or any(not isinstance(p, dict) or not isinstance(p.get("shot"), str)
