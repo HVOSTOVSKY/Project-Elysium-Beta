@@ -101,17 +101,30 @@ def _shots(book):
                 yield page_idx, page, p, text
 
 
-def _view(key, book, job):
+def _present(store, path):
+    if not isinstance(path, str) or not re.fullmatch(r"assets/[0-9a-f]{32}\.(?:png|jpeg|webp)", path):
+        return False
+    file = store.root / path
+    try:
+        return not file.is_symlink() and file.is_file() and file.stat().st_size > 0
+    except OSError:
+        return False
+
+
+def _view(store, key, book, job):
     meta = book["space"]
+    shots = list(_shots(book))
     frames = [{"page": page, "shot": p["shot"], "line": text["text"] if text else "",
-               "ready": bool(p["src"]), "id": p["id"], "model": (p["history"] or [{}])[-1].get("model", "")}
-              for page, _, p, text in _shots(book)]
+               "ready": _present(store, p["src"]), "id": p["id"], "model": (p["history"] or [{}])[-1].get("model", "")}
+              for page, _, p, text in shots]
     busy = bool(job and "finished" not in job)
     note = job.get("text", "") if job else ""
     if job and job.get("state") == "ошибка" and job.get("phase") != "plan":
         note = "Не удалось нарисовать кадр. Проверьте модель и журнал Imagine. Готовые кадры сохранены."
     if job and job.get("state") == "остановлено":
         note = "Остановлено. Можно продолжить с сохранённого кадра."
+    if not busy and not note and any(p["src"] and not f["ready"] for (_, _, p, _), f in zip(shots, frames, strict=True)):
+        note = "Часть рисунков недоступна. Верните файлы в книгу или дорисуйте недостающие кадры."
     if not frames and "plan" not in meta:
         note = "В книге нет видимых кадров. Откройте слои в Desktop и покажите или добавьте кадр."
     return {"key": key, "rev": book["rev"], "title": book["title"], "style": book["style"],
@@ -122,7 +135,7 @@ def _view(key, book, job):
 
 def _picture(store, path, size):
     from PIL import Image
-    if not re.fullmatch(r"assets/[0-9a-f]{32}\.(?:png|jpeg|webp)", path) or (store.root / path).is_symlink():
+    if not _present(store, path):
         raise ValueError("Нет изображения кадра")
     with Image.open(store.asset(path), formats=["PNG", "JPEG", "WEBP"]) as image:
         if image.width * image.height > 50_000_000:
@@ -146,7 +159,7 @@ def _preview(store, book, slot, sheet):
             if not (0 <= x < W and 0 <= y < h and 2 <= w <= W and 2 <= span <= h):
                 raise ValueError("Проверьте размеры кадра")
             size = (w//2, span//2)
-            if p["src"]:
+            if _present(store, p["src"]):
                 shot = ImageOps.fit(_picture(store, p["src"], image.size), size)
             else:
                 shot = Image.new("RGB", size, "#39324d")
@@ -230,7 +243,8 @@ def _edit(book, data):
 
 def _render(studio, store, book, slot):
     all_shots = [p for _, _, p, _ in _shots(book)]
-    targets = [p for p in all_shots if not p["src"]] if slot is None else [
+    missing = {p["id"] for p in all_shots if p["src"] and not _present(store, p["src"])}
+    targets = [p for p in all_shots if not p["src"] or p["id"] in missing] if slot is None else [
         all_shots[_number(slot, 0, len(all_shots)-1)]]
     if not targets:
         raise ValueError("Все кадры готовы. Выберите один для перерисовки.")
@@ -238,13 +252,21 @@ def _render(studio, store, book, slot):
     if not name:
         raise ValueError("Выберите установленную модель для рисунков")
     scene = any(m["scene"] and m["name"] == name for m in _models(studio))
+    # Omit unavailable automatic references only while planning this batch. A cancelled
+    # render must leave the original paths and history intact for manual recovery.
+    inputs = book
+    if missing:
+        inputs = {**book, "pages": [
+            [dict(p, src="") if p.get("id") in missing else p for p in page]
+            for page in book["pages"]
+        ]}
     queued = {p["id"]: idx for idx, p in enumerate(targets)}
     frames = []
     for p in targets:
         if not p["shot"].strip():
             raise ValueError("Заполните описание кадра")
         p["mode"] = "scene" if scene else "none"
-        opts = request(book, p, store, queued)
+        opts = request(inputs, p, store, queued)
         if p["src"]:
             opts["seed"] = secrets.randbelow(2**30) + 1
         frames.append(opts)
@@ -296,7 +318,7 @@ def handle(studio, data):
             if op == "stop" and busy:
                 batch.submit(studio, {"action": "comic_stop", "job": ident})
             if op in ("open", "stop"):
-                return _view(key, _read(store), job)
+                return _view(store, key, _read(store), job)
             if busy:
                 raise ValueError("Дождитесь завершения или остановите задачу")
             if op != "create" and (type(data.get("rev")) is not int or data["rev"] != book["rev"]):
@@ -304,7 +326,9 @@ def handle(studio, data):
             if op in ("continue", "create") and "plan" in book["space"]:
                 studio._comic_books[key] = _plan(studio, store, book)
             elif op in ("save", "render") and "plan" not in book["space"]:
-                model = _choose(studio, data.get("model", book["model"]))
+                model = data.get("model", book["model"])
+                if model != book["model"]:
+                    model = _choose(studio, model)
                 if op == "save" and ("shot" in data or "line" in data):
                     _edit(book, data)
                 if op == "render" and model != book["model"]:
@@ -318,4 +342,4 @@ def handle(studio, data):
                     studio._comic_books.pop(key, None)
             else:
                 raise ValueError("Проверьте этап работы над книгой")
-            return _view(key, _read(store), studio._jobs.get(studio._comic_books.get(key), {}))
+            return _view(store, key, _read(store), studio._jobs.get(studio._comic_books.get(key), {}))

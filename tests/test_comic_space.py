@@ -279,3 +279,84 @@ def test_hidden_panel_is_not_a_drawing_target(setup, tmp_path):
     assert second["src"] and second["shot"] == "Open door"
     assert s.call("sheet", key=key, slot=0)["bubbles"][0]["line"] == "Вход"
     assert s.call("preview", key=key, slot=0)["jpeg"]
+
+
+def test_missing_model_does_not_block_saving_text(setup):
+    s = setup
+    key = s.call("create", idea="Старая библиотека", count=1, model="one")["key"]
+    s.tasks.pop()()
+    rev = s.call("open", key=key)["rev"]
+    s.studio.registry.models = lambda: []
+    edited = s.call("save", key=key, rev=rev, slot=0, model="one", line="Она закрыта.")
+    assert "error" not in edited
+    assert edited["model"] == "one" and edited["frames"][0]["line"] == "Она закрыта."
+    assert "error" in s.call("save", key=key, rev=edited["rev"], model="unknown")
+    assert "error" in s.call("render", key=key, rev=edited["rev"])
+    assert not s.tasks and not s.frames
+
+
+@pytest.mark.parametrize("model", ["one", "two"])
+def test_missing_frame_after_transfer_can_be_drawn_again(setup, tmp_path, model):
+    s = setup
+    key = s.call("create", idea="Утро", count=3, per=3, model=model)["key"]
+    s.tasks.pop()()
+    rev = s.call("open", key=key)["rev"]
+    s.call("render", key=key, rev=rev)
+    s.tasks.pop()()
+    path = tmp_path / "comics" / key / "book.json"
+    data = json.loads(path.read_text())
+    layers = [p for page in data["pages"] for p in page if p["kind"] == "panel"]
+    absent = "assets/" + "0" * 32 + ".png"
+    layers[0]["src"] = absent
+    path.write_text(json.dumps(data))
+    before = path.read_bytes()
+    view = s.call("open", key=key)
+    assert [f["ready"] for f in view["frames"]] == [False, True, True]
+    assert view["done"] == 2 and view["note"]
+    assert s.call("sheet", key=key, slot=0)["jpeg"]
+    assert path.read_bytes() == before
+    assert "error" not in s.call("render", key=key, rev=view["rev"])
+    s.tasks.pop()()
+    assert len(s.frames) == 4
+    final = s.call("open", key=key)
+    assert final["done"] == 3 and not final["note"]
+    assert s.call("preview", key=key, slot=0)["jpeg"]
+    after = json.loads(path.read_text())
+    updated = [p for page in after["pages"] for p in page if p["kind"] == "panel"]
+    assert updated[1:] == layers[1:]
+    assert updated[0]["history"][:-1] == layers[0]["history"]
+
+
+def test_moss_uses_the_rebuilt_frame_as_a_reference(setup, tmp_path):
+    s = setup
+    key = s.call("create", idea="Дом у реки", count=2, model="two")["key"]
+    s.tasks.pop()()
+    s.call("render", key=key, rev=s.call("open", key=key)["rev"], slot=0)
+    s.tasks.pop()()
+    folder = tmp_path / "comics" / key
+    next((folder / "assets").glob("*.png")).unlink()
+    view = s.call("open", key=key)
+    assert "error" not in s.call("render", key=key, rev=view["rev"])
+    s.tasks.pop()()
+    assert s.call("open", key=key)["done"] == 2
+    assert len(s.frames) == 3 and s.frames[-1][1][0] == [str(tmp_path / "frame2.png")]
+
+
+def test_lost_picture_is_not_cleared_by_an_unrelated_edit(setup, tmp_path):
+    s = setup
+    key = s.call("create", idea="Вечер", count=2, model="one")["key"]
+    s.tasks.pop()()
+    s.call("render", key=key, rev=s.call("open", key=key)["rev"], slot=0)
+    s.tasks.pop()()
+    folder = tmp_path / "comics" / key
+    picture = next((folder / "assets").glob("*.png"))
+    backup = picture.read_bytes()
+    picture.unlink()
+    view = s.call("open", key=key)
+    assert not view["done"]
+    assert "error" not in s.call("save", key=key, slot=1, line="Погас свет.", rev=view["rev"])
+    picture.write_bytes(backup)
+    recovered = s.call("open", key=key)
+    assert recovered["done"] == 1 and recovered["frames"][0]["ready"]
+    assert recovered["frames"][1]["line"] == "Погас свет."
+    assert not s.tasks and len(s.frames) == 1
