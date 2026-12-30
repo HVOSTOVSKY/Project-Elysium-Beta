@@ -5,6 +5,7 @@ from itertools import islice
 
 from ely.core.scope import current_scope
 
+from .saving import decode_world
 from .timeline import public_event
 
 PAGE_SIZE = 15
@@ -102,14 +103,16 @@ def page(gm, key, before, revision):
     scope = current_scope()
     with gm.db.savepoint():
         saved = gm.db.execute(
-            "SELECT revision,world FROM gm_campaign WHERE scope=? AND campaign=?",
+            "SELECT revision,CAST(world AS BLOB) FROM gm_campaign WHERE scope=? AND campaign=?",
             (scope, key),
         ).fetchone()
         if not saved:
             return {"error": "missing"}
         if saved[0] != revision:
             return {"error": "stale"}
-        world = json.loads(saved[1])
+        _, world = decode_world(saved[1], revision)
+        if world is None:
+            return {"error": "invalid"}
         if world.get("mode") != "open":
             return {"error": "missing"}
         rows = [

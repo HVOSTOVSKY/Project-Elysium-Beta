@@ -80,6 +80,7 @@ from . import (
 )
 from .dice import roll
 from .journal import RECENT_TURNS
+from .saving import decode_world
 
 
 class Party(simulation.Simulation):
@@ -351,6 +352,7 @@ class Campaigns:
 
         def selected_campaign(self) -> str: ...
         def _read(self, campaign: str) -> dict | None: ...
+        def _read_snapshot(self, campaign: str) -> tuple[str | None, dict | None]: ...
         def _save_new(self, campaign: str, state: dict) -> str: ...
         def gm_state(self, campaign: str) -> str: ...
         def join_sheet(self, campaign, player, hero, role, strong, weak, backstory, hp) -> str: ...
@@ -358,7 +360,7 @@ class Campaigns:
     @tool("List the caller's saved campaigns and current turns.", core=True)
     def gm_list(self) -> str:
         rows = self.db.execute(
-            """SELECT campaign, revision, world,
+            """SELECT campaign, revision, CAST(world AS BLOB),
                       (SELECT ts FROM gm_activity AS a
                        WHERE a.scope=c.scope AND a.campaign=c.campaign
                        ORDER BY a.revision DESC LIMIT 1)
@@ -366,22 +368,32 @@ class Campaigns:
             (current_scope(),),
         ).fetchall()
         result = []
+        unavailable = []
         for key, turn, raw, last in rows:
-            s = json.loads(raw)
+            _, s = decode_world(raw, turn)
+            if s is None:
+                # Keep the key visible so clients do not discard unsent moves.
+                unavailable.append({
+                    "key": key, "title": self.lines["unreadable_save"], "hero": "—",
+                    "turn": turn, "last": 0, "at_table": False,
+                    "ended": "", "here": "", "time": "",
+                })
+                continue
+            created = s.get("created_at", 0)
             result.append(
                 {
                     "key": key,
                     "title": s.get("title") or s.get("world", key),
                     "hero": "" if s.get("awaiting_hero") else s["name"],
                     "turn": turn,
-                    "last": last or s.get("created_at", 0),
+                    "last": last or (0 if isinstance(created, str) else created),
                     "at_table": s.get("at_table", True) and not s["ended"],
                     "ended": s["ended"],
                     "here": s.get("location", ""),
                     "time": f"{s['hour'] // 24 + 1} · {s['hour'] % 24:02}:{s.get('minute', 0):02}",
                 }
             )
-        return text({"parties": result, "selected": self.selected_campaign()})
+        return text({"parties": result + unavailable, "selected": self.selected_campaign()})
 
     @tool(
         "Create an independent RPG campaign. Supply the player's setting, premise, hero concept and tone. "
@@ -572,7 +584,10 @@ class Campaigns:
         "Narrate only confirmed facts. State the victory condition in a one-shot. Leave a finished story closed."
     )
     def gm_story(self, campaign: str) -> str:
-        return self._story_for(campaign, self._read(campaign))
+        source, state = self._read_snapshot(campaign)
+        if state is None and source is not None:
+            return text({"error": "invalid"})
+        return self._story_for(campaign, state)
 
     def _story_for(self, campaign, state, actor=""):
         if not state:

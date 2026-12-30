@@ -10,7 +10,7 @@ from ely.core.scope import current_scope
 
 from . import chronicle, continuity, daily
 from .campaigns import Party, text
-from .saving import json_write, saving
+from .saving import decode_world, json_write, saving
 
 log = logging.getLogger(__name__)
 
@@ -225,15 +225,17 @@ class Reviews:
             game._scenes_running.add(token)
         try:
             row = self.db.execute(
-                """SELECT c.world,r.items,r.prose_length FROM gm_campaign c
+                """SELECT CAST(c.world AS BLOB),r.items,r.prose_length FROM gm_campaign c
                    JOIN gm_canon_review r USING(scope,campaign,revision)
                    WHERE c.scope=? AND c.campaign=? AND c.revision=?""",
                 token,
             ).fetchone()
             if not row:
                 return text({"error": "stale"})
-            world, items, size = row
-            state = json.loads(world)
+            raw, items, size = row
+            world, state = decode_world(raw, revision)
+            if state is None:
+                return text({"error": "invalid"})
             if not state.get("narration") or not state.get("history"):
                 return text({"error": "stale"})
             result = json.loads(

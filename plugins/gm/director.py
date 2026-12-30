@@ -4,7 +4,7 @@ import json
 from typing import TYPE_CHECKING
 
 from ely.core.llm import LLMError
-from ely.core.scope import current_role, current_scope
+from ely.core.scope import current_role
 from ely.kernel import Risk, tool
 
 from . import (
@@ -242,6 +242,8 @@ class Director(Table, Campaigns):
             return text({"error": "offline"})
         source, state = self._read_snapshot(campaign)
         if not state:
+            if source is not None:
+                return text({"error": "invalid"})
             return text({"error": "stale" if choice else "missing"})
         if type(revision) is not int or revision != state["turn"]:
             return text({"error": "stale"})
@@ -418,14 +420,11 @@ class Director(Table, Campaigns):
             return text({"error": "offline"})
         if not isinstance(campaign, str):
             return text({"error": "missing"})
-        source = self.db.execute(
-            "SELECT world FROM gm_campaign WHERE scope=? AND campaign=?",
-            (current_scope(), campaign),
-        ).fetchone()
-        if not source:
-            return text({"error": "missing"})
+        source, state = self._read_snapshot(campaign)
+        if state is None:
+            return text({"error": "missing" if source is None else "invalid"})
         # A retry can finish a pending scene without advancing the revision.
-        if expected_world is not None and source[0] != expected_world:
+        if expected_world is not None and source != expected_world:
             return text({"error": "stale"})
         story = json.loads(self.gm_story(campaign))
         if "error" in story:
@@ -542,13 +541,13 @@ class Director(Table, Campaigns):
         from .scene_options import SCHEMA, scene
 
         self.reviews.direct(campaign, story, rewrite)
-        if rows := before_move(self, campaign, story["turn"], story.get("hero")):
+        if rows := before_move(self, campaign, story["turn"], story.get("hero"), snapshot=(source, state)):
             story["after_break"] = rows
 
         def active():
             return self.ctx is ctx and not (preview and preview.stop.is_set())
 
-        updates = SceneStream(self.db, campaign, story["turn"], preview, valid=active, world=source[0])
+        updates = SceneStream(self.db, campaign, story["turn"], preview, valid=active, world=source)
         if not updates.current():
             return text({"error": "stale"})
         stream = {}

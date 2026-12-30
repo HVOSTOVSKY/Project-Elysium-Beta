@@ -1,6 +1,5 @@
 """Six per-party restore points with monotonic revisions across branches."""
 
-import json
 import re
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -8,7 +7,7 @@ from contextvars import ContextVar
 from ely.core.scope import current_scope
 
 from . import campaigns, journal
-from .saving import saving
+from .saving import decode_world, saving
 
 KEEP_SAVES = 6
 _PENDING_MOVE = ContextVar("gm_pending_move", default=None)
@@ -17,50 +16,12 @@ KEEP_RECEIPTS = 64
 
 def read_point(raw, current):
     """Read one predecessor without crossing a campaign lifetime or a broken link."""
-    try:
-        state = json.loads(raw)
-    except (ValueError, RecursionError):
-        return None
-    if not isinstance(state, dict) or state.get("mode") != "open":
+    _, state = decode_world(raw)
+    if state is None or state.get("mode") != "open":
         return None
     if any(state.get(k) != current.get(k) for k in ("seed", "created_at")):
         return None
-    turn = state.get("turn")
-    if type(turn) is not int or not 0 <= turn < current["turn"]:
-        return None
-    if type(state.get("hour")) is not int or type(state.get("minute", 0)) is not int:
-        return None
-    if not all(isinstance(state.get(k), dict) for k in ("ledger", "bag")):
-        return None
-    if not isinstance(state.get("title", ""), str):
-        return None
-    if not all(isinstance(state.get(k), str) for k in ("world", "name", "location")):
-        return None
-    for key in ("heroes", "npcs"):
-        group = state.get(key, {})
-        if not isinstance(group, dict) or not all(
-            isinstance(v, dict) for v in group.values()
-        ):
-            return None
-    history = state.get("history")
-    if not isinstance(history, list):
-        return None
-    previous = 0
-    for entry in history:
-        if not isinstance(entry, dict):
-            return None
-        # Undo can leave gaps, but journal cursors require strictly increasing IDs.
-        number = entry.get("turn")
-        if type(number) is not int or not previous < number <= turn:
-            return None
-        previous = number
-        if not all(isinstance(entry.get(k), str) for k in ("action", "text")):
-            return None
-        if not isinstance(entry.get("actor", ""), str):
-            return None
-        if any(type(entry.get(k, 0)) is not int for k in ("hour", "minute")):
-            return None
-    return state
+    return state if state["turn"] < current["turn"] else None
 
 
 def _restore_context(state, boundary, target):
@@ -106,7 +67,7 @@ class Rewind:
         if not isinstance(key, str) or not 0 < len(key) <= 64:
             raise ValueError("invalid party")
         return self.db.execute(
-            """SELECT r.revision, c.world, j.turn IS NOT NULL
+            """SELECT r.revision, CAST(c.world AS BLOB), c.revision, j.turn IS NOT NULL
                FROM gm_move_receipts r JOIN gm_campaign c USING(scope,campaign)
                LEFT JOIN gm_journal j ON j.scope=r.scope AND j.campaign=r.campaign
                                       AND j.turn=r.revision
@@ -119,11 +80,11 @@ class Rewind:
         row = self._move_receipt(key, move_id)
         if not row:
             return None
-        revision, raw, archived = row
-        if archived:
-            return revision
-        state = json.loads(raw)
-        if state.get("mode") != "open" or any(
+        revision, raw, turn, archived = row
+        _, state = decode_world(raw, turn)
+        if state is None:
+            return None
+        if archived or state.get("mode") != "open" or any(
             entry.get("turn") == revision for entry in state["history"]
         ):
             return revision

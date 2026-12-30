@@ -8,7 +8,7 @@ from ely.core.scope import current_scope, current_session
 from ely.kernel import Risk, tool
 
 from .campaigns import text
-from .saving import json_write, saving
+from .saving import decode_world, json_write, saving
 
 
 class Selection:
@@ -25,13 +25,16 @@ class Selection:
         if not current_session():
             return ""
         row = self.db.execute(
-            """SELECT s.campaign FROM gm_selection s
+            """SELECT s.campaign,s.created,CAST(c.world AS BLOB),c.revision FROM gm_selection s
                JOIN gm_campaign c USING(scope,campaign)
-               WHERE s.scope=? AND s.session=?
-                 AND s.created=coalesce(json_extract(c.world,'$.created_at'),0)""",
+               WHERE s.scope=? AND s.session=?""",
             (current_scope(), current_session()),
         ).fetchone()
-        return row[0] if row else ""
+        if not row:
+            return ""
+        key, created, raw, turn = row
+        _, state = decode_world(raw, turn)
+        return key if state and created == state.get("created_at", 0) else ""
 
     @tool(
         "Select an exact key from gm_list for this chat session. Ask before switching. "
@@ -60,11 +63,18 @@ class Selection:
         if not session:
             return text({"error": "session_required"})
         with saving(self.db, "gm.select"):
+            source, state = self._read_snapshot(campaign) if campaign != "" else (None, None)
+            if state is None and source is not None:
+                # Keep this bookmark dormant, but never redirect the next move to another game.
+                self.db.execute(
+                    "DELETE FROM gm_selection WHERE scope=? AND session=? AND campaign<>?",
+                    (scope, session, campaign),
+                )
+                return text({"error": "invalid"})
             self.db.execute(
                 "DELETE FROM gm_selection WHERE scope=? AND session=?", (scope, session)
             )
             if campaign != "":
-                state = self._read(campaign)
                 if not state or state.get("mode") != "open":
                     return text({"error": "missing"})
                 self.db.execute(

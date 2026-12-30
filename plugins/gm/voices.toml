@@ -1,4 +1,5 @@
 [en]
+unreadable_save = "Unable to read save"
 move_consume = "Condition"
 move_npc_learn = "Record what someone knows"
 move_npc_forget = "Forget a report"
@@ -156,6 +157,7 @@ liberated = "At dawn the gates open. Mara rings the bell once for each house tha
 sold_out = "The boats slip through. The ward is still locked. There is a place for you aboard."
 dead = "Mara takes your name down in the book of the drowned."
 [ru]
+unreadable_save = "Не удалось прочитать сохранение"
 move_consume = "Самочувствие"
 move_npc_learn = "Записать сведения"
 move_npc_forget = "Забыть сведения"
@@ -313,6 +315,7 @@ liberated = "На рассвете шлюзы открылись. Мара бь�
 sold_out = "Лодки проскальзывают мимо закрытого квартала. В одной оставили место для тебя."
 dead = "Мара вносит твоё имя в книгу утонувших."
 [zh]
+unreadable_save = "无法读取存档"
 move_consume = "状态"
 move_npc_learn = "记录见闻"
 move_npc_forget = "忘记见闻"
@@ -470,6 +473,7 @@ liberated = "天亮时水闸开了。每有一户没亮灯，玛拉就敲一下�
 sold_out = "小船悄悄驶过封锁区。有条船给你留了个座。"
 dead = "玛拉把你的名字写进了溺亡者名册。"
 [ja]
+unreadable_save = "セーブデータを読み込めません"
 move_consume = "体調"
 move_npc_learn = "知ったことを記録"
 move_npc_forget = "記録を忘れる"

@@ -1,6 +1,5 @@
 """Reconstruct a return to a saved campaign from the local turn clock."""
 
-import json
 import time
 
 from ely.core.scope import current_scope
@@ -70,23 +69,26 @@ def visible(game, key, state, actor=""):
     return {}
 
 
-def before_move(game, key, turn, actor):
+def before_move(game, key, turn, actor, *, snapshot=None):
     """Retry the same transition after a restart without copying prose into saves."""
     # Undo gives the snapshot a fresh revision but preserves the move's journal ID
     # and timestamp. Measure the gap against the move immediately preceding it.
+    source, state = snapshot if snapshot is not None else game._read_snapshot(key)
+    if not state or state["turn"] != turn or state.get("pending_scene", {}).get("turn") != turn:
+        return []
+    last = state["history"][-1] if state["history"] else {}
     row = game.db.execute(
-        """SELECT CAST(s.world AS BLOB), c.world FROM gm_campaign c
+        """SELECT CAST(s.world AS BLOB) FROM gm_campaign c
            JOIN gm_snapshots s USING(scope,campaign,revision)
            JOIN gm_activity a ON a.scope=c.scope AND a.campaign=c.campaign
-             AND a.revision=COALESCE(json_extract(c.world,'$.history[#-1].turn'),c.revision)
-           WHERE c.scope=? AND c.campaign=? AND c.revision=?
-             AND json_extract(c.world,'$.pending_scene.turn')=c.revision
+             AND a.revision=?
+           WHERE c.scope=? AND c.campaign=? AND c.revision=? AND c.world=?
              AND a.ts - (SELECT NULLIF(p.ts,0) FROM gm_activity p
                   WHERE p.scope=c.scope AND p.campaign=c.campaign AND p.revision<a.revision
                   ORDER BY p.revision DESC LIMIT 1)>=?""",
-        (current_scope(), key, turn, BREAK),
+        (last.get("turn", turn), current_scope(), key, turn, source, BREAK),
     ).fetchone()
     if not row:
         return []
-    prior = read_point(row[0], json.loads(row[1]))
+    prior = read_point(row[0], state)
     return summarize(game, prior, actor) if prior else []

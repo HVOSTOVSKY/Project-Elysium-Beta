@@ -30,7 +30,7 @@ from .director import Director
 from .lessons import LessonBook
 from .panel import Panel
 from .rewind import Rewind
-from .saving import SaveBusy, json_write, saving
+from .saving import SaveBusy, decode_world, json_write, saving
 from .selection import Selection
 from .session import GameSession
 
@@ -305,13 +305,13 @@ class GameMaster(Selection, Album, Rewind, Panel, GameSession, Director, Plugin)
         if not isinstance(campaign, str):
             return None, None
         row = self.db.execute(
-            "SELECT world FROM gm_campaign WHERE scope=? AND campaign=?",
+            "SELECT CAST(world AS BLOB), revision FROM gm_campaign WHERE scope=? AND campaign=?",
             (current_scope(), campaign),
         ).fetchone()
         if not row:
             return None, None
-        state = json.loads(row[0])
-        if state.get("mode") == "open":
+        source, state = decode_world(*row)
+        if state is not None and state.get("mode") == "open":
             from . import appearance, kinship, npc_cards
 
             campaigns.storyline.restore(state)
@@ -319,7 +319,7 @@ class GameMaster(Selection, Album, Rewind, Panel, GameSession, Director, Plugin)
             npc_cards.restore(state)
             kinship.restore(state)
             routines.restore(campaigns.Party(state))
-        return row[0], state
+        return source, state
 
     @tool(
         "Read the campaign and legal actions. Narrate only recorded outcomes, including injuries and consequences.",
@@ -327,9 +327,9 @@ class GameMaster(Selection, Album, Rewind, Panel, GameSession, Director, Plugin)
         core=True,
     )
     def gm_state(self, campaign: str) -> str:
-        state = self._read(campaign)
-        if not state:
-            return encode(error="missing")
+        source, state = self._read_snapshot(campaign)
+        if state is None:
+            return encode(error="missing" if source is None else "invalid")
         state.update(self.reviews.view(campaign, state))
         return card({**state, **recap.visible(self, campaign, state)}, self.lines)
 
@@ -346,9 +346,9 @@ class GameMaster(Selection, Album, Rewind, Panel, GameSession, Director, Plugin)
     def actor_state(self, campaign, hero):
         from .actors import active, select
 
-        state = self._read(campaign)
-        if not state:
-            return encode(error="missing")
+        source, state = self._read_snapshot(campaign)
+        if state is None:
+            return encode(error="missing" if source is None else "invalid")
         if state.get("mode") == "open":
             select(state, active(state) if hero == "" else hero)
             state.update(self.reviews.view(campaign, state))
@@ -375,7 +375,7 @@ class GameMaster(Selection, Album, Rewind, Panel, GameSession, Director, Plugin)
             if _expected_world is not None and source != _expected_world:
                 return encode(error="stale")
             if old is None:
-                return encode(error="missing")
+                return encode(error="missing" if source is None else "invalid")
             if type(revision) is not int or old["turn"] != revision:
                 return encode(error="stale")
             try:
@@ -451,16 +451,18 @@ class GameMaster(Selection, Album, Rewind, Panel, GameSession, Director, Plugin)
         if not isinstance(campaign, str) or type(revision) is not int:
             return encode(error="invalid")
         row = self.db.execute(
-            "SELECT world FROM gm_campaign WHERE scope=? AND campaign=? AND revision=?",
+            "SELECT CAST(world AS BLOB) FROM gm_campaign WHERE scope=? AND campaign=? AND revision=?",
             (current_scope(), campaign, revision),
         ).fetchone()
         if not row:
             return encode(error="stale")
-        state = json.loads(row[0])
+        source, state = decode_world(row[0], revision)
+        if state is None:
+            return encode(error="invalid")
         if (state.get("pending_scene", {}).get("turn") != revision
                 or state.get("turn") != revision or state.get("narration")):
             return encode(error="stale")
-        return self._complete_scene(campaign, state, row[0], preview, retry=True)
+        return self._complete_scene(campaign, state, source, preview, retry=True)
 
     def _complete_scene(self, campaign, state, saved_turn, preview, *, retry=False):
         token = (current_scope(), campaign, state["turn"])
@@ -490,10 +492,10 @@ class GameMaster(Selection, Album, Rewind, Panel, GameSession, Director, Plugin)
         try:
             if retry:
                 current = self.db.execute(
-                    "SELECT world FROM gm_campaign WHERE scope=? AND campaign=? AND revision=?",
-                    token,
+                    "SELECT 1 FROM gm_campaign WHERE scope=? AND campaign=? AND revision=? AND world=?",
+                    (*token, saved_turn),
                 ).fetchone()
-                if not current or current[0] != saved_turn:
+                if not current:
                     return encode(error="stale")
             raw = self._narrate(campaign, preview, expected=state["turn"], expected_world=saved_turn)
             if self.ctx is not ctx:

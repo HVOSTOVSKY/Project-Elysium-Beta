@@ -98,6 +98,8 @@ def record(fn):
             source, s = self._read_snapshot(campaign)
             if _expected_world is not None and source != _expected_world:
                 return text({"error": "stale"})
+            if s is None and source is not None:
+                return text({"error": "invalid"})
             if not s or s.get("mode") != "open":
                 return text({"error": "missing"})
             if s["ended"] and not (s.get("defeated") and fn.__name__ == "gm_revive"):
