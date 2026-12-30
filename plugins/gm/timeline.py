@@ -76,6 +76,17 @@ def named_entry(value, data):
 def event_text(action, value, labels):
     if action not in TABLE:
         return value
+    text = _table_text(action, value, labels)
+    # A readable world can contain a second layer of JSON with a broken name.
+    # Keep the event, using its localized caption without the unreadable detail.
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        return _table_text(action, "", labels)
+    return text
+
+
+def _table_text(action, value, labels):
     if action in BATTLE_EVENTS:
         return battle_event(action, value, labels)
     if action == "panel_change":

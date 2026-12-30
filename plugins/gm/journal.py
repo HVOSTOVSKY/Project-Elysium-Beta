@@ -85,6 +85,12 @@ def _archive(db, scope, key, before):
                 continue
             if row["action"] == "gm_note" and "minute" not in row:
                 continue
+            # Escaped lone surrogates survive JSON decoding but break UTF-8 responses.
+            try:
+                for field in ("action", "text", "actor"):
+                    row.get(field, "").encode("utf-8")
+            except UnicodeEncodeError:
+                continue
             row.pop("caption", None)
             yield row
         if len(batch) <= PAGE_SIZE:

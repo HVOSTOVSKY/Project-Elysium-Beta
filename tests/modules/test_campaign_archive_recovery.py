@@ -117,3 +117,105 @@ def test_old_entry_cannot_supply_a_panel_caption(tmp_path, voyage):
         gm.db.commit()
         page = gm.journal_page("bay", 2, 90)
         assert page["entries"] == [{"turn": 1, "action": "look", "text": "The pier"}]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"action": "Go \ud800"},
+        {"text": "\udfff"},
+        {"actor": "Iris\ud800"},
+    ],
+)
+def test_unencodable_entry_cannot_block_older_pages(tmp_path, voyage, change):
+    shutil.copyfile(voyage, tmp_path / "party.db")
+    with open_party(tmp_path) as (gm, _):
+        replace(
+            gm, 21, json.dumps({"turn": 21, "action": "look", "text": "Pier"} | change)
+        )
+        replace(
+            gm,
+            20,
+            json.dumps(
+                {"turn": 20, "action": "Sail 🚢", "text": "港", "actor": "Ирис"}
+            ),
+        )
+        gm.db.commit()
+        before = rows(gm)
+    with open_party(tmp_path) as (gm, web):
+        page = web.game_journal("bay", 36, 90)
+        json.dumps(page, ensure_ascii=False).encode("utf-8")
+        assert [r["turn"] for r in page["entries"]] == [*range(35, 21, -1), 20]
+        assert page["entries"][-1] == {
+            "turn": 20,
+            "action": "Sail 🚢",
+            "text": "港",
+            "actor": "Ирис",
+        }
+        assert page["before"] == 20
+        assert web.game_journal("bay", 20, 90)["entries"][0]["turn"] == 19
+        assert rows(gm) == before
+
+
+@pytest.mark.parametrize(
+    "action,detail,label",
+    [
+        ("gm_hero", {"name": "Jo\ud800"}, "roster"),
+        ("gm_turn", ["Jo\udc00"], "order_updated"),
+        ("gm_place", {"Pier\udfff": {}}, "gm_place"),
+    ],
+)
+def test_invalid_embedded_name_keeps_event_and_sheet_readable(
+    tmp_path, voyage, action, detail, label
+):
+    shutil.copyfile(voyage, tmp_path / "party.db")
+    query = "SELECT CAST(world AS BLOB) FROM gm_campaign WHERE campaign='bay'"
+    with open_party(tmp_path) as (gm, _):
+        world = json.loads(gm.db.execute(query).fetchone()[0])
+        world["last"] = json.dumps(detail)
+        row = {"action": action, "text": world["last"]}
+        world["history"][-1] = {"turn": 90, **row}
+        original = json.dumps(world)
+        gm.db.execute(
+            "UPDATE gm_campaign SET world=? WHERE campaign='bay'", (original,)
+        )
+        replace(gm, 21, json.dumps({"turn": 21, **row}))
+        gm.db.commit()
+        archive = rows(gm)
+    with open_party(tmp_path) as (gm, web):
+        sheet = web.game_state("bay")
+        chat = web.game_history("bay")
+        card = json.loads(gm.gm_state("bay"))
+        for view in (sheet, chat, card):
+            assert "error" not in view
+            json.dumps(view, ensure_ascii=False).encode("utf-8")
+        fallback = gm.lines["panel"]["timeline"][label]
+        for turn in (90, 21):
+            page = web.game_journal("bay", turn + 1, 90)
+            assert page["entries"][0]["turn"] == turn
+            assert page["entries"][0]["text"] == fallback
+        assert gm.db.execute(query).fetchone()[0] == original.encode()
+        assert rows(gm) == archive
+
+
+def test_unicode_names_and_literal_player_text_survive_archive_gaps(tmp_path, voyage):
+    shutil.copyfile(voyage, tmp_path / "party.db")
+    with open_party(tmp_path) as (gm, web):
+        name = "Jo 🚢"
+        detail = json.dumps({"name": name})
+        for turn in range(3, 27):
+            replace(
+                gm, turn, json.dumps({"turn": turn, "action": "look", "text": "\udfff"})
+            )
+        player = {"turn": 2, "action": "gm_hero", "text": r"literal \ud800"}
+        replace(gm, 2, json.dumps({"minute": 30, **player}))
+        replace(gm, 1, json.dumps({"turn": 1, "action": "gm_hero", "text": detail}))
+        gm.db.commit()
+        page = web.game_journal("bay", 27, 90)
+        assert page["before"] == 0
+        reply, update = page["entries"]
+        assert reply == player
+        assert update["turn"] == 1
+        assert update["text"] == gm.lines["panel"]["timeline"]["roster_name"].format(
+            name=name
+        )
