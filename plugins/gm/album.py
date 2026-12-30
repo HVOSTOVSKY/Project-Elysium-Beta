@@ -11,6 +11,7 @@ from ely.core.personal import owner_chat_id
 from ely.core.scope import current_role, current_scope, reset_scope, set_scope
 
 from . import keyart
+from .saving import _finite, _unique_fields
 
 log = logging.getLogger(__name__)
 IDLE_SECONDS = 600
@@ -20,8 +21,14 @@ MODES = ("off", "idle", "now")
 def _read_album(raw):
     """Distinguish missing artwork from a record that must not be overwritten."""
     try:
-        data = json.loads(raw)
-    except (ValueError, TypeError, RecursionError):
+        source = raw.decode("utf-8") if isinstance(raw, bytes) else raw
+        data = json.loads(
+            source, parse_float=_finite, parse_constant=_finite, object_pairs_hook=_unique_fields
+        )
+        # Escaped surrogate pairs are valid, but a lone surrogate would break a later save.
+        if "\\ud" in source or "\\uD" in source:
+            json.dumps(data, ensure_ascii=False).encode("utf-8")
+    except (ValueError, TypeError, RecursionError, OverflowError):
         return None
     if data == {}:
         return data
@@ -30,6 +37,8 @@ def _read_album(raw):
     for field in ("last", "waiting_turn"):
         if field in data and type(data[field]) is not int:
             return None
+    if "queue" not in data and ("waiting_turn" in data or data.get("deferred_scenes")):
+        return None
     due = data.get("due", 0)
     if type(due) not in (float, int) or not 0 <= due <= 253402300799:
         return None
@@ -45,6 +54,10 @@ def _read_album(raw):
                 return None
             if not all(isinstance(frame.get(k), str) for k in ("id", "who", "place", *extra)):
                 return None
+    # Completion removes jobs by ID. Ambiguous IDs would drop unfinished frames.
+    queue = data.get("queue", [])
+    if len({frame["id"] for frame in queue}) != len(queue):
+        return None
     return data
 
 
@@ -127,7 +140,7 @@ class Album:
 
     def _album(self, key):
         row = self.db.execute(
-            "SELECT data FROM gm_album WHERE scope=? AND campaign=?",
+            "SELECT CAST(data AS BLOB) FROM gm_album WHERE scope=? AND campaign=?",
             (current_scope(), key),
         ).fetchone()
         return _read_album(row[0]) if row else {}

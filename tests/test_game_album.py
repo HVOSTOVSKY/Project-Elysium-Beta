@@ -474,15 +474,23 @@ def test_shutdown_does_not_unlock_a_newer_workers_claim(tmp_path, monkeypatch):
         '{"mode":"idle","queue":[null]}',
         '{"mode":"now","drawn":[{"file":"invalid"}]}',
         '{"mode":"idle","last":"unknown","due":"tomorrow"}',
+        b'{"mode":"idle","place":"\xff"}',
+        r'{"mode":"idle","place":"\ud800"}',
+        '{"mode":"idle","waiting_turn":1}',
+        '{"mode":"idle","mode":"off"}',
+        '{"mode":"idle","queue":[],"queue":[]}',
+        '{"mode":"idle","appearance":NaN}',
+        '{"mode":"idle","appearance":1e999}',
     ],
 )
 def test_unreadable_album_preserves_play_and_original_record(tmp_path, monkeypatch, raw):
+    raw = raw.encode("utf-8") if isinstance(raw, str) else raw
     cfg = prepare(tmp_path, monkeypatch, "local_web gm comfyui imagegen")
     with closing(App(cfg)) as app:
         web = start(app)
         gm = web._gm()
         monkeypatch.setattr(gm, "_wake_album", lambda: True)
-        gm.db.execute("INSERT INTO gm_album VALUES(?,?,?,1)", (current_scope(), "port", raw))
+        gm.db.execute("INSERT INTO gm_album VALUES(?,?,CAST(? AS TEXT),1)", (current_scope(), "port", raw))
         view = web.game_state("port")
         assert view["album"]["status"] == gm.lines["album"]["unreadable"]
         assert not view["album"]["busy"] and not view["album"]["frames"]
@@ -493,7 +501,7 @@ def test_unreadable_album_preserves_play_and_original_record(tmp_path, monkeypat
         assert "error" not in act(web, "turn_undo")
         gm._draw_batch("port")
         row = gm.db.execute(
-            "SELECT data,due FROM gm_album WHERE scope=? AND campaign=?",
+            "SELECT CAST(data AS BLOB),due FROM gm_album WHERE scope=? AND campaign=?",
             (current_scope(), "port"),
         ).fetchone()
         assert tuple(row) == (raw, None)
@@ -503,7 +511,8 @@ def test_unreadable_album_preserves_play_and_original_record(tmp_path, monkeypat
         assert "error" not in act(web, "hero_add", name="Kai")
 
 
-def test_bad_album_job_does_not_starve_a_second_party(tmp_path, monkeypatch):
+@pytest.mark.parametrize("raw", [b"{", b'{"mode":"idle","place":"\xff"}', br'{"mode":"idle","place":"\ud800"}'])
+def test_bad_album_job_does_not_starve_a_second_party(tmp_path, monkeypatch, raw):
     cfg = prepare(tmp_path, monkeypatch, "local_web gm comfyui imagegen")
     with closing(App(cfg)) as app:
         web = start(app)
@@ -518,11 +527,34 @@ def test_bad_album_job_does_not_starve_a_second_party(tmp_path, monkeypatch):
             called.set()
 
         monkeypatch.setattr(studio, "draw_album", record)
-        gm.db.execute("INSERT INTO gm_album VALUES(?,?,?,1)", (current_scope(), "port", "{"))
+        gm.db.execute("INSERT INTO gm_album VALUES(?,?,CAST(? AS TEXT),1)", (current_scope(), "port", raw))
         assert "result" in gm.album_action("lake", "portrait", 0, "Lin")
         assert called.wait(5)
         assert seen == ["Lin"]
         assert tuple(gm.db.execute(
-            "SELECT data,due FROM gm_album WHERE scope=? AND campaign=?",
+            "SELECT CAST(data AS BLOB),due FROM gm_album WHERE scope=? AND campaign=?",
             (current_scope(), "port"),
-        ).fetchone()) == ("{", None)
+        ).fetchone()) == (raw, None)
+
+
+def test_duplicate_frame_ids_cannot_consume_a_different_job(tmp_path, monkeypatch):
+    cfg = prepare(tmp_path, monkeypatch, "local_web gm comfyui imagegen")
+    with closing(App(cfg)) as app:
+        gm = start(app)._gm()
+        monkeypatch.setattr(gm, "_wake_album", lambda: True)
+        assert "result" in gm.album_action("port", "portrait", 0, "Jo")
+        data = gm._album("port")
+        frame = data["queue"][0]
+        data["queue"].append({**frame, "who": "", "identity": ["scene", "Port", []]})
+        gm._save_album("port", data)
+        read = "SELECT data FROM gm_album WHERE scope=? AND campaign=?"
+        args = (current_scope(), "port")
+        raw = gm.db.execute(read, args).fetchone()[0]
+        out = tmp_path / "imagegen" / "out" / "Jo.png"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_bytes(b"portrait fixture")
+        render = Mock(side_effect=lambda scope, jobs, cancel, done: done.append((jobs[0], str(out))))
+        monkeypatch.setattr(gm._studio(), "draw_album", render)
+        gm._draw_batch("port")
+        assert gm.db.execute(read, args).fetchone()[0] == raw
+        render.assert_not_called()
