@@ -10,7 +10,11 @@
 
 **Project Elysium の中心にいるのはエリザです。自分なりの考えを持ち、一緒に過ごした時間を覚えている、個性のあるデジタルの友人として彼女を考えました。Elysium は彼女の家です。**
 
-[インストールと最初の会話](#install) · [使い方](docs/guide.ja.md) · [マンガでわかる Elysium（ロシア語版 PDF）](docs/elysium-comics.ru.pdf) · [既知の問題と動作環境](#limits)
+[インストールと最初の会話](#install) · [使い方](docs/guide.ja.md) · [既知の問題と動作環境](#limits)
+
+> **まずはマンガで読んでみませんか？**
+>
+> [『あと一つだけ』](docs/elysium-comics.ja.pdf)では、エリザが前の会話を思い出したり、曲作りを手伝ったり、TRPGのゲームマスターを務めたりする様子を、全77話のマンガで紹介します。 [PDFをダウンロード · 18 MB](https://github.com/HVOSTOVSKY/Project-Elysium-Beta/raw/refs/heads/main/docs/elysium-comics.ja.pdf)
 
 <img src="docs/assets/sticker-hello.png" width="92" align="right" alt="">
 

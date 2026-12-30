@@ -11,7 +11,7 @@ This beta is intended for testing on Linux. Development and hardware testing tak
 - **Local web chat** can verify the owner of a local connection on Linux. Chat access stays separate from administrative access.
 - **Euterpe, Irida and video** use the selected profile for more rendering and recovery operations. Euterpe retains pending edits while disconnected. Video export checks the rendered frames and invalidates stale previews after source changes.
 - **GM** protects saved turns against duplicate requests and conflicting edits. Campaign navigation stays available if a saved game fails to open. Long campaigns still need testing.
-- The [illustrated guide in Russian](docs/elysium-comics.ru.pdf) is included in the source archive.
+- The updated collection of 77 comics is available in [English](docs/elysium-comics.en.pdf), [Russian](docs/elysium-comics.ru.pdf), [Japanese](docs/elysium-comics.ja.pdf) and [Simplified Chinese](docs/elysium-comics.zh.pdf).
 
 ## Try it
 

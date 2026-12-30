@@ -13,7 +13,7 @@ from tools.package_modules import package
 
 ROOT = Path(__file__).resolve().parents[1]
 BINARY_HEADERS = {
-    "docs/elysium-comics.ru.pdf": b"%PDF-",
+    **{f"docs/elysium-comics.{lang}.pdf": b"%PDF-" for lang in ("en", "ru", "ja", "zh")},
     "resources/eliza/avatar/eliza.vrm": b"glTF\x02\0\0\0",
     "plugins/tts/voices/eliza-anime/anime_5_studio_24k.wav": b"RIFF",
     "plugins/tts/voices/zonos/eliza-studio.embedding.npy": b"\x93NUMPY",
@@ -107,7 +107,7 @@ def test_readme_assets_and_links(lang):
     links = set(re.findall(r'\]\(([^)]+)\)|(?:href|src)="([^"]+)"', text))
     targets = {md or html for md, html in links}
     assert assets <= targets and "docs/assets/banner-elysium.png" in assets
-    assert "docs/elysium-comics.ru.pdf" in targets
+    assert f"docs/elysium-comics{lang or '.en'}.pdf" in targets
     for url in targets:
         if url.startswith("https://"):
             continue
@@ -205,7 +205,8 @@ def test_bundle_rejects_extra_state_and_links(tmp_path):
         inventory(tmp_path)
 
 
-def test_bundle_accepts_only_the_reviewed_comic(tmp_path):
+@pytest.mark.parametrize("lang", ["en", "ru", "ja", "zh"])
+def test_bundle_accepts_only_the_reviewed_comic(tmp_path, lang):
     from tools.release_bundle import DIRECTORIES, ROOT_FILES, inventory
 
     for name in ROOT_FILES:
@@ -214,7 +215,7 @@ def test_bundle_accepts_only_the_reviewed_comic(tmp_path):
         folder = tmp_path / name
         folder.mkdir()
         (folder / "README.md").touch()
-    guide = Path("docs/elysium-comics.ru.pdf")
+    guide = Path(f"docs/elysium-comics.{lang}.pdf")
     pdf = tmp_path / guide
     pdf.write_bytes((ROOT / guide).read_bytes())
     assert guide in inventory(tmp_path)

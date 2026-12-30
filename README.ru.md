@@ -10,7 +10,11 @@
 
 **В центре Project Elysium — Элиза. Я задумал её как цифровую подругу со своим характером, мнением и памятью. Элизиум — её дом.**
 
-[Установка и первый разговор](#install) · [Руководство](docs/guide.ru.md) · [Элизиум в комиксах (PDF)](docs/elysium-comics.ru.pdf) · [Известные ограничения и проблемы](#limits)
+[Установка и первый разговор](#install) · [Руководство](docs/guide.ru.md) · [Известные ограничения и проблемы](#limits)
+
+> **Не хочется читать длинное руководство?** [«Ещё одна правка»](docs/elysium-comics.ru.pdf)
+>
+> В 77 коротких комиксах Элиза показывает, как она вспоминает прошлые разговоры, помогает записать трек и ведёт настольную игру. [Скачать PDF · 15 МБ](https://github.com/HVOSTOVSKY/Project-Elysium-Beta/raw/refs/heads/main/docs/elysium-comics.ru.pdf)
 
 <img src="docs/assets/sticker-hello.png" width="92" align="right" alt="">
 
