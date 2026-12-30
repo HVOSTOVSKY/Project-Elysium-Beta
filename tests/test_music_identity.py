@@ -150,3 +150,45 @@ def test_agent_exact_title_beats_a_similar_filename(panel):
     shelf.save(Piece("quiet-night", "Renamed"))
     assert shelf.find("Quiet Night").id == "old"
     assert shelf.find("quiet-night").id == "quiet-night"
+
+
+def test_renamed_copy_cannot_redirect_a_title_edit_to_the_original(panel):
+    shelf = panel.shelf
+    original = shelf.save(Piece("harbour", "Harbour"))
+    live = shelf.path(original.id)
+    before = live.read_bytes()
+    copy = shelf.path("bay")
+    duplicated = dict(original.to_json(), title="Blue bay", tempo=142)
+    copy.write_text(json.dumps(duplicated), encoding="utf-8")
+    copied = copy.read_bytes()
+
+    with pytest.raises(ValueError):
+        shelf.load("bay")
+    with pytest.raises(ValueError):
+        shelf.find("Blue bay")
+    assert [(p["id"], p["title"]) for p in panel.project_list()["pieces"]] == [
+        ("harbour", "Harbour")
+    ]
+    assert shelf.find("Harbour").id == "harbour"
+    assert live.read_bytes() == before and copy.read_bytes() == copied
+    assert shelf.new_id("Bay") != "bay"
+
+
+@pytest.mark.parametrize("damage", ["copy", "invalid", "symlink"])
+def test_existing_broken_id_is_not_a_search_for_another_score(panel, damage):
+    shelf = panel.shelf
+    song = shelf.save(Piece("another", "Bay"))
+    valid = shelf.path(song.id)
+    original = valid.read_bytes()
+    assert shelf.find("bay").id == "another"
+    broken = shelf.path("bay")
+    if damage == "copy":
+        broken.write_bytes(original)
+    elif damage == "invalid":
+        broken.write_bytes(b"{")
+    else:
+        broken.symlink_to(valid)
+    with pytest.raises(ValueError):
+        shelf.find("bay")
+    assert shelf.find("another").id == "another"
+    assert valid.read_bytes() == original

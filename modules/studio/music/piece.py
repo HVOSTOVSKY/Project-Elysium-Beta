@@ -291,6 +291,7 @@ class ProjectMismatch(ValueError):
 
 
 class Shelf:
+    _id = re.compile(r"[0-9A-Za-zА-Яа-яЁё-]{1,64}")
 
     def __init__(self, home: Path):
         self._folder = Path(home) / "music"
@@ -298,7 +299,7 @@ class Shelf:
         self.history = self.dir / "history"
 
     def path(self, piece_id: str) -> Path:
-        if not re.fullmatch(r"[0-9A-Za-zА-Яа-яЁё-]{1,64}", piece_id or ""):
+        if not self._id.fullmatch(piece_id or ""):
             raise ValueError(f"нет такой пьесы: {piece_id!r}")
         path = self.dir / f"{piece_id}.json"
         if path.is_symlink():
@@ -311,14 +312,15 @@ class Shelf:
         out = []
         for path in self.dir.glob("*.json"):
             try:
-                if not path.is_symlink():
-                    out.append(Piece.from_json(json.loads(path.read_text("utf-8"))))
+                out.append(self.load(path.stem))
             except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError, OverflowError):
                 continue
         return sorted(out, key=lambda p: -p.updated)
 
     def load(self, piece_id: str) -> Piece:
         path = self.path(piece_id)
+        if not path.is_file():
+            raise ProjectMismatch(f"нет такой пьесы: {piece_id}")
         try:
             data = json.loads(path.read_text("utf-8"))
         except FileNotFoundError as fault:
@@ -328,10 +330,9 @@ class Shelf:
         return Piece.from_json(data)
 
     def find(self, name: str) -> Piece:
-        try:
+        # Only a missing id can fall back to a title search.
+        if self._id.fullmatch(name or "") and self.path(name).exists():
             return self.load(name)
-        except ValueError:
-            pass
         low = name.strip().lower()
         pieces = self.list()
         for piece in pieces:
