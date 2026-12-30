@@ -15,6 +15,12 @@ export global MeshStudio {
     in-out property <bool> trellis;
     in-out property <string> prompt;
     in-out property <string> seed;
+    in-out property <int> shape-level;
+    in-out property <int> detail-level;
+    in-out property <bool> sharp;
+    in-out property <string> last-seed;
+    out property <int> shape-steps: shape-level == 0 ? 0 : trellis ? (shape-level == 1 ? 32 : 40) : (shape-level == 1 ? 18 : 24);
+    out property <int> detail-steps: detail-level == 0 ? 0 : trellis ? (detail-level == 1 ? 32 : 40) : (detail-level == 1 ? 18 : 24);
     in-out property <bool> high;
     in-out property <bool> pending;
     in-out property <bool> busy;
@@ -117,6 +123,23 @@ export component MeshPage inherits Rectangle {
                         horizontal-alignment: center; wrap: word-wrap; }
                 }
             }
+        }
+        HorizontalLayout {
+            height: 36px; spacing: 8px; alignment: start;
+            Button { small: true; kind: MeshStudio.shape-level == 0 ? "plain" : "primary";
+                text: UiLang.t("mesh_shape_steps") + "  " + (MeshStudio.shape-level == 0 ? "Auto" : "" + MeshStudio.shape-steps);
+                about: UiLang.t("mesh_step_hint"); enabled: !MeshStudio.busy && !MeshStudio.pending;
+                clicked => { MeshStudio.shape-level = Math.mod(MeshStudio.shape-level + 1, 3); } }
+            Button { small: true; kind: MeshStudio.detail-level == 0 ? "plain" : "primary";
+                text: UiLang.t("mesh_detail_steps") + "  " + (MeshStudio.detail-level == 0 ? "Auto" : "" + MeshStudio.detail-steps);
+                about: UiLang.t("mesh_step_hint"); enabled: !MeshStudio.busy && !MeshStudio.pending;
+                clicked => { MeshStudio.detail-level = Math.mod(MeshStudio.detail-level + 1, 3); } }
+            Button { small: true; kind: MeshStudio.sharp ? "primary" : "plain";
+                text: UiLang.t("mesh_edges"); enabled: !MeshStudio.busy && !MeshStudio.pending;
+                clicked => { MeshStudio.sharp = !MeshStudio.sharp; } }
+            if MeshStudio.last-seed != "": Button { small: true; kind: "plain"; text: UiLang.t("mesh_repeat_seed");
+                enabled: !MeshStudio.busy && !MeshStudio.pending;
+                clicked => { MeshStudio.seed = MeshStudio.last-seed; } }
         }
         Text { color: MeshStudio.error == "" ? Theme.teal : Theme.red; font-size: 14px; wrap: word-wrap;
             text: MeshStudio.error != "" ? MeshStudio.error : MeshStudio.busy ? MeshStudio.details :

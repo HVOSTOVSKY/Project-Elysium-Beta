@@ -360,3 +360,115 @@ def test_lost_picture_is_not_cleared_by_an_unrelated_edit(setup, tmp_path):
     assert recovered["done"] == 1 and recovered["frames"][0]["ready"]
     assert recovered["frames"][1]["line"] == "Погас свет."
     assert not s.tasks and len(s.frames) == 1
+
+
+def test_chapters_across_a_single_book(setup, tmp_path):
+    s = setup
+    key = s.call("create", idea="Дверь", count=18, per=6, model="one")["key"]
+    s.tasks.pop()()
+
+    def view():
+        return s.call("open", key=key)
+
+    one = view()
+    s.call("save", key=key, rev=one["rev"], slot=17, line="Три ключа")
+    s.call("render", key=key, rev=view()["rev"], slot=17)
+    s.tasks.pop()()
+    path = tmp_path / "comics" / key / "book.json"
+    first = json.loads(path.read_bytes())
+    for number in [2, 3]:
+        before = view()
+        s.call(
+            "chapter",
+            key=key,
+            rev=before["rev"],
+            idea=f"Дверь {number}",
+            count=18,
+            per=6,
+        )
+        assert view()["busy"] and view()["count"] == 18 * number
+        s.tasks.pop()()
+        saved = json.loads(path.read_bytes())
+        assert saved["pages"][:3] == first["pages"]
+        assert (
+            saved["title"] == first["title"]
+            and saved["cast"]["A"] == first["cast"]["A"]
+        )
+        assert "long coat" in str(s.calls[-6][0])
+        if number == 2:
+            assert "Три ключа" in str(s.calls[-6][0])
+        assert "изменилась" in s.call("chapter", key=key, rev=before["rev"], idea="Stale")["error"]
+    assert len(s.call("shelf")["books"]) == 1
+    assert [ch["slot"] for ch in view()["chapters"]] == [0, 18, 36]
+    assert [f["chapter"] for f in view()["frames"]] == [1] * 18 + [2] * 18 + [3] * 18
+    assert view()["done"] == 1 and view()["planned"] == 54
+    s.call("render", key=key, rev=view()["rev"])
+    s.tasks.pop()()
+    assert view()["done"] == 54 and len(s.frames) == 54
+    assert view()["frames"][-1]["page"] == 9
+
+
+def test_chapters_can_resume_after_restart(setup, tmp_path):
+    s = setup
+    key = s.call("create", idea="Start", count=1)["key"]
+    s.tasks.pop()()
+    first = s.call("open", key=key)
+    chat = s.studio.ctx.llm.chat_json
+
+    def interrupted(*args, **kwargs):
+        if len(s.calls) >= 2:
+            raise TimeoutError()
+        return chat(*args, **kwargs)
+
+    s.studio.ctx.llm.chat_json = interrupted
+    s.call("chapter", key=key, rev=first["rev"], idea="Winter", count=5)
+    s.tasks.pop()()
+    s.studio._comic_books.clear()
+    s.studio._jobs.clear()
+    partial = s.call("open", key=key)
+    assert partial["planned"] == 4 and partial["count"] == 6
+    assert "error" in s.call("chapter", key=key, rev=partial["rev"], idea="Discard?")
+    s.studio.ctx.llm.chat_json = chat
+    s.call("continue", key=key, rev=partial["rev"])
+    s.tasks.pop()()
+    complete = s.call("open", key=key)
+    assert complete["planned"] == complete["count"] == 6 and s.calls[-1][1] == 2
+    assert first["frames"][0] == complete["frames"][0]
+    assert "Winter" in str(s.calls[-1][0])
+
+
+def test_six_chapters_render_in_two_batches(setup):
+    s = setup
+    key = s.call("create", idea="A", count=21, model="one")["key"]
+    s.tasks.pop()()
+    for idx in range(2, 7):
+        rev = s.call("open", key=key)["rev"]
+        s.call("chapter", key=key, rev=rev, idea=f"Volume {idx}", count=21)
+        s.tasks.pop()()
+    book = s.call("open", key=key)
+    assert book["planned"] == book["count"] == 126
+    for count in (120, 126):
+        s.call("render", key=key, rev=book["rev"])
+        s.tasks.pop()()
+        book = s.call("open", key=key)
+        assert len(s.frames) == book["done"] == count, book["note"]
+    assert len(book["chapters"]) == 6
+
+
+def test_missing_chapter_boundary_preserves_old_pages(setup, tmp_path):
+    s = setup
+    key = s.call("create", idea="One", count=3)["key"]
+    s.tasks.pop()()
+    rev = s.call("open", key=key)["rev"]
+    s.call("chapter", key=key, rev=rev, idea="Two", count=3)
+    s.tasks.clear()
+    s.studio._jobs.clear()
+    s.studio._comic_books.clear()
+    path = tmp_path / "comics" / key / "book.json"
+    saved = json.loads(path.read_bytes())
+    del saved["space"]["pending"]
+    path.write_text(json.dumps(saved))
+    original = path.read_bytes()
+    response = s.call("continue", key=key, rev=saved["rev"])
+    assert "error" in response
+    assert not s.tasks and path.read_bytes() == original

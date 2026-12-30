@@ -69,6 +69,11 @@ In change list only visible changes, one English key=value per line. Keep costum
         total = int(data.get("total", count))
         if not 0 <= start < start + count <= total <= 24:
             raise ValueError("Неверная граница раскадровки")
+        if data.get("chapter_context"):
+            messages[0]["content"] += (
+                "\nThis is the next chapter of the same comic. Continue from the last scene. "
+                "Respect the new brief, keep names and designs consistent and avoid recapping earlier panels.")
+            messages[1]["content"] += "\nEarlier chapter data: " + data["chapter_context"][:6400]
         if total > count:
             messages[0]["content"] += (
                 f"\nThis is a sequence of {total} panels. Return only panels {start+1} through "

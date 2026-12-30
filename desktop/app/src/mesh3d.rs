@@ -82,6 +82,15 @@ fn request(app: &AppWindow, client: Client, action: &str) {
     ui.set_pending(true);
     let mut body = json!({"action":action});
     if action == "generate" {
+        if ui.get_shape_steps() > 0 {
+            body["shape_steps"] = json!(ui.get_shape_steps());
+        }
+        if ui.get_detail_steps() > 0 {
+            body["detail_steps"] = json!(ui.get_detail_steps());
+        }
+        if ui.get_sharp() {
+            body["sharp"] = json!(true);
+        }
         body["seed"] = json!(ui.get_seed().as_str());
         if ui.get_trellis() {
             body["engine"] = json!("trellis");
@@ -152,6 +161,9 @@ fn request(app: &AppWindow, client: Client, action: &str) {
                     let trellis = value["engine"] == "trellis";
                     if ui.get_busy() {
                         ui.set_trellis(trellis);
+                    }
+                    if let Some(seed) = value["seed"].as_u64() {
+                        ui.set_last_seed(s(seed.to_string()));
                     }
                     ui.set_details(match value["seed"].as_u64() {
                         Some(seed) if trellis => {

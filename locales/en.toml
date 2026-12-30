@@ -756,6 +756,9 @@ structured = "Review the entire diff for logic, error handling, edge cases and c
 
 [mini]
 comic_discard = "Discard edits"
+comic_chapter = "Chapter"
+comic_append = "New chapter"
+comic_back = "Back"
 comic_tab = "Comics"
 comic_new = "New story"
 comic_library = "My books"
@@ -1194,6 +1197,9 @@ labels = [
 
 [workstation]
 comic_discard = "Discard edits"
+comic_chapter = "Chapter"
+comic_append = "New chapter"
+comic_back = "Back"
 comic_tab = "Comics"
 comic_new = "New story"
 comic_library = "My books"
@@ -1274,6 +1280,11 @@ mesh_example = "Example"
 mesh_preview = "Model preview"
 mesh_limits = "Geometry only, without textures, rig or animation"
 mesh_memory = "1024 needs more GPU memory"
+mesh_shape_steps = "Shape"
+mesh_detail_steps = "Detail"
+mesh_edges = "Sharp edges"
+mesh_repeat_seed = "Reuse seed"
+mesh_step_hint = "Sampling steps. More steps take longer. Keep the same seed for comparison."
 mesh_seed = "Seed"
 mesh_random = "Random"
 mesh_refresh = "Refresh"

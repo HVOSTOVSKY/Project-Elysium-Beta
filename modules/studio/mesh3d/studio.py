@@ -19,6 +19,8 @@ from pathlib import Path
 from ely.core.heavy import heavy_job
 from ely.studio.runtime import stop_worker
 
+from .quality import controls
+
 VIEWS = ("front", "left", "back", "right")
 
 
@@ -38,7 +40,7 @@ def options(data):
         prompt = data.get("prompt")
         if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 1000:
             raise ValueError("Enter a description of up to 1000 characters")
-        return {"engine": engine, "prompt": prompt.strip(), "seed": int(seed)}
+        return {"engine": engine, "prompt": prompt.strip(), "seed": int(seed), **controls(data)}
     if engine != "pixal3d" or "prompt" in data:
         raise ValueError("Choose images for Pixal3D or text for TRELLIS")
 
@@ -72,7 +74,7 @@ def options(data):
     size = data.get("resolution", 512)
     if size not in (512, 1024):
         raise ValueError("Choose a grid of 512 or 1024")
-    return {"views": files, "seed": int(seed), "resolution": int(size)}
+    return {"views": files, "seed": int(seed), "resolution": int(size), **controls(data)}
 
 
 def _components(file, start, items, stride, width, code):

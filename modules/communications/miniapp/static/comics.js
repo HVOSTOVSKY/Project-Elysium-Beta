@@ -3,7 +3,7 @@
 const comic = {
   shelf: null, book: null, slot: 0, timer: 0, waiting: false, message: "", dirty: false,
   idea: "", count: 6, per: 3, style: "Digital Manga", script: false, model: "",
-  line: "", shot: "", sheet: false, bubbles: [], picture: "",
+  adding: false, follow: null, line: "", shot: "", sheet: false, bubbles: [], picture: "",
 };
 const comicCall = (op, body = {}) => st("comic_space", {op, ...body});
 const comicHere = () => S.tab === "imagine" && S.imgSeg === "comics" && S.me?.owner;
@@ -50,13 +50,17 @@ function comicSetup() {
   const c = comic;
   const number = (k,n) => `<label>${cmText(k)}<select class="field" onchange="comic.${k}=Number(this.value)">
     ${Array.from({length:n},(_,i)=>`<option ${c[k]===i+1?"selected":""}>${i+1}</option>`).join("")}</select></label>`;
-  return `<div class="cm-head"><h2>Imagine Comics</h2>${cmButton("retry","refresh",false,"small ghost")}</div>
+  const head=c.adding ? `<h2>${cmText("append")}</h2>${cmButton("back","back",false,"small ghost")}`
+                      : `<h2>Imagine Comics</h2>${cmButton("retry","refresh",false,"small ghost")}`;
+  const form=`<div class="cm-head">${head}</div>
     <div class="cm-body">
     <label>${cmText("idea")}<textarea id="cm-idea" class="field" rows="3" maxlength="24000" oninput="comic.idea=this.value"
       placeholder="${cmText("hint")}">${esc(c.idea)}</textarea></label>
     <label class="cm-check"><input type="checkbox" ${c.script?"checked":""} onchange="comic.script=this.checked">${cmText("script")}</label>
     <div class="cm-columns">${number("count",24)}${number("per",8)}</div>
-    <label>${cmText("style")}<select class="field" onchange="comic.style=this.value">
+    `;
+  if(c.adding) return form+cmButton("plan","chapter")+"</div>";
+  return form+`<label>${cmText("style")}<select class="field" onchange="comic.style=this.value">
     ${c.shelf.styles.map(v=>`<option ${v===c.style?"selected":""}>${esc(v)}</option>`).join("")}</select></label>
     ${comicModel()}${cmButton("plan","create")}</div>
     <h2>${cmText("library")}</h2>
@@ -64,6 +68,11 @@ function comicSetup() {
 }
 function comicBook() {
   const c = comic, b = c.book, f = b.frames[c.slot], planning = b.planned < b.count;
+  const chapters=b.chapters || [];
+  const nav=chapters.length>1 ? `<label class="cm-sub">${cmText("chapter")}
+    <select class="field" onchange="comicRun('frame',Number(this.value))">
+      ${chapters.map(ch=>`<option value="${ch.slot}" ${f?.chapter===ch.number?"selected":""}>${ch.number} · ${esc(ch.title)}</option>`).join("")}
+    </select></label>` : "";
   const done = planning ? b.planned : b.done;
   const modelTitle = f?.model && (c.shelf.models.find(m=>m.name===f.model)?.title || f.model);
   const disabled = c.dirty || !c.shelf.models.some(m=>m.name === c.model);
@@ -74,7 +83,9 @@ function comicBook() {
     ${b.busy ? `<div role="status">${cmText(planning?"planning":"rendering")}…</div><progress value="${done}" max="${b.count}"></progress>${cmButton("stop","stop",false,"ghost")}`:""}
     ${b.note ? `<div class="cm-sub">${esc(b.note)}</div>`:""}
     ${!b.busy && planning ? cmButton("continue","continue"):""}
-    ${!f?"":`<div class="cm-panels">${b.frames.map((row,i)=>`<button class="pill ${c.slot===i?'on':''}" onclick="comicRun('frame',${i})">${i+1}${row.ready?" ✓":""}</button>`).join("")}</div>
+    ${!b.busy && !planning ? cmButton("append","add",c.dirty,"wide ghost"):""}
+    ${nav}
+    ${!f?"":`<div class="cm-panels">${b.frames.map((row,i)=>row.chapter!==f.chapter?"":`<button class="pill ${c.slot===i?'on':''}" onclick="comicRun('frame',${i})">${i+1}${row.ready?" ✓":""}</button>`).join("")}</div>
     <div class="cm-head"><button class="pill ${c.sheet?'on':''}" aria-pressed="${c.sheet}" onclick="comicRun('sheet')">${cmText("page")} ${f.page}</button>
       <div class="cm-sub cm-position"><span>${c.slot+1} / ${b.count}</span>
         ${modelTitle ? `<span class="cm-source" title="${esc(f.model)}">${esc(modelTitle)}</span>` : ""}</div></div>
@@ -96,22 +107,37 @@ async function comicRun(op, index) {
   if(form) form.inert=true;
   const b = c.book;
   try {
-    if (op === "frame") comicSelect(index);
+    if(op==="add" || op==="back") {
+      c.adding=op==="add";
+      c.idea="";
+      window.scrollTo(0,0);
+    } else if (op === "frame") { c.follow=null; comicSelect(index); }
     else if (op === "sheet") { c.sheet=!c.sheet; comicSelect(c.slot); }
     else if (op === "home" || op === "refresh") {
-      c.shelf=await comicCall("shelf"); c.book=null; c.sheet=false;
+      c.shelf=await comicCall("shelf"); c.book=null; c.sheet=false; c.follow=null;
     } else {
       const body = b ? {key:b.key,rev:b.rev} : {};
       if (op==="create") Object.assign(body, {idea:c.idea,script:c.script,count:c.count,per:c.per,style:c.style,model:c.model});
+      if (op==="chapter") Object.assign(body,{idea:c.idea,script:c.script,count:c.count,per:c.per});
       if (op==="open") body.key=c.shelf.books[index].key;
       if (op==="one" || op==="save") body.slot=c.slot;
       if (op==="save") Object.assign(body, {shot:c.shot,line:c.line,model:c.model});
       const next=await comicCall(op==="one"?"render":["poll","discard"].includes(op)?"open":op,body);
       if (op==="create") c.idea="";
+      if(op==="chapter") {
+        c.adding=false;
+        c.idea="";
+        c.follow=b.planned;
+        c.sheet=false;
+        window.scrollTo(0,0);
+      }
       c.book=next;
       if(!b || next.rev!==b.rev || op==="discard") {
         c.model=next.model;
-        comicSelect(b ? Math.min(c.slot, Math.max(0,next.planned-1)) : 0);
+        if(c.follow!==null && next.planned>c.follow) {
+          comicSelect(c.follow);
+          c.follow=null;
+        } else comicSelect(b ? Math.min(c.slot, Math.max(0,next.planned-1)) : 0);
       }
       if(op==="save") c.message=mini.comic_saved;
     }
@@ -150,7 +176,7 @@ async function comicView() {
       }
     };
     if(c.picture) display();
-    else if(b?.frames[c.slot] && (c.sheet || b.frames[c.slot].ready)) {
+    else if(!c.adding && b?.frames[c.slot] && (c.sheet || b.frames[c.slot].ready)) {
       const {slot,sheet}=c;
       const current=()=>comicHere()&&c.book===b&&slot===c.slot&&sheet===c.sheet;
       comicCall(sheet?"sheet":"preview",{key:b.key,slot}).then(r=>{
@@ -161,5 +187,5 @@ async function comicView() {
       }).catch(()=>{if(current()&&$("#cm-photo")) $("#cm-photo").alt=mini.comic_retry;});
     }
   });
-  return `<section class="comic">${c.message?`<div class="cm-alert" role="status">${esc(c.message)}</div>`:""}${c.book?comicBook():comicSetup()}</section>`;
+  return `<section class="comic">${c.message?`<div class="cm-alert" role="status">${esc(c.message)}</div>`:""}${c.book&&!c.adding?comicBook():comicSetup()}</section>`;
 }

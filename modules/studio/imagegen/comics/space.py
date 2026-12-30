@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import io
+import json
 import logging
 import re
 import secrets
@@ -111,12 +112,40 @@ def _present(store, path):
         return False
 
 
+def _chapter(store, book, data):
+    meta = book["space"]
+    if "plan" in meta:
+        raise ValueError("Сначала завершите раскадровку текущей главы")
+    idea = data.get("idea")
+    validate(idea)
+    count = _number(data.get("count", 6), 1, 24)
+    per = _number(data.get("per", meta["per"]), 1, 8)
+    shots = list(_shots(book))
+    if not shots:
+        raise ValueError("Покажите хотя бы один кадр предыдущей главы")
+    tail = [{"shot": p["shot"][:350], "line": text["text"][:200] if text else ""}
+            for _, _, p, text in shots[-3:]]
+    context = {"title": book["title"][:120], "place": book["place"][:400], "previous": tail,
+               "cast": {n[:64]: str(card.get("desc", ""))[:200] for n, card in list(book["cast"].items())[:12]}}
+    chapters = meta.setdefault("chapters", [{"title": book["title"]}])
+    chapters.append({"title": idea.strip().splitlines()[0][:80], "idea": idea.strip()})
+    meta.update(count=len(shots)+count, per=per, script=data.get("script") is True,
+                plan={"panels": []}, pending={"start": len(book["pages"]), "size": count,
+                                              "context": json.dumps(context, ensure_ascii=False)})
+    store.save(book)
+
+
 def _view(store, key, book, job):
     meta = book["space"]
     shots = list(_shots(book))
-    frames = [{"page": page, "shot": p["shot"], "line": text["text"] if text else "",
+    frames = [{"page": page, "chapter": p.get("chapter", 1), "shot": p["shot"], "line": text["text"] if text else "",
                "ready": _present(store, p["src"]), "id": p["id"], "model": (p["history"] or [{}])[-1].get("model", "")}
               for page, _, p, text in shots]
+    starts = {}
+    for index, frame in enumerate(frames):
+        starts.setdefault(frame["chapter"], index)
+    chapters = [{"title": row["title"], "slot": starts[n], "number": n}
+                for n, row in enumerate(meta.get("chapters", [{"title": book["title"]}]), 1) if n in starts]
     busy = bool(job and "finished" not in job)
     note = job.get("text", "") if job else ""
     if job and job.get("state") == "ошибка" and job.get("phase") != "plan":
@@ -127,10 +156,12 @@ def _view(store, key, book, job):
         note = "Часть рисунков недоступна. Верните файлы в книгу или дорисуйте недостающие кадры."
     if not frames and "plan" not in meta:
         note = "В книге нет видимых кадров. Откройте слои в Desktop и покажите или добавьте кадр."
+    if not busy and not note and "plan" not in meta and sum(not f["ready"] for f in frames) > 120:
+        note = "За один запуск рисую до 120 кадров. Для следующей серии нажмите «Нарисовать остальные» ещё раз."
     return {"key": key, "rev": book["rev"], "title": book["title"], "style": book["style"],
             "model": book["model"], "count": _count(book), "per": meta["per"], "planned": len(frames),
             "busy": busy, "phase": job.get("phase", "render") if busy else "", "note": note,
-            "frames": frames, "done": sum(1 for f in frames if f["ready"])}
+            "chapters": chapters, "frames": frames, "done": sum(1 for f in frames if f["ready"])}
 
 
 def _picture(store, path, size):
@@ -180,16 +211,45 @@ def _plan(studio, store, book):
     options = {"action": "comic_plan", "idea": book["idea"], "count": meta["count"],
                "style": book["style"], "per": meta["per"], "script": meta["script"]}
 
+    pending = meta.get("pending")
+    if "chapters" in meta or "pending" in meta:
+        chapters = meta.get("chapters")
+        if (not isinstance(chapters, list) or len(chapters) < 2
+                or not isinstance(pending, dict) or type(pending.get("size")) is not int
+                or not 1 <= pending["size"] <= 24 or not isinstance(pending.get("context"), str)
+                or not isinstance(chapters[-1], dict) or not isinstance(chapters[-1].get("idea"), str)):
+            raise ValueError("Не удалось определить начало главы. Проверьте сохранённую книгу.")
+        chapter = chapters[-1]
+        start = pending.get("start")
+        if (type(start) is not int or not 0 < start <= len(book["pages"])
+                or any(p.get("chapter") != len(chapters) for page in book["pages"][start:]
+                       for p in page if p["kind"] == "panel")
+                or any(p.get("chapter") == len(chapters) for page in book["pages"][:start]
+                       for p in page if p["kind"] == "panel")
+                or len(list(_shots(book))) - len(meta["plan"]["panels"]) != meta["count"] - pending["size"]):
+            raise ValueError("Страницы изменились. Проверьте начало главы.")
+        options.update(idea=chapter["idea"], count=pending["size"], chapter_context=pending["context"])
+
     def checkpoint(plan):
         pages = story.board(plan, book["style"], meta["per"], direct=False)
         for panel in panels(pages):
             for actor in panel["actors"].split(","):
                 if name := actor.strip():
                     pages["cast"].setdefault(name, {"desc": name, "refs": [], "lora": ""})
-        for field in ("pages", "cast", "title", "place", "direction"):
-            book[field] = pages[field]
-        if len(plan["panels"]) == meta["count"]:
+        if pending:
+            for panel in panels(pages):
+                panel["chapter"] = len(meta["chapters"])
+            book["pages"][start:] = pages["pages"]
+            for name, card in pages["cast"].items():
+                book["cast"].setdefault(name, card)
+            if plan.get("title"):
+                chapter["title"] = plan["title"][:120]
+        else:
+            for field in ("pages", "cast", "title", "place", "direction"):
+                book[field] = pages[field]
+        if len(plan["panels"]) == options["count"]:
             meta.pop("plan", None)
+            meta.pop("pending", None)
         store.save(book)
 
     def finish(state, note=""):
@@ -246,6 +306,7 @@ def _render(studio, store, book, slot):
     missing = {p["id"] for p in all_shots if p["src"] and not _present(store, p["src"])}
     targets = [p for p in all_shots if not p["src"] or p["id"] in missing] if slot is None else [
         all_shots[_number(slot, 0, len(all_shots)-1)]]
+    targets = targets[:120]
     if not targets:
         raise ValueError("Все кадры готовы. Выберите один для перерисовки.")
     name = _choose(studio, book["model"])
@@ -323,7 +384,9 @@ def handle(studio, data):
                 raise ValueError("Дождитесь завершения или остановите задачу")
             if op != "create" and (type(data.get("rev")) is not int or data["rev"] != book["rev"]):
                 raise ValueError("Книга изменилась. Откройте её снова.")
-            if op in ("continue", "create") and "plan" in book["space"]:
+            if op == "chapter":
+                _chapter(store, book, data)
+            if op in ("continue", "create", "chapter") and "plan" in book["space"]:
                 studio._comic_books[key] = _plan(studio, store, book)
             elif op in ("save", "render") and "plan" not in book["space"]:
                 model = data.get("model", book["model"])

@@ -9,6 +9,7 @@ struct Session {
     book: Value,
     selected: String,
     epoch: u64,
+    follow: Option<usize>,
 }
 thread_local! {
     static SESSION: RefCell<Session> = RefCell::new(Session::default());
@@ -55,6 +56,7 @@ fn select(ui: &AppWindow, client: &Client, index: usize) {
         SESSION.with_borrow(|st| (st.book["frames"][index].clone(), st.book["rev"].clone()));
     c.set_page_label(s(format!("{}  {}", t("comic_page"), row["page"])));
     c.set_slot(index as i32);
+    c.set_chapter(s(format!("{} {}", t("comic_chapter"), row["chapter"].as_u64().unwrap_or(1))));
     c.set_shot(s(text(&row, "shot")));
     c.set_line(s(text(&row, "line")));
     c.set_stamp(c.get_stamp().wrapping_add(1));
@@ -142,6 +144,10 @@ fn receive(ui: &AppWindow, client: &Client, op: &str, v: Value, epoch: u64) {
         show_model(ui);
         return;
     }
+    if matches!(op, "chapter" | "create") {
+        c.set_adding(false);
+        c.set_idea(s(""));
+    }
     let key = text(&v, "key");
     let changed =
         key != c.get_key().as_str() || SESSION.with_borrow(|st| st.book["rev"] != v["rev"]);
@@ -182,15 +188,27 @@ fn receive(ui: &AppWindow, client: &Client, op: &str, v: Value, epoch: u64) {
                 .enumerate()
                 .map(|(i, row)| {
                     s(format!(
-                        "{:02}   {}   {}",
-                        i + 1,
+                        "{} · {:02}   {}   {}",
+                        row["chapter"].as_u64().unwrap_or(1), i + 1,
                         if row["ready"] == true { "✓" } else { "·" },
                         text(row, "shot")
                     ))
                 })
                 .collect(),
         ));
-        let idx = idx.min(frames.len().saturating_sub(1));
+        c.set_chapters(model(rows(&v["chapters"]).iter().map(|ch| {
+            s(format!("{}   ·   {}", ch["number"], text(ch, "title")))
+        }).collect()));
+        let idx = SESSION.with_borrow_mut(|st| {
+            if op == "chapter" {
+                st.follow = Some(rows(&st.book["frames"]).len());
+            }
+            if let Some(start) = st.follow && start < frames.len() {
+                st.follow = None;
+                return start;
+            }
+            idx.min(frames.len().saturating_sub(1))
+        });
         SESSION.with_borrow_mut(|st| {
             st.selected = text(&v, "model").into();
             st.book = v;
@@ -236,7 +254,7 @@ pub(super) fn wire(app: &AppWindow, client: Client) {
         }
         let mut body=json!({"action":"comic_space","key":c.get_key().as_str(),"rev":SESSION.with_borrow(|st|st.book["rev"].clone())});
         let op=match name.as_str(){
-            "home"=>{c.set_key(s(""));c.set_busy(false);c.set_note(s("")); c.set_idea(s("")); SESSION.with_borrow_mut(|st|st.book=Value::Null);"shelf"},
+            "home"=>{c.set_adding(false);SESSION.with_borrow_mut(|st|st.follow=None);c.set_key(s(""));c.set_busy(false);c.set_note(s("")); c.set_idea(s("")); SESSION.with_borrow_mut(|st|st.book=Value::Null);"shelf"},
             "editor"=>{ui.invoke_im_act(s("comic-editor"),c.get_key(),0.);return},
             "refresh" if c.get_key().is_empty() => "shelf",
             "refresh" | "poll" => "open",
@@ -251,9 +269,14 @@ pub(super) fn wire(app: &AppWindow, client: Client) {
             },
             "sheet"=>{c.set_sheet(!c.get_sheet());select(&ui,&client,c.get_slot() as usize);return},
             "frame"=>{select(&ui,&client,i);return},
-            "create"=>{
+            "jump"=>{
+                let slot=SESSION.with_borrow(|st|st.book["chapters"][i]["slot"].as_u64());
+                if let Some(slot)=slot { select(&ui,&client,slot as usize); }
+                return
+            },
+            "create"|"chapter"=>{
                 body["idea"]=json!(c.get_idea().as_str());body["style"]=json!(c.get_style().as_str());
-                body["per"]=json!(c.get_per());body["count"]=json!(c.get_count());body["script"]=json!(c.get_script());"create"
+                body["per"]=json!(c.get_per());body["count"]=json!(c.get_count());body["script"]=json!(c.get_script());if name=="chapter"{"chapter"}else{"create"}
             },
             "save"=>{
                 body["slot"]=json!(c.get_slot());body["shot"]=json!(c.get_shot().as_str());body["line"]=json!(c.get_line().as_str());"save"

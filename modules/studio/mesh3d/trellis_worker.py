@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 import torch
 import trimesh
+from quality import geometry, report, sampling
 from safetensors.torch import load_file
 from surface import preview
 from trellis_ops import configure
@@ -54,7 +55,7 @@ def sparse_noise(coords, channels, patch_size):
     return noise
 
 
-def sample(engine, config, cond, coords=None):
+def sample(engine, config, cond, coords=None, *, job=None):
     from trellis.pipelines.samplers import FlowEulerGuidanceIntervalSampler
 
     stage = "sparse_structure" if coords is None else "slat"
@@ -64,7 +65,7 @@ def sample(engine, config, cond, coords=None):
     else:
         noise = sparse_noise(coords, model.in_channels, model.patch_size)
     spec = config[stage + "_sampler"]
-    params = spec["params"]
+    params = sampling(spec, job or {}, coords is not None)
     sampler = FlowEulerGuidanceIntervalSampler(**spec["args"])
     result = sampler.sample(model, noise, **cond, **params, verbose=True).samples
     if not torch.isfinite(result if coords is None else result.feats).all():
@@ -93,6 +94,14 @@ def remove_dust(mesh):
     mesh.remove_unreferenced_vertices()
 
 
+def finish(mesh, *, sharp=False):
+    remove_dust(mesh)
+    if sharp:
+        trimesh.smoothing.filter_taubin(mesh, lamb=0.32, nu=0.33, iterations=2)
+    else:
+        trimesh.smoothing.filter_taubin(mesh, lamb=0.44, nu=0.45, iterations=6)
+
+
 @torch.inference_mode()
 def generate(engine, job):
     configure(engine)
@@ -103,7 +112,7 @@ def generate(engine, job):
     release()
     progress("Building volume")
     torch.manual_seed(job["seed"])
-    volume = sample(engine, config, cond)
+    volume = sample(engine, config, cond, job=job)
     release()
     decoder = component(engine, config, "sparse_structure_decoder")
     coords = torch.argwhere(decoder(volume) > 0)[:, [0, 2, 3, 4]].int()
@@ -112,7 +121,7 @@ def generate(engine, job):
         raise ValueError("Empty volume. Refine the description or try another seed.")
     release()
     progress(f"Refining shape · {len(coords)}")
-    latent = sample(engine, config, cond, coords)
+    latent = sample(engine, config, cond, coords, job=job)
     norm = config["slat_normalization"]
     latent = (
         latent * torch.tensor(norm["std"], device="cuda")[None]
@@ -130,8 +139,11 @@ def generate(engine, job):
     del result, latent, decoder
     release()
     mesh.export("raw.glb")
-    remove_dust(mesh)
-    trimesh.smoothing.filter_taubin(mesh, lamb=0.44, nu=0.45, iterations=6)
+    before = geometry(mesh)
+    finish(mesh, sharp=job.get("sharp", False))
+    steps = (sampling(config["sparse_structure_sampler"], job, False)["steps"],
+             sampling(config["slat_sampler"], job, True)["steps"])
+    report(job, steps, before, mesh)
     if not np.isfinite(mesh.vertices).all():
         raise ValueError("Non-finite vertices after TRELLIS smoothing")
     mesh.export("model.glb")

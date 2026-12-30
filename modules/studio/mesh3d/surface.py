@@ -83,7 +83,7 @@ def preview(mesh):
     cv2.imwrite("preview.png", canvas)
 
 
-def recover(xyz, features, size):
+def recover(xyz, features, size, *, sharp=False):
     """Close gaps and project points back onto the decoded surface."""
     from scipy import ndimage as ndi
     from scipy.sparse import coo_matrix
@@ -103,7 +103,7 @@ def recover(xyz, features, size):
     mask = ndi.binary_dilation(mask, structure=np.ones((3, 3, 3), bool), iterations=1)
     mask = ndi.binary_fill_holes(mask)
     mask = ndi.binary_erosion(mask, structure=np.ones((3, 3, 3), bool), iterations=1)
-    smooth = ndi.gaussian_filter(mask.astype("f"), 0.78)
+    smooth = ndi.gaussian_filter(mask.astype("f"), 0.58 if sharp else 0.78)
     verts, faces, _, _ = marching_cubes(smooth, 0.485, allow_degenerate=False)
     del mask, smooth
     points = (verts + mi + 0.5) * scale
@@ -125,6 +125,10 @@ def recover(xyz, features, size):
     ).tocsr()
     denom = matrix.sum(axis=1).A1[:, None].clip(min=1)
     v = points * 0.27 + target * 0.73
-    for _ in range(3):
-        v = v * 0.24 + (matrix @ v) / denom * 0.76
+    if sharp:
+        for weight in (0.35, -0.36):
+            v += weight * ((matrix @ v) / denom - v)
+    else:
+        for _ in range(3):
+            v = v * 0.24 + (matrix @ v) / denom * 0.76
     return trimesh.Trimesh(v / size - 0.5, faces[:, ::-1], process=False)

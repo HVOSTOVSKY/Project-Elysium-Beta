@@ -1,5 +1,6 @@
-.imagine-tabs { overflow-x:auto; scrollbar-width:none; }
-.imagine-tabs button { min-width:max-content; padding-inline:13px; }
+.seg.imagine-tabs { flex-wrap:wrap; }
+.seg.imagine-tabs button { min-width:0; flex:1 0 calc(33.333% - 4px); padding-inline:4px; overflow-wrap:anywhere; }
+@media(min-width:640px) { .seg.imagine-tabs button { flex-basis:0; } }
 .comic { display:grid; gap:10px; min-width:0; padding-block:8px 26px; }
 .comic > * { min-width:0; }
 .comic h2 { font:500 24px/1.25 "Playfair Display",serif; margin:0; overflow-wrap:anywhere; }
@@ -15,8 +16,8 @@
 .cm-position { display:flex; align-items:center; gap:8px; min-width:0; white-space:nowrap; }
 .cm-source { overflow:hidden; text-overflow:ellipsis; }
 .cm-alert { color:var(--accent); padding:10px 12px; background:var(--panel); border-radius:12px; overflow-wrap:anywhere; }
-.cm-panels { display:flex; gap:8px; overflow-x:auto; padding-bottom:5px; }
-.cm-panels button { flex:none; min-height:42px; min-width:45px; }
+.cm-panels { display:flex; flex-wrap:wrap; gap:6px; }
+.cm-panels button { flex:none; min-height:42px; width:clamp(40px, calc((100% - 30px)/6), 54px); padding-inline:2px; }
 .comic .cm-book { display:flex; justify-content:space-between; text-align:left; border:1px solid var(--line); border-radius:14px; padding:14px; gap:12px; background:var(--panel); color:var(--ink); }
 .cm-book strong { overflow-wrap:anywhere; font-weight:500; }
 .cm-book span { color:var(--accent); white-space:nowrap; }

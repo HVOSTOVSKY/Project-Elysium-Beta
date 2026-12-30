@@ -5,6 +5,9 @@ import { ImText, Pick } from "imagine-kit.slint";
 
 export struct ComicBubble { left: float, top: float, span: float, label: string }
 export global ComicDesk {
+    in-out property <bool> adding;
+    in-out property <[string]> chapters;
+    in-out property <string> chapter;
     in-out property <bool> sheet;
     in-out property <[ComicBubble]> bubbles;
     in-out property <float> ratio: 0.706;
@@ -90,6 +93,7 @@ component Choice inherits Rectangle {
 
 export component ComicPage inherits Rectangle {
     property <bool> fresh: ComicDesk.key == "";
+    property <bool> compose: root.fresh || ComicDesk.adding;
     property <bool> locked: ComicDesk.busy || ComicDesk.loading;
     HorizontalLayout {
         padding-left: 24px; padding-right: 24px; padding-bottom: 18px; spacing: 22px;
@@ -100,33 +104,39 @@ export component ComicPage inherits Rectangle {
                 height: 34px; spacing: 6px;
                 Caption { text: root.fresh ? UiLang.t("comic_library") : UiLang.t("comic_count"); horizontal-stretch: 1; }
                 Button { small: true; kind: "ghost"; text: "↻"; about: UiLang.t("comic_retry");
-                    enabled: !ComicDesk.loading; clicked => { ComicDesk.act("refresh", 0); } }
+                    enabled: !ComicDesk.loading && !ComicDesk.adding; clicked => { ComicDesk.act("refresh", 0); } }
             }
-            if !root.fresh: Button { kind: "ghost"; text: "‹  " + UiLang.t("comic_library");
+            if !root.compose: Button { kind: "ghost"; text: "‹  " + UiLang.t("comic_library");
                 enabled: !ComicDesk.loading; clicked => { ComicDesk.act("home", 0); } }
             if root.fresh && ComicDesk.library.length == 0: Text {
                 color: Theme.faint; text: UiLang.t("comic_empty"); font-size: 13px; wrap: word-wrap;
             }
+            if !root.compose && ComicDesk.chapters.length > 1: Choice { title: ComicDesk.chapter;
+                clicked => { if (!root.locked && !ComicDesk.dirty) { ComicDesk.picker = 3; } } }
+            if !root.fresh && ComicDesk.ready: Button { kind: "ghost";
+                text: ComicDesk.adding ? "‹  " + UiLang.t("comic_back") : "+  " + UiLang.t("comic_append");
+                enabled: !root.locked && !ComicDesk.dirty && ComicDesk.frames.length > 0;
+                clicked => { ComicDesk.adding = !ComicDesk.adding; ComicDesk.note = ""; } }
             Entries { vertical-stretch: 1; rows: root.fresh ? ComicDesk.library : ComicDesk.frames;
                 selected: root.fresh ? -1 : ComicDesk.slot;
-                choose(i) => { ComicDesk.act(root.fresh ? "open" : "frame", i); } }
-            Button { kind: "ghost"; enabled: !root.locked && (root.fresh || ComicDesk.ready); text: UiLang.t("comic_editor"); clicked => { ComicDesk.act("editor", 0); } }
+                choose(i) => { if (!ComicDesk.adding) { ComicDesk.act(root.fresh ? "open" : "frame", i); } } }
+            Button { kind: "ghost"; enabled: !root.locked && !ComicDesk.adding && (root.fresh || ComicDesk.ready); text: UiLang.t("comic_editor"); clicked => { ComicDesk.act("editor", 0); } }
         }
         Rectangle { width: 1px; background: Theme.line; }
         VerticalLayout {
             horizontal-stretch: 1; spacing: 10px;
             HorizontalLayout {
                 height: 36px; spacing: 10px;
-                Text { text: root.fresh ? UiLang.t("comic_new") : ComicDesk.title;
+                Text { text: root.fresh ? UiLang.t("comic_new") : ComicDesk.adding ? UiLang.t("comic_append") : ComicDesk.title;
                     vertical-alignment: center; font-size: 24px; font-family: "Playfair Display";
                     overflow: elide; color: Theme.ink; horizontal-stretch: 1; }
-                if !root.fresh && ComicDesk.frames.length > 0: Pick {
+                if !root.compose && ComicDesk.frames.length > 0: Pick {
                     text: ComicDesk.page-label; on: ComicDesk.sheet;
                     clicked => { ComicDesk.act("sheet", 0); }
                 }
                 Caption { text: root.fresh ? "Imagine Comics" : ComicDesk.progress; color: Theme.accent; }
             }
-            if root.fresh: VerticalLayout {
+            if root.compose: VerticalLayout {
                 spacing: 9px; vertical-stretch: 1;
                 HorizontalLayout {
                     height: 30px;
@@ -137,17 +147,18 @@ export component ComicPage inherits Rectangle {
                     value: ComicDesk.idea; edit(v) => { ComicDesk.idea = v; } }
                 HorizontalLayout {
                     spacing: 18px; height: 62px;
-                    VerticalLayout { spacing: 4px; horizontal-stretch: 1;
+                    if root.fresh: VerticalLayout { spacing: 4px; horizontal-stretch: 1;
                         Caption { text: UiLang.t("comic_style"); }
                         Choice { title: ComicDesk.style; clicked => { ComicDesk.picker = 2; } }
                     }
+                    if ComicDesk.adding: Rectangle { horizontal-stretch: 1; }
                     VerticalLayout { spacing: 4px; Caption { text: UiLang.t("comic_count"); }
                         Count { n <=> ComicDesk.count; limit: 24; } }
                     VerticalLayout { spacing: 4px; Caption { text: UiLang.t("comic_per"); }
                         Count { n <=> ComicDesk.per; limit: 8; } }
                 }
             }
-            if !root.fresh && ComicDesk.frames.length > 0: HorizontalLayout {
+            if !root.compose && ComicDesk.frames.length > 0: HorizontalLayout {
                 vertical-stretch: 1; spacing: 16px;
                 Rectangle {
                     min-height: 0px; preferred-height: 0px; vertical-stretch: 1; width: root.width * 0.335; background: Theme.panel;
@@ -181,11 +192,11 @@ export component ComicPage inherits Rectangle {
                         edit(v) => { ComicDesk.line = v; ComicDesk.dirty = true; } }
                 }
             }
-            if !root.fresh && ComicDesk.frames.length == 0: Rectangle { vertical-stretch: 1;
+            if !root.compose && ComicDesk.frames.length == 0: Rectangle { vertical-stretch: 1;
                 Text { text: ComicDesk.busy ? UiLang.t("comic_planning") + "…" : ComicDesk.note;
                     color: Theme.dim; font-size: 19px; horizontal-alignment: center; vertical-alignment: center; wrap: word-wrap; }
             }
-            if root.fresh || ComicDesk.ready: VerticalLayout {
+            if !ComicDesk.adding && (root.fresh || ComicDesk.ready): VerticalLayout {
                 height: 66px; spacing: 5px;
                 Caption { text: UiLang.t("comic_model") + "   ·   " + ComicDesk.model-info; }
                 Choice { title: ComicDesk.model-name == "" ? UiLang.t("comic_later") : ComicDesk.model-name;
@@ -196,19 +207,19 @@ export component ComicPage inherits Rectangle {
                 height: 40px; alignment: end; spacing: 8px;
                 if ComicDesk.dirty: Button { kind: "ghost"; enabled: !root.locked; text: UiLang.t("comic_discard");
                     clicked => { ComicDesk.act("discard", 0); } }
-                if root.fresh: Button { text: UiLang.t("comic_plan"); enabled: !root.locked && ComicDesk.idea != "";
-                    clicked => { ComicDesk.act("create", 0); } }
+                if root.compose: Button { text: UiLang.t("comic_plan"); enabled: !root.locked && ComicDesk.idea != "";
+                    clicked => { ComicDesk.act(ComicDesk.adding ? "chapter" : "create", 0); } }
                 if !root.fresh && ComicDesk.busy: Button { text: UiLang.t("comic_stop"); kind: "ghost";
                     clicked => { ComicDesk.act("stop", 0); } }
-                if !root.fresh && !ComicDesk.busy && !ComicDesk.ready: Button {
+                if !root.compose && !ComicDesk.busy && !ComicDesk.ready: Button {
                     enabled: !root.locked; text: UiLang.t("comic_continue"); clicked => { ComicDesk.act("continue", 0); } }
-                if !root.fresh && !ComicDesk.busy && ComicDesk.ready: Button {
+                if !root.compose && !ComicDesk.busy && ComicDesk.ready: Button {
                     kind: "ghost"; text: UiLang.t("comic_save"); enabled: !root.locked && ComicDesk.dirty;
                     clicked => { ComicDesk.act("save", 0); } }
-                if !root.fresh && !ComicDesk.busy && ComicDesk.ready: Button {
+                if !root.compose && !ComicDesk.busy && ComicDesk.ready: Button {
                     kind: ComicDesk.complete ? "primary" : "ghost"; text: UiLang.t(ComicDesk.drawn ? "comic_again" : "comic_one");
                     enabled: !root.locked && ComicDesk.can-draw && !ComicDesk.dirty; clicked => { ComicDesk.act("one", 0); } }
-                if !root.fresh && !ComicDesk.busy && ComicDesk.ready && !ComicDesk.complete: Button {
+                if !root.compose && !ComicDesk.busy && ComicDesk.ready && !ComicDesk.complete: Button {
                     text: UiLang.t("comic_render"); enabled: !root.locked && ComicDesk.can-draw && !ComicDesk.dirty;
                     clicked => { ComicDesk.act("render", 0); } }
             }
@@ -224,11 +235,11 @@ export component ComicPage inherits Rectangle {
                 spacing: 12px; padding: 18px;
                 HorizontalLayout {
                     height: 32px;
-                    Caption { text: UiLang.t(ComicDesk.picker == 1 ? "comic_model" : "comic_style"); horizontal-stretch: 1; }
+                    Caption { text: UiLang.t(ComicDesk.picker == 3 ? "comic_chapter" : ComicDesk.picker == 1 ? "comic_model" : "comic_style"); horizontal-stretch: 1; }
                     Pick { text: "×"; clicked => { ComicDesk.picker = 0; } }
                 }
-                Entries { vertical-stretch: 1; rows: ComicDesk.picker == 1 ? ComicDesk.models : ComicDesk.styles;
-                    choose(i) => { ComicDesk.act(ComicDesk.picker == 1 ? "model" : "style", i); ComicDesk.picker = 0; } }
+                Entries { vertical-stretch: 1; rows: ComicDesk.picker == 3 ? ComicDesk.chapters : ComicDesk.picker == 1 ? ComicDesk.models : ComicDesk.styles;
+                    choose(i) => { ComicDesk.act(ComicDesk.picker == 3 ? "jump" : ComicDesk.picker == 1 ? "model" : "style", i); ComicDesk.picker = 0; } }
             }
         }
     }

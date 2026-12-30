@@ -13,6 +13,7 @@ import portable
 import torch
 import torch.nn.functional as F
 from PIL import Image, ImageOps
+from quality import geometry, report, sampling, silhouette
 from safetensors.torch import load_file
 from surface import preview, recover, surface
 
@@ -30,7 +31,7 @@ def progress(text):
     Path("progress.txt").write_text(text)
 
 
-def frame(path, size):
+def frame(path, size, checks=None):
     with Image.open(path) as file:
         image = ImageOps.exif_transpose(file).convert("RGBA")
     rgba = np.array(image)
@@ -43,6 +44,8 @@ def frame(path, size):
     box = image.getchannel("A").point(lambda x: 255 if x > 32 else 0).getbbox()
     if box is None:
         raise ValueError(f"Empty view {path}")
+    if checks is not None:
+        checks[Path(path).stem] = silhouette(image.getchannel("A"))
     obj = image.crop(box)
     side = round(size * 0.885)
     obj = ImageOps.contain(obj, (side, side), method=Image.Resampling.LANCZOS)
@@ -51,7 +54,7 @@ def frame(path, size):
     return torch.from_numpy(np.array(canvas)).permute(2, 0, 1).float() / 255
 
 
-def views(files, size):
+def views(files, size, checks=None):
     distance = 3.119205
     poses, images = [], []
     for name, file in files.items():
@@ -65,7 +68,7 @@ def views(files, size):
                 [0, 0, 0, 1],
             ]
         )
-        images.append(frame(file, size))
+        images.append(frame(file, size, checks))
     return (
         torch.stack(images)[None].cuda(),
         torch.full((1, len(files)), math.radians(20), device="cuda"),
@@ -80,7 +83,7 @@ def release():
     torch.cuda.empty_cache()
 
 
-def features(engine, files, grid, coords):
+def features(engine, files, grid, coords, checks=None):
     from pixal3d.modules.sparse import SparseTensor
     from pixal3d.trainers.flow_matching.mixins.image_conditioned_proj import (
         DinoV3ProjMultiViewFeatureExtractor,
@@ -111,7 +114,7 @@ def features(engine, files, grid, coords):
         extractor.naf_model = portable.load_naf(engine)
         points = extractor.proj_grid.grid_points.reshape(grid, grid, grid, 3)
         extractor.proj_grid.grid_points = points[tuple(coords[:, 1:].long().cpu().T)]
-    global_features, projected = extractor.eval().cuda()(*views(files, size))
+    global_features, projected = extractor.eval().cuda()(*views(files, size, checks))
     extractor.cpu()
     if coords is None:
         neg = torch.zeros_like(projected)
@@ -168,7 +171,7 @@ def load_flow(model):
     return model
 
 
-def sample(engine, config, job, coords=None, size=512):
+def sample(engine, config, job, coords=None, size=512, *, checks=None):
     from pixal3d.modules.sparse import SparseTensor
     from pixal3d.pipelines import samplers
 
@@ -183,7 +186,7 @@ def sample(engine, config, job, coords=None, size=512):
             )
         noise = SparseTensor(feats=torch.randn(len(coords), 32).cuda(), coords=coords)
     progress(f"Matching views · {grid}³")
-    cond = features(engine, job["views"], grid, coords)
+    cond = features(engine, job["views"], grid, coords, checks)
     release()
     progress(
         "Building volume"
@@ -194,7 +197,7 @@ def sample(engine, config, job, coords=None, size=512):
     spec = config[stage + "_sampler"]
     sampler = getattr(samplers, spec["name"])(**spec["args"])
     latent = sampler.sample(
-        load_flow(model), noise, **cond, **spec["params"], verbose=True
+        load_flow(model), noise, **cond, **sampling(spec, job, coords is not None), verbose=True
     ).samples
     model.cpu()
     if not torch.isfinite(latent if coords is None else latent.feats).all():
@@ -218,7 +221,8 @@ def generate(engine, job):
     torch.manual_seed(job["seed"])
     weights = engine / "weights"
     config = json.loads((weights / "pipeline_mv.json").read_text())["args"]
-    volume = sample(engine, config, job)
+    checks = {}
+    volume = sample(engine, config, job, checks=checks)
     release()
     decoder = component(weights, config, "sparse_structure_decoder")
     mask = decoder.cuda()(volume) > 0
@@ -252,9 +256,13 @@ def generate(engine, job):
     progress("Assembling triangles in RAM")
     mesh = surface(xyz, values, job["resolution"])
     mesh.export("raw.glb")
+    before = geometry(mesh)
     del mesh
     progress("Closing gaps and smoothing")
-    mesh = recover(xyz, values, job["resolution"])
+    mesh = recover(xyz, values, job["resolution"], sharp=job.get("sharp", False))
+    steps = (sampling(config["sparse_structure_sampler"], job, False)["steps"],
+             sampling(config["shape_slat_sampler"], job, True)["steps"])
+    report(job, steps, before, mesh, checks)
     mesh.export("model.glb")
     progress("Rendering preview")
     preview(mesh)

@@ -756,6 +756,9 @@ structured = "Изучи весь дифф. Проверь логику, оши�
 
 [mini]
 comic_discard = "Отменить правки"
+comic_chapter = "Глава"
+comic_append = "Новая глава"
+comic_back = "Вернуться"
 comic_tab = "Комиксы"
 comic_new = "Новая история"
 comic_library = "Мои книги"
@@ -1194,6 +1197,9 @@ labels = [
 
 [workstation]
 comic_discard = "Отменить правки"
+comic_chapter = "Глава"
+comic_append = "Новая глава"
+comic_back = "Вернуться"
 comic_tab = "Комиксы"
 comic_new = "Новая история"
 comic_library = "Мои книги"
@@ -1274,6 +1280,11 @@ mesh_example = "Пример"
 mesh_preview = "Предпросмотр модели"
 mesh_limits = "Без текстур, скелета и анимации"
 mesh_memory = "Для 1024 нужно больше видеопамяти"
+mesh_shape_steps = "Форма"
+mesh_detail_steps = "Детали"
+mesh_edges = "Чёткие грани"
+mesh_repeat_seed = "Повторить зерно"
+mesh_step_hint = "Шаги генерации. Больше шагов требуют больше времени. Для сравнения оставьте то же зерно."
 mesh_seed = "Зерно"
 mesh_random = "Случайное"
 mesh_refresh = "Обновить"

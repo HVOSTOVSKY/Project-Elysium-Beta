@@ -16,8 +16,25 @@ async function check(browser, owner) {
   await page.goto(cfg.url);
   await page.waitForFunction(()=>typeof S.me?.owner==="boolean");
   await page.evaluate(()=>{S.imgSeg="comics";go("imagine");});
+  async function visibleRow(selector,count) {
+    const row=page.locator(selector);
+    await row.waitFor();
+    await page.evaluate(()=>document.fonts.ready);
+    for(const width of [320,360,430,720]) {
+      await page.setViewportSize({width,height:770});
+      const stats=await row.evaluate(el=>({
+        overflow:el.scrollWidth-el.clientWidth,
+        buttons:[...el.querySelectorAll("button")].filter(b=>
+          b.scrollWidth<=b.clientWidth+1 && b.offsetWidth>=40 && b.offsetHeight>=40).length,
+      }));
+      assert.ok(stats.overflow<=1,selector+" is clipped at "+width+"px by "+stats.overflow);
+      assert.equal(stats.buttons,count,selector+" at "+width+"px");
+    }
+    await page.setViewportSize({width:360,height:770});
+  }
   if (!owner) {
     await page.waitForFunction(()=>S.imgSeg==="draw");
+    await visibleRow(".imagine-tabs",2);
     assert.equal(await page.getByText("Комиксы",{exact:true}).count(),0);
     const status=await page.evaluate(async()=>{try{await st("comic_space",{op:"shelf"});return 200;}catch(e){return e.status;}});
     assert.equal(status,403);
@@ -31,6 +48,7 @@ async function check(browser, owner) {
     await page.locator("#cm-idea").fill("Почему на вокзале всегда полночь?");
     await page.locator(".comic select").last().selectOption("test.safetensors");
     await fit();
+    await visibleRow(".imagine-tabs",6);
     await capture("idea");
     await btn("Создать раскадровку").click();
     await page.waitForFunction(()=>comic.book?.planned===6 && !comic.book.busy);
@@ -41,6 +59,7 @@ async function check(browser, owner) {
     await page.waitForFunction(()=>comic.book?.done===6 && !comic.book.busy);
     await page.waitForFunction(()=>document.querySelector("#cm-photo")?.naturalWidth>0);
     await fit();
+    await visibleRow(".cm-panels",6);
     await capture("story");
     await btn("Страница 1").click();
     await page.locator("#cm-layer span").first().waitFor();
@@ -62,6 +81,26 @@ async function check(browser, owner) {
     assert.equal(await source.innerText(),"Test comic");
     assert.equal(await source.getAttribute("title"),"test.safetensors");
     await fit();
+    const original=await page.evaluate(()=>comic.book.key);
+    for(const start of [6,30]) {
+      await btn("Новая глава").click();
+      await page.locator("#cm-idea").fill("Продолжение "+start);
+      await page.locator(".cm-columns select").first().selectOption({label:"24"});
+      await fit();
+      await btn("Создать раскадровку").click();
+      await page.waitForFunction(n=>comic.book?.planned===n && !comic.book.busy,start+24);
+      assert.equal(await page.evaluate(()=>comic.slot),start);
+      assert.equal(await page.evaluate(()=>comic.book.key),original);
+      await visibleRow(".cm-panels",24);
+      await fit();
+    }
+    await capture("chapters");
+    await page.locator(".cm-sub select").selectOption("0");
+    await page.waitForFunction(()=>comic.slot===0 && comic.line==="Время пошло!");
+    await page.waitForFunction(()=>document.querySelector("#cm-photo")?.naturalWidth>0);
+    await btn("Новая глава").click();
+    await btn("Вернуться").click();
+    assert.equal(await page.evaluate(()=>comic.book.planned),54);
     assert.deepEqual(errors,[]);
   } catch(e) {
     console.error((await page.locator("#main").innerText()).slice(0,420));

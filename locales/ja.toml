@@ -756,6 +756,9 @@ structured = "差分全体のロジック、例外、境界値、互換性を検
 
 [mini]
 comic_discard = "変更を破棄"
+comic_chapter = "章"
+comic_append = "新しい章"
+comic_back = "戻る"
 comic_tab = "コミック"
 comic_new = "新しい物語"
 comic_library = "本棚"
@@ -1194,6 +1197,9 @@ labels = [
 
 [workstation]
 comic_discard = "変更を破棄"
+comic_chapter = "章"
+comic_append = "新しい章"
+comic_back = "戻る"
 comic_tab = "コミック"
 comic_new = "新しい物語"
 comic_library = "本棚"
@@ -1274,6 +1280,11 @@ mesh_example = "入力例"
 mesh_preview = "モデルのプレビュー"
 mesh_limits = "テクスチャ、リグ、アニメーションは含まれません"
 mesh_memory = "1024ではより多くのVRAMが必要です"
+mesh_shape_steps = "形状"
+mesh_detail_steps = "細部"
+mesh_edges = "輪郭を保つ"
+mesh_repeat_seed = "シードを再利用"
+mesh_step_hint = "ステップ数を増やすと時間がかかります。比較には同じシードを使ってください。"
 mesh_seed = "シード"
 mesh_random = "ランダム"
 mesh_refresh = "更新"

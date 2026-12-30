@@ -756,6 +756,9 @@ structured = "检查整个差异中的逻辑、异常、边界情况和兼容性
 
 [mini]
 comic_discard = "放弃编辑"
+comic_chapter = "章节"
+comic_append = "新章节"
+comic_back = "返回"
 comic_tab = "漫画"
 comic_new = "新故事"
 comic_library = "我的作品"
@@ -1194,6 +1197,9 @@ labels = [
 
 [workstation]
 comic_discard = "放弃编辑"
+comic_chapter = "章节"
+comic_append = "新章节"
+comic_back = "返回"
 comic_tab = "漫画"
 comic_new = "新故事"
 comic_library = "我的作品"
@@ -1274,6 +1280,11 @@ mesh_example = "示例"
 mesh_preview = "模型预览"
 mesh_limits = "仅生成几何体，不含纹理、骨骼和动画"
 mesh_memory = "1024 需要更多显存"
+mesh_shape_steps = "形状"
+mesh_detail_steps = "细节"
+mesh_edges = "清晰边缘"
+mesh_repeat_seed = "复用种子"
+mesh_step_hint = "采样步数越多，耗时越长。请使用相同的种子进行比较。"
 mesh_seed = "种子"
 mesh_random = "随机"
 mesh_refresh = "刷新"
