@@ -1,6 +1,7 @@
 """Provide a loopback-only web interface using the standard library."""
 from __future__ import annotations
 
+import heapq
 import http.server
 import json
 import math
@@ -58,6 +59,37 @@ from .webstatic import (  # noqa: F401
 from .workshop import WorkshopMixin
 
 _log = logging.getLogger("ely.local_web")
+_IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg",
+                ".jpeg": "image/jpeg", ".webp": "image/webp"}
+
+
+def _recent_images(folder: Path, limit: int, since: float = 0) -> tuple[int, list[tuple[float, str, int]]]:
+    """Count recent frames and retain only the newest gallery rows, regardless of age."""
+    rows: list[tuple[float, str, int]] = []
+    count = 0
+    if limit <= 0:
+        return count, rows
+    try:
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                if "\\" in entry.name or Path(entry.name).suffix.lower() not in _IMAGE_TYPES:
+                    continue
+                try:
+                    info = entry.stat(follow_symlinks=False)
+                except OSError:
+                    continue
+                if not stat.S_ISREG(info.st_mode):
+                    continue
+                if info.st_mtime > since:
+                    count += 1
+                row = (info.st_mtime, entry.name, info.st_size)
+                if len(rows) < limit:
+                    heapq.heappush(rows, row)
+                else:
+                    heapq.heappushpop(rows, row)
+    except OSError:
+        pass  # A removable volume can disappear during iteration.
+    return count, sorted(rows, reverse=True)
 
 
 def _trace_payload(raw: str) -> dict | None:
@@ -1161,16 +1193,10 @@ class LocalWebPlugin(AttachMixin, GameMixin, GardenMixin, WorkshopMixin, VoiceSt
     def gallery(self, limit: int = 120) -> dict:
 
         home = self._out_dir()
-        if not home.is_dir():
-            return {"images": [], "dir": str(home)}
-        files = sorted((p for p in home.iterdir()
-                        if p.is_file() and p.suffix.lower() in
-                        (".png", ".jpg", ".jpeg", ".webp")),
-                       key=lambda p: p.stat().st_mtime, reverse=True)[:limit]
+        _, rows = _recent_images(home, limit)
         return {"dir": str(home),
-                "images": [{"name": p.name, "at": p.stat().st_mtime,
-                            "kb": round(p.stat().st_size / 1024)}
-                           for p in files]}
+                "images": [{"name": name, "at": stamp, "kb": round(size / 1024)}
+                           for stamp, name, size in rows]}
 
     def _out_dir(self) -> Path:
         return Path(self._require_context().cfg.paths.home) / "imagegen" / "out"
@@ -1181,9 +1207,7 @@ class LocalWebPlugin(AttachMixin, GameMixin, GardenMixin, WorkshopMixin, VoiceSt
         if "/" in name or "\\" in name or (limit is not None and limit < 0):
             return None
         target = home / name
-        kinds = {".png": "image/png", ".jpg": "image/jpeg",
-                 ".jpeg": "image/jpeg", ".webp": "image/webp"}
-        kind = kinds.get(target.suffix.lower())
+        kind = _IMAGE_TYPES.get(target.suffix.lower())
         if kind is None:
             return None
 
@@ -1294,15 +1318,8 @@ class LocalWebPlugin(AttachMixin, GameMixin, GardenMixin, WorkshopMixin, VoiceSt
             (since,)).fetchone()[0]
         waiting = 0 if not getattr(self.app.registry.plugins.get("memory"), "instance", None) else db.execute(
             "SELECT count(*) FROM claims WHERE status='pending'").fetchone()[0]
-        out = self._out_dir()
-        drawn = 0
-        latest = []
-        if out.is_dir():
-            files = sorted((p for p in out.iterdir() if p.is_file()),
-                           key=lambda p: p.stat().st_mtime, reverse=True)
-            drawn = sum(1 for p in files if p.stat().st_mtime > since)
-            latest = [p.name for p in files[:6]
-                      if p.suffix.lower() in (".png", ".jpg", ".webp")]
+        drawn, rows = _recent_images(self._out_dir(), 6, since)
+        latest = [name for _, name, _ in rows]
         address = ""
         if self.role == "admin":
             chat = self._owner_chat()[1]
