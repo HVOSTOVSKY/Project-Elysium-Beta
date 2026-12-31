@@ -390,3 +390,111 @@ def test_invalid_expiry_with_worker_token_is_not_reclaimed(project):
     assert will.run_learning_step(key, now=102) == leased
     assert goals.projects.get(key) == leased and not calls
     assert fresh in {item["id"] for item in memory.pending("default")}
+
+
+@pytest.mark.parametrize("fault", ["scope", "session", "mixed", "excess", "surrogate"])
+def test_broken_study_source_stays_pending_in_its_original_chat(project, fault):
+    will, memory, key, calls, _ = project
+    goals, _ = will._learning_services()
+    context = json.loads(goals.projects.get(key)["done_when"])
+    guest = memory.pending("visitor")[0]["id"]
+    if fault == "scope":
+        context["evidence"] = [guest]
+    elif fault == "mixed":
+        context["evidence"].append(guest)
+    elif fault == "session":
+        context["session"] = "another"
+    elif fault == "excess":
+        context["evidence"] *= 9
+    else:
+        context["evidence"] = [chr(0xd800)]
+    raw = json.dumps(context)
+    memory.db.execute("UPDATE goals SET done_when=? WHERE id=?", (raw, key))
+    memory.db.commit()
+    before = goals.projects.get(key)
+    pending = memory.pending("visitor")
+    will.run_learning_step(key, now=101)
+    assert memory.pending("visitor") == pending
+    assert goals.projects.get(key) == before
+    fresh = pending_experience(memory)
+    chosen = will.learning_choice(102)
+    paused = goals.projects.get(key)
+    assert paused["status"] == "blocked" and paused["done_when"] == raw
+    assert paused["spent_steps"] == before["spent_steps"] and not paused["lease_token"]
+    assert chosen["id"] != key and json.loads(chosen["done_when"])["evidence"] == [fresh]
+    assert memory.pending("visitor") == pending and not calls
+
+
+def test_declined_scope_never_consumes_another_chats_observation(project):
+    will, memory, key, calls, _ = project
+    goals, _ = will._learning_services()
+    pending = memory.pending("visitor")
+    context = json.loads(goals.projects.get(key)["done_when"])
+    context.update(scope="visitor", evidence=[pending[0]["id"]])
+    memory.db.execute("UPDATE goals SET done_when=? WHERE id=?", (json.dumps(context), key))
+    memory.db.commit()
+    will.run_learning_step(key, now=101)
+    assert memory.pending("visitor") == pending and not calls
+    assert memory.db.execute("SELECT count(*) FROM learning_lessons").fetchone()[0] == 0
+
+
+def test_a_study_does_not_remark_an_observation_after_its_scope_changes(project):
+    will, memory, key, calls, _ = project
+    goals, _ = will._learning_services()
+    context = json.loads(goals.projects.get(key)["done_when"])
+    source = context["evidence"][0]
+    original = will._ask
+
+    def changed(*args, **kwargs):
+        result = original(*args, **kwargs)
+        memory.db.execute("UPDATE learning_observations SET scope='visitor', processed=0 WHERE id=?", (source,))
+        memory.db.commit()
+        return result
+
+    will._ask = changed
+    will.run_learning_step(key, now=101)
+    assert source in {item["id"] for item in memory.pending("visitor")}
+    assert calls == ["research"]
+    assert memory.db.execute("SELECT count(*) FROM learning_lessons").fetchone()[0] == 0
+
+
+@pytest.mark.parametrize("fault", ["deleted", "other_owner"])
+def test_queue_skips_unavailable_local_experience_without_spending_a_step(project, fault):
+    will, memory, key, calls, _ = project
+    goals, _ = will._learning_services()
+    context = json.loads(goals.projects.get(key)["done_when"])
+    if fault == "deleted":
+        memory.db.execute("DELETE FROM learning_observations WHERE id=?", (context["evidence"][0],))
+    else:
+        context.update(scope="visitor", evidence=[memory.pending("visitor")[0]["id"]])
+        memory.db.execute("UPDATE goals SET done_when=? WHERE id=?", (json.dumps(context), key))
+    memory.db.commit()
+    original = goals.projects.get(key)
+    fresh = pending_experience(memory)
+    guest = memory.pending("visitor")
+    chosen = will.learning_choice(101)
+    assert json.loads(chosen["done_when"])["evidence"] == [fresh]
+    paused = goals.projects.get(key)
+    assert paused["status"] == "blocked" and paused["done_when"] == original["done_when"]
+    assert paused["spent_steps"] == 0 and not calls and memory.pending("visitor") == guest
+
+
+def test_queue_rechecks_local_experience_when_creating_a_project(project, monkeypatch):
+    will, memory, key, calls, _ = project
+    memory.db.execute("UPDATE goals SET status='blocked' WHERE id=?", (key,))
+    memory.db.commit()
+    fresh = pending_experience(memory)
+    read = memory.pending
+
+    def switch_scope(*args, **kwargs):
+        rows = read(*args, **kwargs)
+        if any(item["id"] == fresh for item in rows):
+            memory.db.execute("UPDATE learning_observations SET scope='visitor' WHERE id=?", (fresh,))
+            memory.db.commit()
+        return rows
+
+    monkeypatch.setattr(memory, "pending", switch_scope)
+    assert not will.learning_choice(101)
+    assert fresh in {r["id"] for r in read("visitor")}
+    assert not memory.db.execute("SELECT 1 FROM goals WHERE scope='will' AND status='active'").fetchone()
+    assert not calls

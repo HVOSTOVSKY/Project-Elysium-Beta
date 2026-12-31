@@ -71,10 +71,36 @@ def _valid_schedule(row: dict) -> bool:
             and _valid_deadline(row.get("retry_at")) and _valid_deadline(row.get("lease_until")))
 
 
-def _study_step(learning, row: dict) -> tuple[dict, int]:
+def _consistent_sources(learning, context: dict, owners: list[str] | None) -> bool:
+    """Check references without reading the contents of another conversation."""
+    # A queued local study must still belong to the owner. Linked chats
+    # have a separate session check and cancellation path in _learning_reflect.
+    if owners is not None and 'session' not in context and context['scope'] not in ('will', *owners):
+        return False
+    if len(context['evidence']) > 8:
+        return False
+    try:
+        # Escaped surrogates can survive json.loads but cannot be saved in SQLite.
+        json.dumps(context, ensure_ascii=False, allow_nan=False).encode()
+    except (ValueError, RecursionError):
+        return False
+    for key in context['evidence']:
+        source = learning.db.execute(
+            'SELECT scope,session FROM learning_observations WHERE id=?', (key,)).fetchone()
+        if source is None:
+            # A step already selected can still report a lost source as inconclusive.
+            if owners is not None:
+                return False
+            continue
+        if source['scope'] != context['scope'] or ('session' in context and source['session'] != context['session']):
+            return False
+    return True
+
+
+def _study_step(learning, row: dict, *, owners: list[str] | None = None) -> tuple[dict, int]:
     """Use the same eligibility check for scheduling and claiming a step."""
     context = _study_context(row.get('done_when'))
-    if row.get('scope') != 'will' or not context:
+    if row.get('scope') != 'will' or not context or not _consistent_sources(learning, context, owners):
         return {}, 0
     step = learning.db.execute(
         "SELECT n FROM goal_steps WHERE goal_id=? AND status='todo' ORDER BY n LIMIT 1",
@@ -190,8 +216,8 @@ class LearningProjects(LearningRecovery):
                     reason = 'Проект на паузе. Проверь счётчики попыток и сроки следующего шага.'
                 elif row['spent_steps'] >= row['budget_steps']:
                     reason = 'бюджет попыток исчерпан'
-                elif not _study_step(learning, row)[1]:
-                    reason = 'Проект на паузе. Проверь условия, шаги и связь с уроком.'
+                elif not _study_step(learning, row, owners=self.owner_scopes())[1]:
+                    reason = 'Проект на паузе. Проверь условия, шаги, источники и связь с уроком.'
                 else:
                     return row if (row['retry_at'] or 0) <= now else {}
                 # Keep the criteria and the underlying intention available for repair.
@@ -236,9 +262,13 @@ class LearningProjects(LearningRecovery):
         score, title, chosen_intention, context, reason = max(candidates, key=lambda c: c[0])
         reason = f'{reason}; приоритет {score:.0f}, силы {energy:+.1f}; один шаг за занятие'
         with learning.db.transaction('проект из намерения или опыта'):
-            if context.get('session') and (link != study_link(self) or not learning.db.execute(
-                    'SELECT 1 FROM learning_observations WHERE id=? AND scope=? AND session=? AND processed=0',
-                    (context['evidence'][0], context['scope'], context['session'])).fetchone()):
+            session = context.get('session')
+            if session and link != study_link(self):
+                return {}
+            if context['evidence'] and not learning.db.execute(
+                    'SELECT 1 FROM learning_observations WHERE id=? AND scope=? AND processed=0 '
+                    'AND (? IS NULL OR session=?)',
+                    (context['evidence'][0], context['scope'], session, session)).fetchone():
                 return {}
             criteria = json.dumps(context, ensure_ascii=False)
             goal = goals.start_internal(title, STEPS, scope='will', intention_id=chosen_intention,
@@ -248,7 +278,8 @@ class LearningProjects(LearningRecovery):
             if goal['done_when'] != criteria:
                 return goal
             for key in context['evidence']:
-                learning.db.execute('UPDATE learning_observations SET processed=1 WHERE id=?', (key,))
+                learning.db.execute('UPDATE learning_observations SET processed=1 WHERE id=? AND scope=? '
+                                    'AND (? IS NULL OR session=?)', (key, context['scope'], session, session))
         return {**goal, 'reason': reason}
 
     def go_learning(self) -> bool:
@@ -309,6 +340,7 @@ class LearningProjects(LearningRecovery):
             goal = goals.projects.get(goal_id)
             if not token:
                 return goal
+        initial_sources = set(context['evidence'])
         status, note = 'inconclusive', 'нужна независимая проверка'
         try:
             if n == 1 and context.get('checker') == CATALOG_CHECK:
@@ -365,8 +397,12 @@ class LearningProjects(LearningRecovery):
             if goals.projects.get(goal_id).get('lease_token') == token:
                 learning.db.execute('UPDATE goals SET done_when=? WHERE id=?',
                                     (json.dumps(context, ensure_ascii=False), goal_id))
-                for key in context['evidence']:
-                    learning.db.execute('UPDATE learning_observations SET processed=1 WHERE id=?', (key,))
+                # Queued sources were claimed at creation. Only the first step can
+                # create new observations, always in the private study scope.
+                if n == 1 and context['scope'] == 'will':
+                    for key in set(context['evidence']) - initial_sources:
+                        learning.db.execute("UPDATE learning_observations SET processed=1 "
+                                            "WHERE id=? AND scope='will'", (key,))
             return goals.projects.finish_attempt(goal_id, lease=token, status=status, note=note,
                                                   now=now, step=n, complete_intention=context.get('completes_intention', False))
 
