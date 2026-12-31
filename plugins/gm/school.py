@@ -102,6 +102,20 @@ def on_site(party, data):
     )
 
 
+def stipend_at(party, sheet, new):
+    """Time of the last instalment in the payment due by this boundary."""
+    data = sheet.get("education")
+    if (
+        not data
+        or not daily.enabled(party.state, "education")
+        or not data["stipend"]
+        or barter.active(party.state)
+    ):
+        return None
+    periods = (new - data["paid"]) // PERIOD
+    return data["paid"] + PERIOD * periods if periods > 0 else None
+
+
 def settle(party, sheet, old, new, labels):
     data = sheet.get("education")
     if not data or new <= old or not daily.enabled(party.state, "education"):
@@ -116,10 +130,10 @@ def settle(party, sheet, old, new, labels):
             data["absences"] += 1
             data["missed_day"] = start // DAY + 1
             yield labels["missed"] + " · " + data["site"]
-    count = (new - data["paid"]) // PERIOD
-    if count > 0 and data["stipend"] and not barter.active(party.state):
-        data["paid"] += PERIOD * count
-        amount = data["stipend"] * count
+    at = stipend_at(party, sheet, new)
+    if at is not None:
+        amount = data["stipend"] * ((at - data["paid"]) // PERIOD)
+        data["paid"] = at
         sheet["coins"] += amount
         bank.entry(party, "stipend", amount, sheet=sheet, at=data["paid"])
         yield f"{labels['stipend']} +{amount}"

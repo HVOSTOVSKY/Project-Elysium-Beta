@@ -161,9 +161,27 @@ def tick(party, old, labels, study_labels=None):
         end = min(current_day * 1440, party.total())
         for sheet in active:
             prefix = sheet["name"] + " · " if members else ""
-            notes.extend(prefix + note for note in employment.settle(party, sheet, old, end, labels))
+            # Work is paid first on ties. Never replay jobs from a paused school term.
+            at = (
+                school.stipend_at(party, sheet, end)
+                if study_labels is not None
+                else None
+            )
+            cut = max(old, at) if at is not None else end
+            notes.extend(
+                prefix + note
+                for note in employment.settle(party, sheet, old, cut, labels)
+            )
             if study_labels is not None:
-                notes.extend(prefix + note for note in school.settle(party, sheet, old, end, study_labels))
+                notes.extend(
+                    prefix + note
+                    for note in school.settle(party, sheet, old, end, study_labels)
+                )
+            if cut < end:
+                notes.extend(
+                    prefix + note
+                    for note in employment.settle(party, sheet, cut, end, labels)
+                )
         old = end
         if current_day == party.day:
             break
