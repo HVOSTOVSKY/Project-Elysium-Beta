@@ -120,19 +120,37 @@ ROOMS = tuple(dict.fromkeys(room for plan in PLAN_BY_CLASS for room in plan))
 
 
 def link_plan(s, home, names):
-    place = home["place"]
-    origin = s["location"]
+    from . import atlas
+
+    graph = s.get("map", {})
+    place = home["place"] = atlas.resolve(s, home["place"])
+    _require(not graph.get(place, {}).get("room_of"))
+    here = s["location"]
+    # A party may have vacated its lease while still standing in a room.
+    origin = graph.get(here, {}).get("room_of") or here
     for hero in (s, *s.get("heroes", {}).values()):
         other = hero.get("home")
-        if other and other is not home and origin in other.get("floor", {}).values():
-            origin = other["place"]
-            break
+        if other and other is not home:
+            rooms = other.get("floor", {}).values()
+            _require(place not in rooms)
+            if here in rooms:
+                origin = other["place"]
+    # Exits without a map entry are already public addresses. An existing room
+    # of this building may be reused when sharing a home or renewing a lease.
+    reserved = {
+        address.casefold() for address in atlas.known(s)
+        if graph.get(address, {}).get("room_of") != place
+    }
     connect(s, place, origin=origin)
-    link_rooms(s, home, names, {})
+    link_rooms(s, home, names, {}, reserved=reserved)
+    for address in {origin, place, *home["floor"].values()}:
+        _require(len(s["map"].get(address, {}).get("exits", ())) <= 32)
 
 
 def link_rooms(s, home, names, registered, *, reserved=()):
     """Connect the floor without creating a road from the party's current location."""
+    from . import atlas
+
     place = home["place"]
     floor = {}
     for key, label in zip(home["rooms"], names, strict=True):
@@ -144,9 +162,10 @@ def link_rooms(s, home, names, registered, *, reserved=()):
             suffix = f" · {label.replace(',', '，')}"
             dest = place[: 100 - len(suffix)] + suffix
             for attempt in range(2, 34):
-                existing = s.get("map", {}).get(dest)
-                if dest not in floor.values() and dest.casefold() not in reserved:
-                    if existing is None or existing.get("room_of") == place:
+                if dest.casefold() not in reserved:
+                    dest = atlas.resolve(s, dest)
+                    existing = s.get("map", {}).get(dest)
+                    if dest not in floor.values() and (existing is None or existing.get("room_of") == place):
                         break
                 suffix = f" · {attempt} · {label.replace(',', '，')}"
                 dest = place[: 100 - len(suffix)] + suffix
