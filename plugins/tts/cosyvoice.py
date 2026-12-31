@@ -4,7 +4,9 @@ from __future__ import annotations
 import os
 import subprocess
 from collections.abc import Callable
+from contextlib import ExitStack
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 
 from ely import hardware
@@ -52,6 +54,13 @@ class CosyVoiceError(RuntimeError):
 def free_vram_mb() -> int | None:
     return hardware.nvidia_free_mb()
 
+def _readable(path: Path) -> bool:
+    try:
+        return path.is_file() and os.access(path, os.R_OK)
+    except OSError:
+        return False
+
+
 class CosyVoiceEngine:
     def __init__(self, home: Path, log: Any, *, free_vram: Callable[[], int | None] = free_vram_mb,
                  models: Any = None, worker: Any = None, options=None) -> None:
@@ -77,7 +86,7 @@ class CosyVoiceEngine:
                  self.model / "cosyvoice3.yaml", self.reference)
         try:
             return (self.python.is_file() and os.access(self.python, os.X_OK)
-                    and all(path.is_file() and os.access(path, os.R_OK) for path in files))
+                    and all(_readable(path) for path in files))
         except OSError:
             return False
 
@@ -102,88 +111,57 @@ class CosyVoiceEngine:
         self._worker = None
         self._worker_device = ""
 
+    def _check_files(self, sample: Path | None, source: Path | None = None) -> None:
+        if not self.available():
+            raise CosyVoiceError("CosyVoice3 недоступен. Проверь права на запуск Python и чтение модели и образца голоса.")
+        for path, label in ((sample, "образец голоса"), (source, "исходную запись")):
+            if path is not None and not _readable(path):
+                raise CosyVoiceError(f"CosyVoice3 не может прочитать {label}.")
+
     def speak(self, text: str, out: Path, sample: Path | None = None,
               prompt_text: str = "", tune: dict | None = None, mood: str = "") -> Path:
-        if not self.available():
-            raise CosyVoiceError("CosyVoice3 недоступен. Проверь права на запуск Python и чтение модели и образца голоса.")
-        device = self.device()
-        with heavy_job(self.home, "синтез CosyVoice3"):
-            if device == "gpu" and self.models is not None:
-                with VramLoan(self.models, lambda text: self.log.info("%s", text)):
-                    try:
-                        return self._synthesize(text, out, device, sample, prompt_text, tune, mood)
-                    finally:
-
-                        self.stop()
-            return self._synthesize(text, out, device, sample, prompt_text, tune, mood)
+        prompt = prompt_text.strip() if sample is not None else self.prompt
+        if not prompt or not prompt.strip():
+            raise ValueError("для CosyVoice3 нужен точный текст образца")
+        self._check_files(sample)
+        # Reject the same invalid requests as the worker before releasing the chat model.
+        if not 0 < len(text.strip()) <= 20_000:
+            raise CosyVoiceError("пустой или слишком длинный текст")
+        return self._record(out, {"op": "speak", "text": text, "sample": str(sample or self.reference),
+                                  "prompt_text": prompt, **delivery(tune, mood)})
 
     def revoice(self, source: Path, out: Path, sample: Path | None = None) -> Path:
-        if not self.available():
-            raise CosyVoiceError("CosyVoice3 недоступен. Проверь права на запуск Python и чтение модели и образца голоса.")
+        self._check_files(sample, source)
+        return self._record(out, {"op": "revoice", "source": str(source),
+                                  "sample": str(sample or self.reference)})
+
+    def _record(self, out: Path, payload: dict[str, Any]) -> Path:
         device = self.device()
-        with heavy_job(self.home, "Revoice CosyVoice3"):
-            if device == "gpu" and self.models is not None:
-                with VramLoan(self.models, lambda text: self.log.info("%s", text)):
-                    try:
-                        return self._revoice(source, out, device, sample)
-                    finally:
-                        self.stop()
-            return self._revoice(source, out, device, sample)
-
-    def _revoice(self, source: Path, out: Path, device: str, sample: Path | None) -> Path:
-        reference = sample or self.reference
-        if self._worker is None or self._worker_device != device:
-            if self._worker is not None:
-                self._worker.stop()
-            self._worker = self._start_worker(device)
-            self._worker_device = device
+        label = "Revoice" if payload["op"] == "revoice" else "синтез"
         out.parent.mkdir(parents=True, exist_ok=True)
-        wav = out.with_suffix(".worker.wav")
-        try:
-            answer = self._worker.ask({"op": "revoice", "source": str(source),
-                                       "sample": str(reference), "out": str(wav)}, timeout=1800.0)
-            if out.suffix == ".wav":
-                wav.replace(out)
-                return out
-            done = subprocess.run(
-                ["ffmpeg", "-y", "-loglevel", "error", "-i", str(wav), "-c:a",
-                 "libopus", "-b:a", "64k", "-application", "audio", str(out)],
-                capture_output=True, text=True, timeout=120)
-            if done.returncode != 0 or not out.is_file():
-                raise CosyVoiceError(f"ffmpeg не собрал Revoice: {done.stderr[:200]}")
-        finally:
-            wav.unlink(missing_ok=True)
-        self.log.info("Revoice CosyVoice3: %.2f с речи на %s", answer.get("seconds", 0.0), device)
-        return out
-
-    def _synthesize(self, text: str, out: Path, device: str,
-                    sample: Path | None, prompt_text: str,
-                    tune: dict | None, mood: str) -> Path:
-        reference = sample or self.reference
-        prompt = prompt_text.strip() if sample is not None else self.prompt
-        if not prompt:
-            raise ValueError("для CosyVoice3 нужен точный текст образца")
-        if self._worker is None or self._worker_device != device:
-            if self._worker is not None:
-                self._worker.stop()
-            self._worker = self._start_worker(device)
-            self._worker_device = device
-        out.parent.mkdir(parents=True, exist_ok=True)
-        wav = out.with_suffix(".worker.wav")
-        try:
-            answer = self._worker.ask({"op": "speak", "text": text, "sample": str(reference),
-                                       "prompt_text": prompt, "out": str(wav),
-                                       **delivery(tune, mood)}, timeout=1800.0)
-            if out.suffix == ".wav":
-                wav.replace(out)
-                return out
-            done = subprocess.run(
-                ["ffmpeg", "-y", "-loglevel", "error", "-i", str(wav), "-c:a",
-                 "libopus", "-b:a", "64k", "-application", "audio", str(out)],
-                capture_output=True, text=True, timeout=120)
-            if done.returncode != 0 or not out.is_file():
-                raise CosyVoiceError(f"ffmpeg не собрал голосовое: {done.stderr[:200]}")
-        finally:
-            wav.unlink(missing_ok=True)
-        self.log.info("CosyVoice3: %.2f с речи на %s", answer.get("seconds", 0.0), device)
+        # Stage both formats on the destination filesystem. Only replace a finished take.
+        with heavy_job(self.home, f"{label} CosyVoice3"), TemporaryDirectory(dir=out.parent) as folder:
+            wav = Path(folder) / "voice.wav"
+            with ExitStack() as resources:
+                if device == "gpu" and self.models is not None:
+                    resources.enter_context(VramLoan(self.models, lambda text: self.log.info("%s", text)))
+                    resources.callback(self.stop)
+                if self._worker is None or self._worker_device != device:
+                    self.stop()
+                    self._worker = self._start_worker(device)
+                    self._worker_device = device
+                answer = self._worker.ask({**payload, "out": str(wav)}, timeout=1800.0)
+                if not wav.is_file() or not wav.stat().st_size:
+                    raise CosyVoiceError("CosyVoice3 не вернул запись.")
+                ready = wav
+                if out.suffix.lower() != ".wav":
+                    ready = Path(folder) / ("encoded" + out.suffix)
+                    done = subprocess.run(
+                        ["ffmpeg", "-y", "-loglevel", "error", "-i", str(wav), "-c:a",
+                         "libopus", "-b:a", "64k", "-application", "audio", str(ready)],
+                        capture_output=True, text=True, timeout=120)
+                    if done.returncode != 0 or not ready.is_file() or not ready.stat().st_size:
+                        raise CosyVoiceError(f"ffmpeg не собрал запись ({label}): {done.stderr[:200]}")
+                    self.log.info("%s CosyVoice3: %.2f с речи на %s", label, answer.get("seconds", 0.0), device)
+            ready.replace(out)
         return out
