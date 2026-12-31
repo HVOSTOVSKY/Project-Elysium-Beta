@@ -49,7 +49,12 @@ class ZonosEngine:
         self._sample_session: tuple[Path, str, str] | None = None
 
     def available(self) -> bool:
-        return all((self.root / name).is_file() for name in NEEDED)
+        server, *weights = (self.root / name for name in NEEDED)
+        try:
+            return (server.is_file() and os.access(server, os.X_OK)
+                    and all(path.is_file() and os.access(path, os.R_OK) for path in weights))
+        except OSError:
+            return False
 
     def _reference_name(self, name: str) -> str:
 
@@ -84,7 +89,7 @@ class ZonosEngine:
         if self._ping():
             return
         if not self.available():
-            raise ZonosError("ZONOS3 не установлен")
+            raise ZonosError("ZONOS3 недоступен. Проверь права на запуск сервера и чтение моделей.")
         if self._proc is not None and self._proc.poll() is None:
             self._proc.terminate()
         log_path = self.root / "elysium-server.log"

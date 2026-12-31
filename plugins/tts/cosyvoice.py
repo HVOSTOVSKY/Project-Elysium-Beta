@@ -1,6 +1,7 @@
 """CosyVoice3 synthesis for replies and studio recordings."""
 from __future__ import annotations
 
+import os
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
@@ -71,10 +72,14 @@ class CosyVoiceEngine:
         self._worker_device = "cpu" if worker is not None else ""
 
     def available(self) -> bool:
-        return (self.python.is_file()
-                and (self.root / "cosyvoice" / "cli" / "cosyvoice.py").is_file()
-                and (self.model / "cosyvoice3.yaml").is_file()
-                and self.reference.is_file())
+        # Validate before acquiring a VRAM loan, including after a mount change.
+        files = (self.root / "cosyvoice" / "cli" / "cosyvoice.py",
+                 self.model / "cosyvoice3.yaml", self.reference)
+        try:
+            return (self.python.is_file() and os.access(self.python, os.X_OK)
+                    and all(path.is_file() and os.access(path, os.R_OK) for path in files))
+        except OSError:
+            return False
 
     def device(self) -> str:
         if self.models is not None:
@@ -100,7 +105,7 @@ class CosyVoiceEngine:
     def speak(self, text: str, out: Path, sample: Path | None = None,
               prompt_text: str = "", tune: dict | None = None, mood: str = "") -> Path:
         if not self.available():
-            raise CosyVoiceError("CosyVoice3 не установлен или не найден голос Элизы по умолчанию")
+            raise CosyVoiceError("CosyVoice3 недоступен. Проверь права на запуск Python и чтение модели и образца голоса.")
         device = self.device()
         with heavy_job(self.home, "синтез CosyVoice3"):
             if device == "gpu" and self.models is not None:
@@ -114,7 +119,7 @@ class CosyVoiceEngine:
 
     def revoice(self, source: Path, out: Path, sample: Path | None = None) -> Path:
         if not self.available():
-            raise CosyVoiceError("CosyVoice3 не установлен")
+            raise CosyVoiceError("CosyVoice3 недоступен. Проверь права на запуск Python и чтение модели и образца голоса.")
         device = self.device()
         with heavy_job(self.home, "Revoice CosyVoice3"):
             if device == "gpu" and self.models is not None:
