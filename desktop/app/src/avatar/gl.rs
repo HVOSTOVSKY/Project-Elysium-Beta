@@ -77,6 +77,22 @@ void main(){
 }"#;
 
 #[cfg(target_os = "linux")]
+fn session_platform(set: impl Fn(&str) -> bool) -> Option<egl::Enum> {
+    const WAYLAND: egl::Enum = 0x31D8;
+    const X11: egl::Enum = 0x31D5;
+    if set("EGL_PLATFORM") || set("LIBGL_ALWAYS_SOFTWARE") || set("GALLIUM_DRIVER") {
+        return None;
+    }
+    if set("WAYLAND_DISPLAY") {
+        Some(WAYLAND)
+    } else if set("DISPLAY") {
+        Some(X11)
+    } else {
+        None
+    }
+}
+
+#[cfg(target_os = "linux")]
 fn create_context() -> Result<(glow::Context, PlatformContext), String> {
     let egl = egl::Instance::new(egl::Static);
     const PLATFORM_SURFACELESS_MESA: egl::Enum = 0x31DD;
@@ -123,25 +139,40 @@ fn create_context() -> Result<(glow::Context, PlatformContext), String> {
             .map_err(|e| format!("EGL current: {e}"))?;
         Ok(())
     };
-    // Prefer the display driver. Mesa's headless platform also needs a pbuffer
-    // configuration since its configs generally do not support window surfaces.
-    let native = unsafe { egl.get_display(egl::DEFAULT_DISPLAY) };
-    let result = native
-        .ok_or_else(|| "EGL: нет дисплея".to_string())
-        .and_then(attach);
-    if let Err(first) = result {
-        if let Some(d) = native {
-            let _ = egl.terminate(d);
+    // GLVND's default display can silently pick llvmpipe even on an
+    // accelerated Wayland/X11 session. Try that session's EGL platform first.
+    let platform = session_platform(|name| std::env::var_os(name).is_some_and(|v| !v.is_empty()));
+    let attached = platform.is_some_and(|platform| {
+        let Ok(display) = (unsafe {
+            egl.get_platform_display(platform, egl::DEFAULT_DISPLAY, &[egl::ATTRIB_NONE])
+        }) else {
+            return false;
+        };
+        if attach(display).is_ok() {
+            return true;
         }
-        let fallback = unsafe {
-            egl.get_platform_display(
-                PLATFORM_SURFACELESS_MESA,
-                egl::DEFAULT_DISPLAY,
-                &[egl::ATTRIB_NONE],
-            )
+        let _ = egl.terminate(display);
+        false
+    });
+    if !attached {
+        let native = unsafe { egl.get_display(egl::DEFAULT_DISPLAY) };
+        let result = native
+            .ok_or_else(|| "EGL: нет дисплея".to_string())
+            .and_then(attach);
+        if let Err(first) = result {
+            if let Some(d) = native {
+                let _ = egl.terminate(d);
+            }
+            let fallback = unsafe {
+                egl.get_platform_display(
+                    PLATFORM_SURFACELESS_MESA,
+                    egl::DEFAULT_DISPLAY,
+                    &[egl::ATTRIB_NONE],
+                )
+            }
+            .map_err(|e| format!("{first}. EGL surfaceless: {e}"))?;
+            attach(fallback).map_err(|e| format!("{first}. EGL surfaceless: {e}"))?;
         }
-        .map_err(|e| format!("{first}. EGL surfaceless: {e}"))?;
-        attach(fallback).map_err(|e| format!("{first}. EGL surfaceless: {e}"))?;
     }
     let gl = unsafe {
         glow::Context::from_loader_function(|s| {
@@ -458,4 +489,33 @@ impl Gpu {
 
 fn bytes<T>(v: &[T]) -> &[u8] {
     unsafe { std::slice::from_raw_parts(v.as_ptr() as *const u8, std::mem::size_of_val(v)) }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prefer_the_session_but_preserve_driver_overrides_and_headless_mode() {
+        let pick = |keys: &[&str]| session_platform(|k| keys.contains(&k));
+        assert_eq!(pick(&["DISPLAY", "WAYLAND_DISPLAY"]), Some(0x31D8));
+        assert_eq!(pick(&["DISPLAY"]), Some(0x31D5));
+        assert_eq!(pick(&[]), None);
+        for key in ["EGL_PLATFORM", "LIBGL_ALWAYS_SOFTWARE", "GALLIUM_DRIVER"] {
+            assert_eq!(pick(&["WAYLAND_DISPLAY", "DISPLAY", key]), None);
+        }
+    }
+
+    #[test]
+    #[ignore = "Needs a real session and ELYSIUM_TEST_AVATAR_RENDERER from its native EGL platform"]
+    fn session_renderer() {
+        let expected = std::env::var("ELYSIUM_TEST_AVATAR_RENDERER").unwrap();
+        assert!(!expected.is_empty());
+        let (gl, _platform) = create_context().unwrap();
+        let actual = unsafe { gl.get_parameter_string(glow::RENDERER) };
+        assert!(
+            actual.contains(&expected),
+            "expected {expected}, got {actual}"
+        );
+    }
 }

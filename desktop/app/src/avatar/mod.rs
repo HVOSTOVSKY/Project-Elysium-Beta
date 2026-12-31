@@ -133,12 +133,16 @@ fn supervise(w: i32, h: i32) -> Result<(), String> {
 }
 
 pub fn worker_main(w: i32, h: i32) {
-    use std::io::BufRead;
-    std::thread::spawn(|| {
+    use std::io::{BufRead, Write};
+    use std::sync::mpsc::channel;
+
+    // Only the render thread may shut down the process. Exiting from the
+    // input thread can tear EGL down in the middle of a draw call.
+    let (events, incoming) = channel();
+    let eof = events.clone();
+    std::thread::spawn(move || {
         for line in std::io::stdin().lock().lines() {
-            let Ok(line) = line else {
-                std::process::exit(0)
-            };
+            let Ok(line) = line else { break };
             if let Some((active, input, gesture)) = wire::parse(&line) {
                 ACTIVE.store(active, Ordering::Relaxed);
                 *INPUT.lock().unwrap() = Some(input);
@@ -147,16 +151,33 @@ pub fn worker_main(w: i32, h: i32) {
                 }
             }
         }
-        std::process::exit(0);
+        let _ = eof.send(WorkerEvent::Closed);
     });
-    WORKER.store(true, Ordering::Relaxed);
-    if let Err(e) = run(w, h) {
+    // A parent can close stdin while its output pipe is full. Keep the
+    // renderer interruptible and allow only one frame in flight.
+    let (frames, output) = channel::<Vec<u8>>();
+    std::thread::spawn(move || {
+        let mut out = std::io::stdout().lock();
+        for pixels in output {
+            if out.write_all(&pixels).and_then(|_| out.flush()).is_err() {
+                let _ = events.send(WorkerEvent::Closed);
+                break;
+            }
+            if events.send(WorkerEvent::Flushed).is_err() {
+                break;
+            }
+        }
+    });
+    if let Err(e) = run(w, h, frames, incoming) {
         eprintln!("аватар: {e}");
         std::process::exit(1);
     }
 }
 
-static WORKER: AtomicBool = AtomicBool::new(false);
+enum WorkerEvent {
+    Flushed,
+    Closed,
+}
 
 struct Rig {
     rest_local: Vec<M4>,
@@ -434,7 +455,12 @@ fn expressions(t: f32, inp: &Input, blink: f32) -> Vec<(&'static str, f32)> {
     out
 }
 
-fn run(w: i32, h: i32) -> Result<(), String> {
+fn run(
+    w: i32,
+    h: i32,
+    frames: std::sync::mpsc::Sender<Vec<u8>>,
+    events: std::sync::mpsc::Receiver<WorkerEvent>,
+) -> Result<(), String> {
     let t0 = Instant::now();
     let model = vrm::load(&model_path())?;
     let _ = t0;
@@ -469,6 +495,9 @@ fn run(w: i32, h: i32) -> Result<(), String> {
         .filter_map(|(i, n)| n.mesh.map(|m| (i, m, n.skin)))
         .collect();
     loop {
+        if let Ok(WorkerEvent::Closed) = events.try_recv() {
+            return Ok(());
+        }
         if !ACTIVE.load(Ordering::Relaxed) {
             std::thread::sleep(Duration::from_millis(100));
             last = born.elapsed().as_secs_f32();
@@ -625,18 +654,8 @@ fn run(w: i32, h: i32) -> Result<(), String> {
         ];
         gpu.accent = inp.body.accent(now);
         let px = gpu.draw(&model, &verts, &vp, [0.0, 0.0, zsign], light, (right, up));
-        if WORKER.load(Ordering::Relaxed) {
-            use std::io::Write;
-            let mut out = std::io::stdout().lock();
-            if out.write_all(&px).and_then(|_| out.flush()).is_err() {
-                std::process::exit(0);
-            }
-        } else {
-            *FRAME.lock().unwrap() = Some(Arc::new(Frame {
-                w: w as u32,
-                h: h as u32,
-                px,
-            }));
+        if frames.send(px).is_err() || !matches!(events.recv(), Ok(WorkerEvent::Flushed)) {
+            return Ok(());
         }
         let spent = frame_start.elapsed();
         if spent < Duration::from_millis(33) {
