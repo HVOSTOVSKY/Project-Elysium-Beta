@@ -58,6 +58,19 @@ def documented_result(row: dict) -> bool:
         for value in (item.get('ref'), item.get('checker')))
 
 
+def _valid_deadline(value) -> bool:
+    # Old projects may have NULL instead of a scheduled retry or lease.
+    return value is None or (isinstance(value, (int, float)) and 0 <= value < float("inf"))
+
+
+def _valid_schedule(row: dict) -> bool:
+    # Projects.start bounds a project to 40 attempts. Never coerce a broken counter.
+    return (all(type(row.get(key)) is int for key in ("spent_steps", "budget_steps", "failures"))
+            and 1 <= row["budget_steps"] <= 40 and row["spent_steps"] >= 0
+            and 0 <= row["failures"] <= row["budget_steps"]
+            and _valid_deadline(row.get("retry_at")) and _valid_deadline(row.get("lease_until")))
+
+
 def _study_step(learning, row: dict) -> tuple[dict, int]:
     """Use the same eligibility check for scheduling and claiming a step."""
     context = _study_context(row.get('done_when'))
@@ -166,9 +179,16 @@ class LearningProjects(LearningRecovery):
                 "SELECT * FROM goals WHERE scope='will' AND status='active' ORDER BY created,id")
             for item in list(active):
                 row = dict(item)
-                if (row['lease_until'] or 0) > now:
+                until = row['lease_until']
+                if _valid_deadline(until):
+                    if (until or 0) > now:
+                        return {}
+                elif row['lease_token']:
+                    # An unknown expiration cannot prove another worker has finished.
                     return {}
-                if row['spent_steps'] >= row['budget_steps']:
+                if not _valid_schedule(row):
+                    reason = 'Проект на паузе. Проверь счётчики попыток и сроки следующего шага.'
+                elif row['spent_steps'] >= row['budget_steps']:
                     reason = 'бюджет попыток исчерпан'
                 elif not _study_step(learning, row)[1]:
                     reason = 'Проект на паузе. Проверь условия, шаги и связь с уроком.'
@@ -177,9 +197,9 @@ class LearningProjects(LearningRecovery):
                 # Keep the criteria and the underlying intention available for repair.
                 paused = learning.db.execute(
                     "UPDATE goals SET status='blocked',note=?,updated=?,lease_token='',lease_until=0 "
-                    "WHERE id=? AND scope='will' AND status='active' AND coalesce(lease_until,0)<=? "
+                    "WHERE id=? AND scope='will' AND status='active' AND lease_until IS ? "
                     "AND lease_token IS ? AND done_when IS ?",
-                    (reason, now, row['id'], now, row['lease_token'], row['done_when']))
+                    (reason, now, row['id'], until, row['lease_token'], row['done_when']))
                 if not paused.rowcount:
                     return {}
         used = {r[0] for r in learning.db.execute("SELECT intention_id FROM goals WHERE scope='will' AND intention_id IS NOT NULL")}
@@ -283,7 +303,7 @@ class LearningProjects(LearningRecovery):
         with learning.db.transaction('проверка учебного шага'):
             original = goals.projects.get(goal_id)
             context, n = _study_step(learning, original)
-            if not n:
+            if not n or not _valid_schedule(original):
                 return original
             token = goals.projects.claim(goal_id, now=now, ttl=1800)
             goal = goals.projects.get(goal_id)

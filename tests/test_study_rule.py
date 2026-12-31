@@ -352,3 +352,41 @@ def test_valid_study_retry_keeps_its_priority(project):
     assert will.learning_choice(130)["id"] == key
     assert goals.projects.get(key) == before
     assert fresh in {r["id"] for r in memory.pending("default")} and not calls
+
+
+@pytest.mark.parametrize("field,bad", [
+    ("spent_steps", None), ("spent_steps", -1), ("budget_steps", "broken"),
+    ("budget_steps", 1.5), ("failures", "broken"), ("failures", -1),
+    ("failures", 99), ("retry_at", "later"), ("retry_at", float("inf")),
+    ("lease_until", "later"), ("lease_until", float("inf")),
+])
+def test_malformed_study_schedule_is_paused_without_spending(project, field, bad):
+    will, memory, key, calls, _ = project
+    goals, _ = will._learning_services()
+    memory.db.execute(f"UPDATE goals SET {field}=? WHERE id=?", (bad, key))
+    memory.db.commit()
+    before = goals.projects.get(key)
+    fresh = pending_experience(memory)
+    assert will.run_learning_step(key, now=101) == before
+    choice = will.learning_choice(102)
+    paused = goals.projects.get(key)
+    assert paused["status"] == "blocked" and paused["note"]
+    for name in ("done_when", "intention_id", "spent_steps", "budget_steps", "failures", "retry_at"):
+        assert paused[name] == before[name]
+    assert choice["id"] != key and json.loads(choice["done_when"])["evidence"] == [fresh]
+    assert will.learning_choice(103)["id"] == choice["id"]
+    assert goals.projects.get(key) == paused and not calls
+
+
+def test_invalid_expiry_with_worker_token_is_not_reclaimed(project):
+    will, memory, key, calls, _ = project
+    goals, _ = will._learning_services()
+    assert goals.projects.claim(key, now=100, ttl=100)
+    memory.db.execute("UPDATE goals SET lease_until='unknown' WHERE id=?", (key,))
+    memory.db.commit()
+    fresh = pending_experience(memory)
+    leased = goals.projects.get(key)
+    assert not will.learning_choice(101)
+    assert will.run_learning_step(key, now=102) == leased
+    assert goals.projects.get(key) == leased and not calls
+    assert fresh in {item["id"] for item in memory.pending("default")}
