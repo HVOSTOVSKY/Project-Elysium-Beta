@@ -261,3 +261,118 @@ def test_renamed_weight_keeps_verified_metadata_only_for_the_same_digest_and_kin
         assert entries[sibling].base == "Pony" and not entries[sibling].model_id
         assert entries[other].sha256 == restored.sha256 and not entries[other].model_id
     assert len(lookups) == int(replace_old)
+
+
+_FAMILY_KEYS = {
+    "Anima": ("blocks.0.mlp.layer1.weight", "llm_adapter.blocks.0.cross_attn.q_proj.weight"),
+    "Krea 2": ("txtfusion.projector.weight", "first.weight", "blocks.0.attn.wq.weight"),
+    "MOSS Image": ("shared_block_modulation.weight", "layers.0.proj.ffn_up_gate.weight"),
+}
+
+
+def _local_model(path, tensors, label=""):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    header = {
+        key: {"dtype": "F32", "shape": [1], "data_offsets": [4 * i, 4 * i + 4]}
+        for i, key in enumerate(tensors)
+    }
+    if label:
+        header["__metadata__"] = {"ss_base_model_version": label}
+    raw = json.dumps(header).encode()
+    path.write_bytes(len(raw).to_bytes(8, "little") + raw + bytes(4 * len(tensors)))
+    return path
+
+
+@pytest.mark.parametrize("base", list(_FAMILY_KEYS))
+@pytest.mark.parametrize("prefix", ["model.diffusion_model.", ""])
+def test_explicit_checkpoint_infers_family_offline_across_restarts(tmp_path, lookups, base, prefix):
+    from types import SimpleNamespace
+
+    from modules.studio.imagegen.plugin import ImagegenPlugin
+
+    roots = [tmp_path / "a", tmp_path / "b"]
+    weight(roots[0] / "checkpoints/night.safetensors", "Pony")
+    names = [prefix + key for key in (*_FAMILY_KEYS[base], "t_embedder.0.weight")]
+    chosen = _local_model(roots[1] / "diffusion_models/絵/night.safetensors", names)
+    cfg = SimpleNamespace(paths=SimpleNamespace(home=tmp_path),
+                          imagegen={"roots": roots, "checkpoint": str(chosen)})
+    for _ in range(2):
+        studio = ImagegenPlugin()
+        studio.setup(SimpleNamespace(cfg=cfg, log=logging.getLogger("inventory"), store=None))
+        try:
+            for action in (None, studio.rescan, studio.rebuild):
+                if action:
+                    action()
+                recipe = plan(studio.registry, studio.default_checkpoint)
+                assert recipe.model_path == str(chosen)
+                assert recipe.base == base
+                chosen_entry = next(e for e in studio.registry.entries if e.path == str(chosen))
+                assert "неизвестна базовая модель" not in chosen_entry.gaps
+        finally:
+            studio.teardown()
+
+
+def test_old_registry_checkpoint_recovers_only_the_missing_family(tmp_path):
+    from modules.studio.imagegen.registry import Entry
+
+    chosen = _local_model(tmp_path / "checkpoints/sea.safetensors",
+                          ["model.diffusion_model." + k for k in _FAMILY_KEYS["Anima"]])
+    reg = Registry(tmp_path / "index.json")
+    reg.entries = [Entry(str(chosen), chosen.name, "checkpoints", base="Other", steps=19, nsfw=True,
+                         title="Sea", gaps=["неизвестна базовая модель", "нет примеров"])]
+    reg.save()
+    before = reg.path.read_bytes()
+    assert reg.load() == 1
+    assert reg.include_checkpoint([tmp_path], chosen) == chosen.name
+    assert len(reg.entries) == 1
+    row = reg.entries[0]
+    assert (row.base, row.gaps) == ("Anima", ["нет примеров"])
+    assert row.steps == 19 and row.nsfw and row.title == "Sea"
+    assert reg.path.read_bytes() == before
+
+
+@pytest.mark.parametrize("case", ["one", "mixed", "cross", "declared", "cached"])
+def test_selected_checkpoint_does_not_guess_or_override_known_family(tmp_path, case):
+    prefix = "model.diffusion_model."
+    keys = [prefix + k for k in _FAMILY_KEYS["Anima"]]
+    if case == "one":
+        keys.pop()
+    if case == "mixed":
+        keys.extend(prefix + k for k in _FAMILY_KEYS["Krea 2"])
+    if case == "cross":
+        keys[-1] = _FAMILY_KEYS["Anima"][-1]
+    declared = "Pony" if case == "declared" else ""
+    chosen = _local_model(tmp_path / "checkpoints/Anima-Krea2.safetensors", keys, declared)
+    reg = Registry(tmp_path / "index.json")
+    reg.include_checkpoint([tmp_path], chosen)
+    if case == "cached":
+        reg.entries[0].base = "Illustrious"
+        reg.include_checkpoint([tmp_path], chosen)
+    assert reg.entries[0].base == ("Illustrious" if case == "cached" else declared)
+
+
+@pytest.mark.parametrize("broken", [
+    {"gaps": None}, {"gaps": False}, {"gaps": 42}, {"gaps": "missing samples"},
+    {"tags": None}, {"tags": [None, 1, "ink"]}, {"triggers": "dawn"},
+    {"sizes": [[1], "x", None, [512, 768]]}, {"title": 42},
+])
+def test_optional_cache_fields_do_not_block_a_selected_weight(tmp_path, broken):
+    from modules.studio.imagegen.choose import catalogue
+
+    model = _local_model(tmp_path / "checkpoints/sea.safetensors",
+                         ["model.diffusion_model." + k for k in _FAMILY_KEYS["Anima"]])
+    reg = Registry(tmp_path / "index.json")
+    row = dict(path=str(model), name=model.name, kind="checkpoints", nsfw=True, **broken)
+    reg.path.write_text(json.dumps({"entries": [row]}), encoding="utf-8")
+    before = reg.path.read_bytes()
+    assert reg.load() == 1
+    reg.include_checkpoint([tmp_path], model)
+    assert plan(reg, model.name).base == "Anima"
+    assert not plan(reg, model.name, allow_nsfw=False).model_path
+    assert model.name in catalogue(reg)
+    entry = reg.entries[0]
+    assert entry.gaps == (["missing samples"] if broken.get("gaps") == "missing samples" else [])
+    assert entry.triggers == (["dawn"] if "triggers" in broken else [])
+    assert entry.sizes == ([[512, 768]] if "sizes" in broken else [])
+    assert entry.tags == (["ink"] if broken.get("tags") else [])
+    assert reg.path.read_bytes() == before

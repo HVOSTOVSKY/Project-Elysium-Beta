@@ -30,6 +30,7 @@ KINSHIP: dict[str, dict[str, str]] = {
     "Flux.2 Klein 9B": {"Flux.2 Klein 9B": "родная"},
 }
 
+_MISSING_BASE = "неизвестна базовая модель"
 UNKNOWN_BASES = {"", "Other", "unknown"}
 
 NOISE_TAGS = {"base model", "model", "tool", "assets", "checkpoint", "lora",
@@ -176,7 +177,7 @@ def entry_from_raw(record: dict) -> Entry:
         entry.triggers = _triggers_from_tags(local.get("ss_tag_frequency"))
 
     if not entry.base:
-        entry.gaps.append("неизвестна базовая модель")
+        entry.gaps.append(_MISSING_BASE)
     if entry.kind == "loras" and not entry.triggers:
         entry.gaps.append("нет триггерных слов")
     if entry.steps is None:
@@ -247,6 +248,45 @@ def compatible(lora_base: str, model_base: str) -> str:
         return "неизвестно"
     return known.get(model_base, "нет")
 
+
+def _cached_entry(record: dict) -> Entry:
+    """Keep malformed optional display data out of catalogue and recipe lookups."""
+    entry = Entry(**record)
+    entry.base = family(entry.base)
+    if not isinstance(entry.title, str):
+        entry.title = ""
+    for field_name in ("tags", "triggers", "gaps"):
+        values = getattr(entry, field_name)
+        if isinstance(values, str):
+            values = [values]
+        clean = [v for v in values if isinstance(v, str) and v] if isinstance(values, list) else []
+        setattr(entry, field_name, clean)
+    sizes = entry.sizes if isinstance(entry.sizes, list) else []
+    entry.sizes = [size for size in sizes if isinstance(size, list) and len(size) == 2
+                   and all(type(side) is int and side > 0 for side in size)]
+    return entry
+
+
+_CHECKPOINT_KEYS = {
+    "Anima": ("blocks.0.mlp.layer1.weight", "llm_adapter.blocks.0.cross_attn.q_proj.weight"),
+    "Krea 2": ("txtfusion.projector.weight", "first.weight", "blocks.0.attn.wq.weight"),
+    "MOSS Image": ("shared_block_modulation.weight", "layers.0.proj.ffn_up_gate.weight"),
+}
+
+
+def _checkpoint_family(path: Path) -> str:
+    """Match one unambiguous ComfyUI architecture within one tensor namespace."""
+    from .parts import tensor_names
+
+    names = set(tensor_names(path, header_cap=64 * 1024 * 1024))
+    matches = {
+        base for base, keys in _CHECKPOINT_KEYS.items()
+        if any(all(prefix + key in names for key in keys)
+               for prefix in ("model.diffusion_model.", "diffusion_model.", "net.", ""))
+    }
+    return matches.pop() if len(matches) == 1 else ""
+
+
 class Registry:
     """Persist the model registry for frequent reads and occasional updates."""
 
@@ -268,12 +308,20 @@ class Registry:
             if Path(entry.path) == path and entry.kind == kind:
                 first = namesakes[0]
                 self.entries[first], self.entries[i] = entry, self.entries[first]
-                return entry.name
-        entry = entry_from_raw({
-            "path": str(path), "name": path.name, "kind": kind,
-            "size_gb": round(path.stat().st_size / 2**30, 3), "local": local,
-        })
-        self.entries.insert(namesakes[0] if namesakes else len(self.entries), entry)
+                break
+        else:
+            entry = entry_from_raw({
+                "path": str(path), "name": path.name, "kind": kind,
+                "size_gb": round(path.stat().st_size / 2**30, 3), "local": local,
+            })
+            self.entries.insert(namesakes[0] if namesakes else len(self.entries), entry)
+        if entry.base in UNKNOWN_BASES:
+            base = family(local.get("ss_base_model_version", ""))
+            if base in UNKNOWN_BASES:
+                base = _checkpoint_family(path)
+            if base:
+                entry.base = base
+                entry.gaps = [gap for gap in entry.gaps if gap != _MISSING_BASE]
         return entry.name
 
     def load(self) -> int:
@@ -283,9 +331,7 @@ class Registry:
             data = json.loads(self.path.read_text(encoding="utf-8"))
             if not isinstance(data, dict) or not isinstance(data.get("entries"), list):
                 raise ValueError("некорректная структура реестра")
-            entries = [Entry(**item) for item in data["entries"]]
-            for entry in entries:
-                entry.base = family(entry.base)
+            entries = [_cached_entry(item) for item in data["entries"]]
             if any(not all(isinstance(v, str) and v for v in (e.path, e.name, e.kind)) for e in entries):
                 raise ValueError("некорректная запись реестра")
         except (TypeError, ValueError, OSError) as error:
