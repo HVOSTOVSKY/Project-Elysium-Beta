@@ -498,3 +498,81 @@ def test_queue_rechecks_local_experience_when_creating_a_project(project, monkey
     assert fresh in {r["id"] for r in read("visitor")}
     assert not memory.db.execute("SELECT 1 FROM goals WHERE scope='will' AND status='active'").fetchone()
     assert not calls
+
+
+@pytest.mark.parametrize("fault", ["empty", "first", "review", "gap", "unfinished", "guest", "surrogate"])
+def test_verified_lesson_cannot_bypass_a_broken_study(project, fault):
+    will, goals, memory, key, calls, context = reviewed_step(project)
+    db = memory.db
+    if fault == "empty":
+        db.execute("DELETE FROM goal_steps WHERE goal_id=?", (key,))
+    elif fault in ("first", "review"):
+        db.execute("DELETE FROM goal_steps WHERE goal_id=? AND n=?", (key, 1 if fault == "first" else 3))
+    elif fault == "gap":
+        db.execute("UPDATE goal_steps SET n=4 WHERE goal_id=? AND n=2", (key,))
+    elif fault == "unfinished":
+        db.execute("UPDATE goal_steps SET status='todo' WHERE goal_id=? AND n=1", (key,))
+    elif fault == "guest":
+        context["evidence"] = [memory.pending("visitor")[0]["id"]]
+    else:
+        context["evidence"] = [chr(0xd800)]
+    db.execute("UPDATE goals SET done_when=? WHERE id=?", (json.dumps(context), key))
+    db.commit()
+    before = goals.projects.get(key)
+    fresh = pending_experience(memory)
+    will.reconcile_learning(goals, memory, 101)
+    assert goals.projects.get(key) == before
+    assert will.run_learning_step(key, now=102) == before
+    choice = will.learning_choice(103)
+    assert json.loads(choice["done_when"])["evidence"] == [fresh]
+    paused = goals.projects.get(key)
+    assert paused["status"] == "blocked" and paused["spent_steps"] == 0
+    assert db.execute("SELECT status FROM fact_candidates WHERE id=?",
+                      (before["intention_id"],)).fetchone()[0] == "self_note"
+    assert not calls
+
+
+@pytest.mark.parametrize("table", ["goal_steps", "goals", "fact_candidates"])
+def test_recovery_retries_the_entire_review_after_a_skipped_write(project, table):
+    will, goals, memory, key, calls, context = reviewed_step(project)
+    db = memory.db
+    db.execute("UPDATE goals SET status='blocked',done_when=? WHERE id=?", (json.dumps(context), key))
+    db.execute(f"CREATE TEMP TRIGGER skip_write BEFORE UPDATE OF status ON {table} "
+               "BEGIN SELECT RAISE(IGNORE); END")
+    db.commit()
+    before = goals.projects.get(key)
+
+    def intention():
+        return db.execute("SELECT status FROM fact_candidates WHERE id=?",
+                          (before["intention_id"],)).fetchone()[0]
+
+    will.reconcile_learning(goals, memory, 101)
+    assert goals.projects.get(key) == before
+    assert db.execute("SELECT status FROM goal_steps WHERE goal_id=? AND n=3", (key,)).fetchone()[0] == "todo"
+    assert intention() == "self_note"
+    db.execute("DROP TRIGGER skip_write")
+    db.commit()
+    will.reconcile_learning(goals, memory, 102)
+    assert goals.projects.get(key)["status"] == "done"
+    assert intention() == "self_note_done" and not calls
+
+
+@pytest.mark.parametrize("table", ["goal_steps", "goals", "fact_candidates"])
+def test_direct_review_is_retryable_when_one_write_is_ignored(project, table):
+    will, goals, memory, key, calls, context = reviewed_step(project)
+    db = memory.db
+    db.execute("UPDATE goals SET done_when=? WHERE id=?", (json.dumps(context), key))
+    db.execute(f"CREATE TEMP TRIGGER skip_write BEFORE UPDATE OF status ON {table} "
+               "WHEN NEW.status IN ('done','self_note_done') BEGIN SELECT RAISE(IGNORE); END")
+    db.commit()
+    before = goals.projects.get(key)
+    result = will.run_learning_step(key, now=101)
+    assert result["status"] != "done" and not result["lease_token"]
+    assert result["spent_steps"] == before["spent_steps"]
+    assert db.execute("SELECT status FROM goal_steps WHERE goal_id=? AND n=3", (key,)).fetchone()[0] == "todo"
+    assert db.execute("SELECT status FROM fact_candidates WHERE id=?",
+                      (before["intention_id"],)).fetchone()[0] == "self_note"
+    db.execute("DROP TRIGGER skip_write")
+    db.commit()
+    will.reconcile_learning(goals, memory, 201)
+    assert goals.projects.get(key)["status"] == "done" and not calls

@@ -23,7 +23,14 @@ from ely.core.morph import overlap
 from .activity import study_link
 from .learning import Outcome
 from .learning_checks import CATALOG_CHECK, catalog_check, checked_rule
-from .learning_recovery import LearningRecovery, _project_lesson, _study_context
+from .learning_recovery import (
+    LearningRecovery,
+    _consistent_sources,
+    _finish_review,
+    _project_lesson,
+    _study_context,
+    _study_phase,
+)
 
 STEPS = ['Собрать наблюдаемые основания', 'Сформулировать ограниченный урок', 'Независимо проверить урок']
 
@@ -71,45 +78,23 @@ def _valid_schedule(row: dict) -> bool:
             and _valid_deadline(row.get("retry_at")) and _valid_deadline(row.get("lease_until")))
 
 
-def _consistent_sources(learning, context: dict, owners: list[str] | None) -> bool:
-    """Check references without reading the contents of another conversation."""
-    # A queued local study must still belong to the owner. Linked chats
-    # have a separate session check and cancellation path in _learning_reflect.
-    if owners is not None and 'session' not in context and context['scope'] not in ('will', *owners):
-        return False
-    if len(context['evidence']) > 8:
-        return False
-    try:
-        # Escaped surrogates can survive json.loads but cannot be saved in SQLite.
-        json.dumps(context, ensure_ascii=False, allow_nan=False).encode()
-    except (ValueError, RecursionError):
-        return False
-    for key in context['evidence']:
-        source = learning.db.execute(
-            'SELECT scope,session FROM learning_observations WHERE id=?', (key,)).fetchone()
-        if source is None:
-            # A step already selected can still report a lost source as inconclusive.
-            if owners is not None:
-                return False
-            continue
-        if source['scope'] != context['scope'] or ('session' in context and source['session'] != context['session']):
-            return False
-    return True
-
-
 def _study_step(learning, row: dict, *, owners: list[str] | None = None) -> tuple[dict, int]:
     """Use the same eligibility check for scheduling and claiming a step."""
     context = _study_context(row.get('done_when'))
-    if row.get('scope') != 'will' or not context or not _consistent_sources(learning, context, owners):
+    if row.get('scope') != 'will' or not context:
         return {}, 0
-    step = learning.db.execute(
-        "SELECT n FROM goal_steps WHERE goal_id=? AND status='todo' ORDER BY n LIMIT 1",
-        (row['id'],)).fetchone()
-    if not step or step[0] not in (1, 2, 3):
+    # A queued local study must still belong to the owner. Linked chats
+    # have a separate session check and cancellation path in _learning_reflect.
+    if owners is not None and 'session' not in context and context['scope'] not in ('will', *owners):
         return {}, 0
-    if (step[0] == 3 or 'lesson_id' in context) and not _project_lesson(learning, context):
+    step = _study_phase(learning, row['id'])
+    if step not in (1, 2, 3) or (step == 3) != ('lesson_id' in context):
         return {}, 0
-    return context, step[0]
+    if not _consistent_sources(learning, context, allow_missing=owners is None and step < 3):
+        return {}, 0
+    if step == 3 and not _project_lesson(learning, context):
+        return {}, 0
+    return context, step
 
 
 class StudyLinkChanged(Exception):
@@ -392,8 +377,9 @@ class LearningProjects(LearningRecovery):
             status, note = 'failed', f'шаг {n}: {type(error).__name__}'
             if not context.get('session'):
                 note += f': {str(error)[:200]}'
+        if n == 3 and status == 'validated':
+            return _finish_review(goals.projects, learning, goal, context, token, note, now)
         with learning.db.transaction('шаг собственного проекта'):
-
             if goals.projects.get(goal_id).get('lease_token') == token:
                 learning.db.execute('UPDATE goals SET done_when=? WHERE id=?',
                                     (json.dumps(context, ensure_ascii=False), goal_id))
