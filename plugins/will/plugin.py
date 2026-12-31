@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import random
 import re
+import tempfile
 import threading
 import time
 from datetime import datetime, timedelta
@@ -16,11 +18,12 @@ from ely.core import quiet
 from ely.core.habits import WEEKDAY_DATIVE
 from ely.core.portrait import LOOK
 from ely.core.store import GAME_MARK
+from ely.core.studio_store import atomic_write
 from ely.core.temporal import date_label
 from ely.kernel import Context, Manifest, Plugin, Risk, hook, tool
 
 from . import activity, creative
-from .art import ArtTime
+from .art import ART_DRAWS_PER_DAY, ArtTime
 from .body import Body
 from .diary import (
     DIARY,
@@ -35,7 +38,7 @@ from .diary import (
 from .learning_projects import RULE_SCHEMA, LearningProjects
 from .music import MusicTime
 from .music import wanted as music_wanted
-from .pastimes import Pastimes, may_talk_game, playing
+from .pastimes import GAME_TALKS_PER_DAY, Pastimes, may_talk_game, playing
 from .priorities import choose_action, score_action
 
 _log = logging.getLogger("ely.will.plugin")
@@ -101,6 +104,67 @@ LAB_WORDS = re.compile(r"опыт|провер|лаборатор|сравн|з�
 GAME_TAB = 120
 GAME_HOLD = 90 * 60
 
+# Bad counters must not create a new allowance for the current day.
+_DAILY_LIMITS = {
+    "openers": OPENERS_PER_DAY, "studies": STUDY_PER_DAY, "draws": DRAW_PER_DAY,
+    "game_talks": GAME_TALKS_PER_DAY, "art_draws": ART_DRAWS_PER_DAY,
+}
+
+
+def _saved_time(value) -> float | None:
+    if isinstance(value, bool):
+        return None
+    try:
+        stamp = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return stamp if 0 <= stamp < 253402300800 else None
+
+
+def _saved_count(value, fallback: int) -> int:
+    if isinstance(value, bool) or isinstance(value, float) and not value.is_integer():
+        return fallback
+    try:
+        count = int(value)
+    except (TypeError, ValueError, OverflowError):
+        return fallback
+    return count if 0 <= count < 2**63 else fallback
+
+
+def _saved_field(key: str, value: Any, default: Any) -> Any:
+    if key in ("boredom", "curiosity", "social"):
+        return creative.level(value, default)
+    if isinstance(default, int):
+        return _saved_count(value, _DAILY_LIMITS.get(key, default))
+    if isinstance(default, float):
+        stamp = _saved_time(value)
+        if stamp is not None:
+            return stamp
+        # Never interpret an unreadable pause as permission to interrupt.
+        return _next_morning(time.time()) if key == "hush_until" else time.time()
+    if not isinstance(value, type(default)):
+        return default
+    if key in ("notes", "log"):
+        fields = ("text",) if key == "notes" else ("what", "why")
+        return [
+            {**row, "at": stamp} for row in value
+            if isinstance(row, dict) and (stamp := _saved_time(row.get("at"))) is not None
+            and all(isinstance(row.get(field), str) for field in fields)
+        ]
+    if key == "covers":
+        return {title: path for title, path in value.items() if isinstance(path, str)}
+    if key == "health_seen":
+        seen = {}
+        for name, day in value.items():
+            try:
+                datetime.strptime(day, "%Y-%m-%d")
+            except (TypeError, ValueError):
+                continue
+            seen[name] = day
+        return seen
+    return value
+
+
 class WillPlugin(Body, LearningProjects, ArtTime, MusicTime, Pastimes, Plugin):
     manifest = Manifest(name="will", version="0.1.0",
                         provides=["service:will", "hook:turn.start", "hook:creative.finished",
@@ -129,6 +193,9 @@ class WillPlugin(Body, LearningProjects, ArtTime, MusicTime, Pastimes, Plugin):
         self._diary_busy = False
         self._diary_retry_at = 0.0
         self._state_lock = threading.RLock()
+        self._unreadable = False
+        self._broken: bytes | None = None
+        self._backed_up = False
         self.mood = self._load()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -162,13 +229,26 @@ class WillPlugin(Body, LearningProjects, ArtTime, MusicTime, Pastimes, Plugin):
 
                 "study_turn": 0, "art_draws": 0, "creative": {}, "sketch_at": 0.0, "music_sent_at": 0.0}
         try:
-            got = json.loads(self.path.read_text(encoding="utf-8"))
-            if isinstance(got, dict):
-                base.update({k: got[k] for k in base if k in got})
+            raw = self.path.read_bytes()
         except FileNotFoundError:
-            pass
-        except (OSError, ValueError) as fault:
-            self.log.warning("воля: will.json не прочёлся, начинаю заново: %s", fault)
+            return base
+        except OSError as fault:
+            # A temporarily inaccessible file may contain perfectly valid decisions.
+            self._unreadable = True
+            self.log.warning("Cannot read will.json, keeping changes in memory until restart: %s", fault)
+            base["hush_until"] = _next_morning(time.time())
+            return base
+        try:
+            got = json.loads(raw)
+            if not isinstance(got, dict):
+                raise ValueError("expected an object")
+        except (ValueError, RecursionError) as fault:
+            self._broken = raw
+            self.log.warning("Invalid will.json, preserving original on first save: %s", fault)
+            base["hush_until"] = _next_morning(time.time())
+            return base
+        for key in base.keys() & got.keys():
+            base[key] = _saved_field(key, got[key], base[key])
         return base
 
     @hook("creative.finished", priority=50)
@@ -180,13 +260,28 @@ class WillPlugin(Body, LearningProjects, ArtTime, MusicTime, Pastimes, Plugin):
             self._write_state()
 
     def _write_state(self) -> None:
+        if self._unreadable:
+            return
         try:
-            tmp = self.path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(self.mood, ensure_ascii=False, indent=1),
-                           encoding="utf-8")
-            tmp.replace(self.path)
-        except OSError as fault:
-            self.log.warning("воля: will.json не записался: %s", fault)
+            path = self.path.parent.resolve() / self.path.name
+            data = json.dumps(self.mood, ensure_ascii=False, indent=1)
+            if self._broken is not None:
+                if path.read_bytes() != self._broken:
+                    self._unreadable = True
+                    self.log.warning("will.json changed during recovery, reload before saving")
+                    return
+                if not self._backed_up:
+                    with tempfile.NamedTemporaryFile(
+                        dir=path.parent, prefix="will.broken-", delete=False
+                    ) as backup:
+                        backup.write(self._broken)
+                        backup.flush()
+                        os.fsync(backup.fileno())
+                    self._backed_up = True
+            atomic_write(path, data)
+            self._broken = None
+        except (OSError, ValueError, RuntimeError) as fault:
+            self.log.warning("Could not write will.json: %s", fault)
 
     @hook("turn.start", priority=4)
     def heard(self, ev) -> None:
@@ -325,7 +420,7 @@ class WillPlugin(Body, LearningProjects, ArtTime, MusicTime, Pastimes, Plugin):
         in_game = (now - see["game"] < GAME_HOLD or self._at_table()
                    or now - float(getattr(self._web(), "game_seen", 0.0) or 0.0) < GAME_TAB)
 
-        mood["boredom"] = min(100.0, mood["boredom"] + (1.0 if idle else -2.0))
+        mood["boredom"] = creative.level(mood["boredom"] + (1.0 if idle else -2.0), 0.0)
         mood["curiosity"] = min(100.0, mood["curiosity"] + .4)
         mood["social"] = min(100.0, mood["social"] + (.8 if see["panel"] else .3))
 

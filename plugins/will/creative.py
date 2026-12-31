@@ -24,15 +24,24 @@ IDEAS = {
     "video": "предложи разобрать ритм монтажа",
 }
 
+def _finite(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
+
+
 def level(value, default):
-    if not isinstance(value, (int, float)) or not math.isfinite(value):
+    if not _finite(value):
         return default
     return min(100.0, max(0.0, float(value)))
 
 def advance(raw, now):
     raw = raw if isinstance(raw, dict) else {}
     at = raw.get("at", now)
-    if not isinstance(at, (int, float)) or not math.isfinite(at) or at > now + 86400:
+    if not _finite(at) or at < 0 or at > now + 86400:
         at = now
     hours = max(0.0, now - at) / 3600
     interests = raw.get("interests")
@@ -51,7 +60,8 @@ def advance(raw, now):
             x
             for x in recent[-40:]
             if isinstance(x, dict)
-            and isinstance(x.get("at"), (float, int))
+            and _finite(x.get("at")) and 0 <= x["at"] <= now + 86400
+            and isinstance(x.get("domain"), str)
             and x.get("domain") in DOMAINS
             and isinstance(x.get("id"), str)
             and x.get("status") in ("validated", "failed")
