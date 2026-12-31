@@ -15,6 +15,7 @@ from ely.core import quiet
 from ely.core.creative import local_art
 from ely.core.refusal import CHILD_ART, minor_in_art
 from ely.core.scope import current_role, current_session
+from ely.core.studio_store import atomic_write, write_guard
 from ely.i18n import pack, profile_locale
 from ely.kernel import Context, Manifest, Risk, hook, tool
 
@@ -35,6 +36,33 @@ SHMEM_BASE_GB = 1.5
 
 if TYPE_CHECKING:
     from ely.app import App
+
+
+def _recent_stamp(stamp: float, now: float) -> bool:
+    return stamp > 0 and 0 <= now - stamp < intent.RECENT_DRAW_SEC
+
+
+def _recent_drawings(path: Path) -> dict[str, float]:
+    """A broken timestamp must not disable Imagine or reset unrelated chats."""
+    try:
+        saved = json.loads(path.read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError, RecursionError):
+        return {}
+    if not isinstance(saved, dict):
+        return {}
+    now = time.time()
+    recent = {}
+    for scope, raw in saved.items():
+        if not scope or isinstance(raw, bool):
+            continue
+        try:
+            stamp = float(raw)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if _recent_stamp(stamp, now):
+            recent[scope] = stamp
+    return recent
+
 
 def _report_locale(plugin) -> str:
     return profile_locale(getattr(getattr(plugin, "ctx", None), "cfg", None))
@@ -127,8 +155,6 @@ class ImagegenPlugin(SelectionMixin, CatalogMixin):
         self._asked: dict[str, tuple[float, str]] = {}
         self._replied: dict[str, tuple[float, str]] = {}
 
-        self._drawn: dict[str, float] = {}
-
         self._frames: dict[str, dict] = {}
 
         self._compose_notes: list[str] = []
@@ -136,12 +162,10 @@ class ImagegenPlugin(SelectionMixin, CatalogMixin):
         self.dir = home / "imagegen"
 
         try:
-            import json
-            saved = json.loads((self.dir / DRAWN_FILE).read_text(encoding="utf-8"))
-            self._drawn.update({str(k): float(v) for k, v in saved.items()
-                                if time.time() - float(v) < intent.RECENT_DRAW_SEC})
-        except (OSError, ValueError, AttributeError):
-            pass
+            self._drawn = _recent_drawings(self.dir / DRAWN_FILE)
+        except OSError as error:
+            self.log.warning("Could not read recent drawing times: %s", error)
+            self._drawn = {}
         self.registry = Registry(self.dir / "registry.json")
         from . import qwen21
         self.registry.load()
@@ -238,12 +262,18 @@ class ImagegenPlugin(SelectionMixin, CatalogMixin):
             if paths:
                 self.__dict__.setdefault("_last_drawn", {})[scope] = paths[-1]
             try:
-                import json
-                self.dir.mkdir(parents=True, exist_ok=True)
-                (self.dir / DRAWN_FILE).write_text(
-                    json.dumps(self._drawn, ensure_ascii=False), encoding="utf-8")
-            except OSError as error:
-                self.log.warning("сеанс рисования не записался: %s", error)
+                # Merge under one lock so a later writer cannot erase another chat.
+                folder = self.dir.resolve()
+                with write_guard(folder):
+                    path = folder / DRAWN_FILE
+                    recent = _recent_drawings(path)
+                    now = time.time()
+                    for chat, stamp in self._drawn.copy().items():
+                        if _recent_stamp(stamp, now):
+                            recent[chat] = max(stamp, recent.get(chat, 0.0))
+                    atomic_write(path, json.dumps(recent, ensure_ascii=False))
+            except (OSError, ValueError, RuntimeError) as error:
+                self.log.warning("Could not save recent drawing times: %s", error)
 
     @hook("imagine.prepared", priority=10)
     def take_frame(self, ev) -> None:
@@ -427,13 +457,13 @@ class ImagegenPlugin(SelectionMixin, CatalogMixin):
         asked_at = getattr(self, "_asked", {}).get(target, (0.0, ""))[0]
 
         frame_now = self.own_frame(target)
-        if drawn and asked_at and drawn >= asked_at \
+        drew = _recent_stamp(drawn, time.time())
+        if drew and asked_at and drawn >= asked_at \
                 and not intent.asks_several(asked) \
                 and not (frame_now and frame_now["at"] > drawn):
             self.log.info("вторая картинка на ту же просьбу — не рисую")
             return ("This request already produced an image. Describe the result and ask "
                     "what to adjust before generating another.")
-        drew = time.time() - drawn < intent.RECENT_DRAW_SEC
         if intent.asks_to_draw(asked, reply, drew):
             return None
         self.log.warning("рисовать не просили: «%s»", asked[:80])
