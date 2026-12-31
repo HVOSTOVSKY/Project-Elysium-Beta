@@ -2,6 +2,7 @@
 
 import os
 import shutil
+import stat
 import sys
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -27,21 +28,47 @@ NODES = (
 OLD_H3 = "diffusion_models/minimax_h3_fl2va_hyperflow_flash_14b-Q4_K_S.gguf"
 NEW_H3 = next(iter(FILES["h3"]))
 UV = "uv" + EXE
+_PYTHONS = (PY,) if EXE else (PY, "bin/python3")
+_COMFY_DIRS = ("", "ComfyUI", "comfy/ComfyUI", "engines/ComfyUI")
 
 
-def find(roots, names, required):
+def _file_size(path):
+    """Probe optional libraries once. Integrity checks on selected files still raise."""
+    try:
+        info = path.stat()
+    except OSError:
+        return None
+    return info.st_size if stat.S_ISREG(info.st_mode) else None
+
+
+def _candidates(roots, names, required):
     for root in roots:
         for name in names:
             folder = root / name
-            if all(
-                (folder / x).is_file() and (folder / x).stat().st_size for x in required
-            ):
-                return folder.resolve()
+            if all(_file_size(folder / part) for part in required):
+                try:
+                    yield folder.resolve(strict=True)
+                except (OSError, RuntimeError):
+                    # An unmounted drive or symlink loop can hide this candidate.
+                    continue
+
+
+def find(roots, names, required):
+    return next(_candidates(roots, names, required), None)
+
+
+def _runtime(roots, names, programs, required=()):
+    """Respect search-root order and keep interpreter symlinks inside their venv."""
+    for folder in _candidates(roots, names, required):
+        for relative in programs:
+            program = folder / relative
+            if executable(program):
+                return folder, program
     return None
 
 
 def executable(path):
-    return path.is_file() and os.access(path, os.X_OK)
+    return bool(_file_size(path)) and os.access(path, os.X_OK)
 
 
 def configure(a):
@@ -121,7 +148,7 @@ class Plan:
             self.downloads.append((path, record))
 
     def model_root(self, group):
-        roots = [*self.roots, *(r / "ComfyUI" for r in self.roots)]
+        roots = (parent / name for parent in self.roots for name in _COMFY_DIRS)
         for root in roots:
             for directory in (root, root / "models"):
                 if group == "h3" and find(
@@ -129,8 +156,7 @@ class Plan:
                 ):
                     return directory, OLD_H3
                 if all(
-                    (directory / key).is_file()
-                    and (directory / key).stat().st_size == item[2]
+                    _file_size(directory / key) == item[2]
                     for key, item in FILES[group].items()
                 ):
                     for key, record in FILES[group].items():
@@ -152,20 +178,14 @@ class Plan:
             or url.fragment
         ):
             raise ValueError("Local ComfyUI · http://127.0.0.1:8188")
-        found = None
-        for env in ("venv", ".venv"):
-            found = find(
-                self.roots,
-                ["", "ComfyUI", "comfy/ComfyUI", "engines/ComfyUI"],
-                ["main.py", env + "/" + PY, *NODES],
-            )
-            if found and executable(found / env / PY):
-                break
+        # Within one installation, match Imagine's worker interpreter order.
+        interpreters = [f"{env}/{py}" for py in _PYTHONS for env in ("venv", ".venv")]
+        found = _runtime(self.roots, _COMFY_DIRS, interpreters, ["main.py", *NODES])
+        if found:
+            root, python = found
         else:
-            found = None
-        root = found or self.store / "ComfyUI"
-        if not found:
-            env = "venv"
+            root = self.store / "ComfyUI"
+            python = root / "venv" / PY
 
             def install():
                 checkout("comfy", root)
@@ -175,7 +195,7 @@ class Plan:
                 ]:
                     checkout(key, root / "custom_nodes" / directory)
                 py = environment(
-                    root / env,
+                    root / "venv",
                     [
                         root / "requirements.txt",
                         root / "custom_nodes/ComfyUI-GGUF/requirements.txt",
@@ -187,9 +207,8 @@ class Plan:
 
             self.job("ComfyUI + DDRK Omega + GGUF", install, ["git", "uv"])
         folders = [str(root / "models")]
-        for path in self.roots:
-            existing = find([path], ["", "ComfyUI", "engines/ComfyUI"], ["main.py"])
-            if existing and (existing / "models").is_dir():
+        for existing in _candidates(self.roots, _COMFY_DIRS, ["main.py"]):
+            if (existing / "models").is_dir():
                 folders.append(str(existing / "models"))
         if "qwen" in a.features:
             folder, _ = self.model_root("qwen")
@@ -199,7 +218,7 @@ class Plan:
             "workdir": str(root),
             "output_dir": str(root / "output"),
             "argv": [
-                str(root / env / PY),
+                str(python),
                 str(root / "main.py"),
                 "--listen",
                 "127.0.0.1",
@@ -226,12 +245,15 @@ class Plan:
                 self.sections["imagegen"]["checkpoint"] = str(path)
 
     def speech(self):
-        z = find(
+        zonos = _runtime(
             self.roots,
             ["", "zonos3/servers/ggml", "engines/zonos3/servers/ggml", "servers/ggml"],
-            ["build/zonos3-server" + EXE, *list(FILES["zonos"])[:4]],
+            ["build/zonos3-server" + EXE],
+            list(FILES["zonos"])[:4],
         )
-        if not z or not executable(z / ("build/zonos3-server" + EXE)):
+        if zonos:
+            z, _ = zonos
+        else:
             z = self.store / "zonos3/servers/ggml"
 
             def install():
@@ -251,12 +273,17 @@ class Plan:
                 "third_party/Matcha-TTS/matcha/models/components/flow_matching.py",
             ],
         )
-        py = find(
-            self.roots, ["venvs/cosyvoice", "CosyVoice/venv", "CosyVoice/.venv"], [PY]
+        voice_runtime = _runtime(
+            self.roots,
+            ["venvs/cosyvoice", "CosyVoice/venv", "CosyVoice/.venv"],
+            _PYTHONS,
         )
-        if not c or not py:
+        if c and voice_runtime:
+            _, cosy_python = voice_runtime
+        else:
             c = self.store / "CosyVoice"
             py = self.store / "venvs/cosyvoice"
+            cosy_python = py / PY
 
             def cosy():
                 checkout("cosy", c)
@@ -284,16 +311,14 @@ class Plan:
             "zonos_root": str(z),
             "cosy_root": str(c),
             "cosy_model": str(model),
-            "cosy_python": str(py / PY),
+            "cosy_python": str(cosy_python),
         }
 
     def music(self):
         name = "acemusic" + EXE
-        local = find(self.roots, ["", "bin", ".local/bin", "ace"], [name])
+        local = _runtime(self.roots, ["", "bin", ".local/bin", "ace"], [name])
         found = (
-            local / name
-            if local
-            else Path(shutil.which(name) or self.store / "ace" / name)
+            local[1] if local else Path(shutil.which(name) or self.store / "ace" / name)
         )
 
         def install():
@@ -309,12 +334,12 @@ class Plan:
 
     def video(self):
         name = "sd-cli" + EXE
-        folder = find(
+        local = _runtime(
             self.roots, ["", "sd-h3", "engines/sd-h3", "sd-h3/build/bin", "bin"], [name]
         )
         binary = (
-            folder / name
-            if folder
+            local[1]
+            if local
             else Path(shutil.which(name) or self.store / "sd-h3" / name)
         )
         if not executable(binary):
