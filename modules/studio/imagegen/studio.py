@@ -266,6 +266,23 @@ class StudioMixin(ShopMixin, Plugin):
                 kw["references"] = data["references"]
         comfy = str(data.get("backend") or "") == "comfy"
         scope = self._guest_scope(data)
+        # 31.12: потерянная маска переписывала весь кадр. Отсекаем
+        # несовместимые режимы до помещения в очередь и уступки VRAM.
+        if data.get("mask"):
+            if scope or comfy or kw.get("edit") or kw.get("hold") or not kw.get("reference"):
+                raise ValueError("Для маски нужен образец в личной студии Imagine без других режимов")
+            kw["mask"] = str(data["mask"])
+        if data.get("ddrk_profile") or data.get("cfg"):
+            from .ddrk import profile_error
+            profile = str(data.get("ddrk_profile") or "")
+            cfg = float(data.get("cfg") or 0)
+            if comfy:
+                raise ValueError("Профили DDRK доступны в Imagine")
+            problem = profile_error(profile, cfg=cfg, reference=kw.get("reference") or kw.get("hold"),
+                                    **{k: kw[k] for k in ("edit", "mask", "loras", "sampler", "steps") if k in kw})
+            if problem:
+                raise ValueError(problem)
+            kw.update(ddrk_profile=profile, cfg=cfg)
         if comfy and scope:
             raise ValueError("ComfyUI — только у хозяина")
         if comfy:
@@ -288,6 +305,7 @@ class StudioMixin(ShopMixin, Plugin):
                 if self._studio_closed:
                     cancelled()
                     return
+                self._jobs[job]["started"] = time.time()
             try:
                 path, said = (self._comfy_draw(prompt, kw) if comfy else
                               self._draw_in(scope or STUDIO_SCOPE, "guest" if scope else "admin",
@@ -300,6 +318,10 @@ class StudioMixin(ShopMixin, Plugin):
         with self._jobs_lock:
             if self._studio_closed:
                 raise ValueError("Студия Imagine закрыта")
+            cutoff = time.time() - 86400
+            for key, row in list(self._jobs.items()):
+                if "paths" not in row and row.get("finished", cutoff) < cutoff:
+                    del self._jobs[key]
             self._jobs[job] = {"state": "идёт", "at": time.time(), "text": "", "path": "", "scope": scope}
             try:
                 creative.submit(job, "imagine", scope, run, cancelled)
@@ -335,6 +357,8 @@ class StudioMixin(ShopMixin, Plugin):
             raise ValueError("нет такой задачи")
         return {**{k: v for k, v in job.items() if k not in {"scope", "finished"}},
                 "position": creative.position(data.get("job")),
+                "work_seconds": round(job.get("finished", time.time()) - job["started"])
+                if job.get("started") else 0,
                 "seconds": round(job.get("finished", time.time()) - job["at"])}
 
     def _out(self) -> Path:

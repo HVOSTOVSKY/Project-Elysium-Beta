@@ -59,6 +59,7 @@ def package(name: str, output: Path, *, locale: str | None = None) -> Path:
             if "__pycache__" in path.parts or path.is_dir():
                 continue
             instrument = name == "music" and (path.suffix == ".dsp" or path.name == "ely.lib")
+            instrument |= name == "imagegen" and rel == "vendor/ddrk_omega/DDRK.LICENSE"
             instrument |= name == "tts" and rel in VOICE_FILES
             instrument |= name == "gamesmith" and rel.removeprefix("app/gamesmith/") in assets
             instrument |= path.name in {

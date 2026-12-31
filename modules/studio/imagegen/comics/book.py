@@ -322,7 +322,12 @@ def record(store, p, path, opts):
     passport = json.loads(info.read_text(encoding="utf-8")) if info.exists() and info.name.startswith("imagine-") else {}
     actual = passport.get("request", {})
     warning = next((str(t) for t in passport.get("trace", []) if "несошедшийся шум" in str(t)), "")
-    version = {"src": source, "prompt": opts.get("prompt", ""), "seed": opts.get("seed", 0),
+    # 31.12: перевод и настройки ноды могут отличаться от задания редактора.
+    # В переносимую книгу берём только поля генерации, без путей к образцам.
+    used = {**actual, **(passport.get("applied") or {})}
+    version = {"src": source, "prompt": opts.get("prompt", ""), "seed": actual.get("seed", opts.get("seed", 0)),
+               "applied": {k: used[k] for k in ("prompt", "negative", "seed", "steps", "cfg", "width",
+                            "height", "sampler_engine", "ddrk_profile", "scheduler", "integrator") if k in used},
                "model": Path(actual.get("model_path") or opts.get("model", "")).name,
                "settings": {k: v for k, v in opts.items() if k not in ("reference", "references", "mask", "scene_refs")}}
     if p.get("cutout"):

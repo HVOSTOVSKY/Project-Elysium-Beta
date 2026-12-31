@@ -132,3 +132,21 @@ def test_comfy_roots_load_independent_nodes(tmp_path, monkeypatch):
     assert first.ORIGIN == "one" and second.ORIGIN == "two"
     assert first is ddrk._module(str(roots[0]))
     assert sys.path == original
+
+
+def test_standalone_imagine_installs_exact_sampler_and_license(tmp_path):
+    import hashlib
+    from pathlib import Path
+
+    from ely.install import install, static_asset
+    from tools.package_modules import package
+
+    archive = package("imagegen", tmp_path)
+    install(archive, hashlib.sha256(archive.read_bytes()).hexdigest(), tmp_path)
+    vendor = Path("vendor/ddrk_omega")
+    installed = tmp_path / "plugins/imagegen" / vendor
+    source = Path(ddrk.__file__).parent / vendor
+    for name in ("sampler.py", "DDRK.LICENSE"):
+        assert (installed / name).read_bytes() == (source / name).read_bytes()
+    assert not static_asset("imagegen", str(vendor / "other.py"))
+    assert not static_asset("music", str(vendor / "sampler.py"))

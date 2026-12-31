@@ -70,11 +70,29 @@ def load_image(path: str, spec_step: int = 8,
 
 def load_mask(path: str, size, grow: int = 0):
 
+    from PIL import Image, ImageOps
+
+    with Image.open(path) as source:
+        mask = ImageOps.exif_transpose(source).convert("L").resize(size, Image.Resampling.LANCZOS)
+    return _soft_mask(mask, grow)
+
+
+def inpaint_inputs(path: str, pixels):
+    """Один снимок маски для шумоподавления и точной границы при записи."""
+    import numpy as np
+    from PIL import Image, ImageOps
+
+    original = Image.fromarray(np.rint(pixels[0].cpu().numpy() * 255).astype(np.uint8))
+    with Image.open(path) as source:
+        alpha = ImageOps.exif_transpose(source).convert("L").resize(original.size, Image.Resampling.NEAREST)
+    return _soft_mask(alpha, 6).unsqueeze(1), (original, alpha)
+
+
+def _soft_mask(mask, grow):
     import numpy as np
     import torch
-    from PIL import Image, ImageFilter
+    from PIL import ImageFilter
 
-    mask = Image.open(path).convert("L").resize(size, Image.Resampling.LANCZOS)
     if grow > 0:
         mask = mask.filter(ImageFilter.GaussianBlur(radius=grow))
     array = np.asarray(mask).astype("float32") / 255.0

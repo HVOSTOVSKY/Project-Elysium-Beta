@@ -44,6 +44,8 @@ struct State {
     height: String,
     seed: String,
     steps: String,
+    ddrk_profile: String,
+    cfg: String,
     reference: String,
     photos: Vec<String>,
     hold: String,
@@ -156,6 +158,11 @@ fn act(app: &AppWindow, client: &Client, st: &Rc<RefCell<State>>, what: &str, ar
             show_form(app, &st.borrow());
         }
         "steps" => st.borrow_mut().steps = digits(arg),
+        "ddrk-profile" => {
+            st.borrow_mut().ddrk_profile = arg.into();
+            show_form(app, &st.borrow());
+        }
+        "cfg" => st.borrow_mut().cfg = arg.trim().replace(',', "."),
         "seed" => {
             st.borrow_mut().seed = digits(arg);
             app.set_im_seed(s(st.borrow().seed.clone()));
@@ -574,6 +581,8 @@ fn base_of(st: &State) -> String {
 }
 
 fn show_form(app: &AppWindow, st: &State) {
+    app.set_im_ddrk_profile(s(&st.ddrk_profile));
+    app.set_im_cfg(s(&st.cfg));
     app.set_im_models(model(
         st.models
             .iter()
@@ -698,6 +707,25 @@ fn draw(app: &AppWindow, client: &Client, st: &Rc<RefCell<State>>) {
                               "backend": if comfy { "comfy" } else { "imagine" }});
         if !comfy {
             body["loras"] = json!(loras);
+            if !b.ddrk_profile.is_empty() {
+                if b.hold == "edit" {
+                    return app.set_im_status(s("Для правки выбери обычный режим Imagine."));
+                }
+                if b.ddrk_profile == "detail" && (!b.reference.is_empty() || !loras.is_empty()) {
+                    return app
+                        .set_im_status(s("Best Arc требует чистую модель без LoRA и образца."));
+                }
+                body["ddrk_profile"] = json!(b.ddrk_profile);
+                if !b.cfg.is_empty() {
+                    let Ok(cfg) = b.cfg.parse::<f64>() else {
+                        return app.set_im_status(s("Укажи число от 0 до 30 в поле CFG."));
+                    };
+                    if !(0.0..=30.0).contains(&cfg) {
+                        return app.set_im_status(s("CFG должен быть от 0 до 30."));
+                    }
+                    body["cfg"] = json!(cfg);
+                }
+            }
         }
         if !b.reference.is_empty() && !comfy {
             body["reference"] = json!(b.reference);
@@ -743,10 +771,15 @@ fn draw(app: &AppWindow, client: &Client, st: &Rc<RefCell<State>>) {
             match client.post("/api/imagine", json!({"action": "job", "job": job})) {
                 Ok(d) if d["state"] == "идёт" => {
                     retries = 0;
-                    let secs = d["seconds"].as_i64().unwrap_or(0);
-                    let _ = weak.upgrade_in_event_loop(move |app| {
-                        app.set_im_status(s(format!("Рисую… {} мин {} с", secs / 60, secs % 60)))
-                    });
+                    let pos = d["position"].as_u64().unwrap_or(0);
+                    let elapsed = d["seconds"].as_u64().unwrap_or(0);
+                    let secs = d["work_seconds"].as_u64().unwrap_or(elapsed);
+                    let status = if pos > 0 {
+                        format!("В очереди · место {pos} · ожидание {elapsed} с")
+                    } else {
+                        format!("Рисую… {} мин {} с", secs / 60, secs % 60)
+                    };
+                    let _ = weak.upgrade_in_event_loop(move |app| app.set_im_status(s(status)));
                 }
                 Ok(d) => {
                     let text = d["text"].as_str().unwrap_or("").to_string();
@@ -951,6 +984,45 @@ fn assist(app: &AppWindow, client: &Client, st: &Rc<RefCell<State>>, how: &str) 
 
 const GALLERY_PAGE: usize = 48;
 
+// Keep at most one page of decoded thumbnails and invalidate replaced files.
+fn gallery_thumbnail(path: &str) -> Option<Pixels> {
+    use std::collections::VecDeque;
+    use std::sync::Mutex;
+    use std::time::SystemTime;
+
+    struct Thumb {
+        file: (String, SystemTime, u64),
+        width: u32,
+        height: u32,
+        bytes: Vec<u8>,
+    }
+    static CACHE: Mutex<VecDeque<Thumb>> = Mutex::new(VecDeque::new());
+    let meta = std::fs::metadata(path).ok()?;
+    let Ok(stamp) = meta.modified() else {
+        return load(path, 320, 300);
+    };
+    let file = (path.to_owned(), stamp, meta.len());
+    if let Ok(cache) = CACHE.lock()
+        && let Some(hit) = cache.iter().find(|t| t.file == file)
+    {
+        return Some(Pixels::clone_from_slice(&hit.bytes, hit.width, hit.height));
+    }
+    let pixels = load(path, 320, 300)?;
+    if let Ok(mut cache) = CACHE.lock() {
+        cache.retain(|item| item.file.0 != path);
+        if cache.len() >= GALLERY_PAGE {
+            cache.pop_front();
+        }
+        cache.push_back(Thumb {
+            file,
+            width: pixels.width(),
+            height: pixels.height(),
+            bytes: pixels.as_bytes().to_vec(),
+        });
+    }
+    Some(pixels)
+}
+
 fn load_gallery(app: &AppWindow, client: &Client, st: &Rc<RefCell<State>>) {
     keep(st);
     let (by, offset) = {
@@ -1013,7 +1085,7 @@ fn load_gallery(app: &AppWindow, client: &Client, st: &Rc<RefCell<State>>) {
                 .iter()
                 .filter_map(|x| {
                     let path = x["path"].as_str()?.to_string();
-                    let Some(px) = load(&path, 320, 300) else {
+                    let Some(px) = gallery_thumbnail(&path) else {
                         failed += 1;
                         return None;
                     };
@@ -1093,6 +1165,26 @@ fn passport(app: &AppWindow, st: &Rc<RefCell<State>>, path: &str) {
 
 fn passport_text(path: &str, p: &Value) -> String {
     let r = &p["request"];
+    let used = &p["applied"];
+    let actual = |key: &str| used.get(key).unwrap_or(&r[key]);
+    let method = if used["sampler_engine"] == "ddrk" {
+        let name = match used["ddrk_profile"].as_str() {
+            Some("detail") => "Best Arc",
+            Some(profile) => profile,
+            None => used["quality"].as_str().unwrap_or(""),
+        };
+        format!(
+            "DDRK {name} · {} · {}",
+            used["integrator"].as_str().unwrap_or(""),
+            used["scheduler"].as_str().unwrap_or("")
+        )
+    } else {
+        let mut name = actual("sampler").as_str().unwrap_or("").to_owned();
+        if let Some(why) = used["fallback"].as_str() {
+            name.push_str(&format!(" · откат с DDRK ({why})"));
+        }
+        name
+    };
     let loras: Vec<String> = r["loras"]
         .as_array()
         .map(|l| {
@@ -1128,11 +1220,11 @@ fn passport_text(path: &str, p: &Value) -> String {
             } else {
                 loras.join(", ")
             },
-            r["width"],
-            r["height"],
-            r["steps"],
-            r["cfg"],
-            r["sampler"].as_str().unwrap_or(""),
+            actual("width"),
+            actual("height"),
+            actual("steps"),
+            actual("cfg"),
+            method,
             r["seed"],
             p["seconds"].as_f64().unwrap_or(0.0).round(),
             r["prompt"].as_str().unwrap_or(""),
@@ -1155,8 +1247,40 @@ fn repeat(app: &AppWindow, st: &Rc<RefCell<State>>, path: &str) {
         return;
     };
     let r = &request;
+    let source = r["reference"].as_str().unwrap_or("");
+    let edit = r["edit"].as_bool().unwrap_or(false);
+    let mut photos: Vec<_> = r["references"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|item| item.as_str().map(str::to_owned))
+        .collect();
+    if photos.is_empty() && !source.is_empty() {
+        photos.push(source.to_owned());
+    }
+    if !r["mask"].as_str().unwrap_or("").is_empty()
+        || r["style_refs"]
+            .as_array()
+            .is_some_and(|refs| !refs.is_empty())
+        || photos.iter().any(|p| !Path::new(p).is_file())
+        || (edit && photos.is_empty())
+    {
+        return app.set_im_status(s(
+            "Для повтора нужны исходные образцы или маска. Черновик сохранён.",
+        ));
+    }
     {
         let mut b = st.borrow_mut();
+        let filename = Path::new(r["model_path"].as_str().unwrap_or("")).file_name();
+        let selected = b
+            .models
+            .iter()
+            .find(|m| filename.is_some() && Path::new(&m.name).file_name() == filename)
+            .map(|m| m.name.clone());
+        let Some(selected) = selected else {
+            return app.set_im_status(s("Модель из паспорта недоступна. Черновик сохранён."));
+        };
+        b.model = selected;
         b.prompt = r["prompt"].as_str().unwrap_or("").to_string();
         b.negative = r["negative"].as_str().unwrap_or("").to_string();
         let num = |k: &str| {
@@ -1168,27 +1292,24 @@ fn repeat(app: &AppWindow, st: &Rc<RefCell<State>>, path: &str) {
         b.width = num("width");
         b.height = num("height");
         b.steps = num("steps");
+        b.engine = "imagine".into();
+        b.ddrk_profile = r["ddrk_profile"].as_str().unwrap_or("").to_owned();
+        b.cfg = r["cfg"]
+            .as_f64()
+            .filter(|v| *v > 0.0 && !b.ddrk_profile.is_empty())
+            .map(|v| v.to_string())
+            .unwrap_or_default();
+        b.hold = r["hold"].as_str().unwrap_or("").to_owned();
+        b.photos.clear();
+        b.reference.clear();
+        b.photo_pending = false;
+        PHOTO_EPOCH.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         b.seed = r["seed"]
             .as_u64()
             .map(|n| n.to_string())
             .unwrap_or_default();
         if !b.width.is_empty() && !b.height.is_empty() {
             b.size = "custom".into();
-        }
-        let stem = Path::new(r["model_path"].as_str().unwrap_or(""))
-            .file_stem()
-            .map(|x| x.to_string_lossy().to_lowercase())
-            .unwrap_or_default();
-        if let Some(m) = b.models.iter().find(|m| {
-            !stem.is_empty()
-                && (Path::new(&m.name)
-                    .file_stem()
-                    .map(|x| x.to_string_lossy().to_lowercase() == stem)
-                    .unwrap_or(false)
-                    || m.title.to_lowercase() == stem
-                    || stem.contains(&m.title.to_lowercase()))
-        }) {
-            b.model = m.name.clone();
         }
         b.on.clear();
         if let Some(list) = r["loras"].as_array() {
@@ -1220,6 +1341,11 @@ fn repeat(app: &AppWindow, st: &Rc<RefCell<State>>, path: &str) {
         }
     }
     let b = st.borrow();
+    app.set_im_engine(s("imagine"));
+    app.set_im_hold(s(&b.hold));
+    app.set_im_reference(s(""));
+    app.set_im_ref_img(slint::Image::default());
+    app.set_im_photos(model(Vec::new()));
     push_texts(app, &b);
     app.set_im_width(s(&b.width));
     app.set_im_height(s(&b.height));
@@ -1227,9 +1353,18 @@ fn repeat(app: &AppWindow, st: &Rc<RefCell<State>>, path: &str) {
     app.set_im_seed(s(&b.seed));
     show_form(app, &b);
     app.set_im_tab(0);
-    app.set_im_status(s(
-        "Перенесла из паспорта. Сотри seed, чтобы вышел другой вариант.",
-    ));
+    let missing_lora = r["loras"]
+        .as_array()
+        .is_some_and(|items| items.len() != b.on.len());
+    drop(b);
+    if !photos.is_empty() {
+        set_photos(app, st, photos, edit);
+    }
+    app.set_im_status(s(if missing_lora {
+        "Часть LoRA из паспорта недоступна. Проверь набор перед запуском."
+    } else {
+        "Перенесла из паспорта. Сотри seed, чтобы вышел другой вариант."
+    }));
 }
 
 fn load_techs(app: &AppWindow, client: &Client) {
@@ -1273,6 +1408,39 @@ fn load_techs(app: &AppWindow, client: &Client) {
 #[cfg(test)]
 mod tests {
     use super::{GALLERY_EPOCH, clamp_weight, gallery_current};
+
+    #[test]
+    fn gallery_thumbnail_refreshes_on_change() {
+        let dir = std::env::temp_dir().join(format!("imagine-thumb-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let path = dir.join("img.png");
+        for size in [64u32, 128] {
+            image::RgbaImage::new(size, size).save(&path).unwrap();
+            for _ in 0..2 {
+                let px = super::gallery_thumbnail(path.to_str().unwrap()).unwrap();
+                assert_eq!(px.width(), size);
+            }
+        }
+        std::fs::remove_file(&path).unwrap();
+        assert!(super::gallery_thumbnail(path.to_str().unwrap()).is_none());
+        std::fs::remove_dir(&dir).unwrap();
+    }
+
+    #[test]
+    fn rust_imagine_applied_passport() {
+        let card = serde_json::json!({
+            "request": {"width":512,"height":512,"steps":0,"cfg":0,"sampler":"euler","ddrk_profile":"detail"},
+            "applied": {"width":768,"height":1024,"steps":16,"cfg":3.0,"sampler_engine":"ddrk",
+                        "integrator":"hc3","scheduler":"ddrk_beta12_arc","ddrk_profile":"detail"}
+        });
+        let text = super::passport_text("picture.png", &card);
+        assert!(
+            text.contains("768×1024") && text.contains("шаги 16"),
+            "{text}"
+        );
+        assert!(text.contains("hc3") && text.contains("ddrk_beta12_arc") && text.contains("Arc"));
+        assert!(!text.contains("euler"));
+    }
 
     #[test]
     fn catalog_rejects_partial_payloads_but_accepts_empty_libraries() {

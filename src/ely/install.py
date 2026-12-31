@@ -34,6 +34,8 @@ def static_asset(name: str, filename: str) -> bool:
     if name == "tts":
         return filename in VOICE_FILES
     if name == "imagegen":
+        if filename in {"vendor/ddrk_omega/sampler.py", "vendor/ddrk_omega/DDRK.LICENSE"}:
+            return True
         return bool(re.fullmatch(r"comics/(batch|book|dialogs|director|editor|labels|launch|matte|paper|planning|space|story|training|work)\.py", filename))
     if name == "gamesmith":
         return filename in {"app/gamesmith/LICENSE", "app/gamesmith/assets/gamesmith.svg",

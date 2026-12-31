@@ -84,6 +84,8 @@ class Request:
 
     ddrk_extra: dict = field(default_factory=dict)
     frame_canvas: bool = False
+    ddrk_profile: str = ""
+    cache_text: bool = False
 
     def __post_init__(self) -> None:
         self.base = family(self.base)
@@ -96,6 +98,7 @@ class Result:
     seconds: float = 0.0
     peak_vram: float = 0.0
     trace: list[str] = field(default_factory=list)
+    applied: dict = field(default_factory=dict)
 
     def __bool__(self) -> bool:
         return self.ok
@@ -140,7 +143,8 @@ class Engine:
         self.say = log or (lambda text: None)
         self._notes: list[str] = []
         self._comfy = None
-
+        self.applied: dict = {}
+        self._protected: tuple[Any, Any] | None = None
         self.dynamic_vram = dynamic_vram
 
     def _load_comfy(self):
@@ -286,6 +290,8 @@ class Engine:
 
     def generate(self, request: Request) -> Result:
         """Render the image to disk and return its path."""
+        self.applied = {}
+        self._notes.clear()
         result = Result()
         started = time.monotonic()
         parts, why = self.parts_for(request.model_path, request.base)
@@ -303,6 +309,7 @@ class Engine:
         try:
             done = (self._whole(request, result, started) if parts.get("whole")
                     else self._split(request, parts, result, started))
+            done.applied = dict(self.applied)
             done.trace.extend(n for n in self._notes
                               if n.startswith("динамическая"))
             return done
@@ -326,6 +333,9 @@ class Engine:
 
         _sd, _sample, _utils, mm = self._load_comfy()
         width, height = snap(request.width, request.height, model)
+        self._protected = None
+        if request.mask and request.edit:
+            raise ValueError("Маска несовместима с правкой по инструкции")
 
         if request.edit and request.edit_latent is not None:
 
@@ -333,6 +343,10 @@ class Engine:
             latent = latent.detach().clone()
             self.say(f"правка: стартуем от оригинала, латент {list(latent.shape)}")
             return latent.to(mm.intermediate_device()), None, 1.0
+
+        if request.mask and (vae is None or not request.reference or request.hold
+                             or request.guide_latent is not None):
+            raise ValueError("Для маски нужен исходный образец и VAE без других режимов правки")
 
         if not request.reference or vae is None:
             spec = latent_spec(model)
@@ -369,11 +383,8 @@ class Engine:
                  f"{ref.describe(denoise)}")
 
         mask = None
-        if request.mask and Path(request.mask).exists():
-            size = (pixels.shape[2], pixels.shape[1])
-            mask = ref.load_mask(request.mask, size, grow=6)
-            if mask.ndim == 3:
-                mask = mask.unsqueeze(1)
+        if request.mask:
+            mask, self._protected = ref.inpaint_inputs(request.mask, pixels)
             self.say("инпейнт: меняю только под маской")
         return latent, mask, denoise
 
@@ -416,6 +427,9 @@ class Engine:
         """Prepare noise, steps and latents for both rendering paths."""
         comfy_sd, comfy_sample, _utils, mm = self._load_comfy()
 
+        self.applied = {}
+        if request.ddrk_profile and request.sampler_engine != "ddrk":
+            raise ValueError("Профиль DDRK несовместим с другим сэмплером")
         if request.hold and request.reference and vae is not None \
                 and not request.moss_control:
             from . import hold, ipadapter
@@ -438,12 +452,11 @@ class Engine:
                 model = guided
                 self.say(f"удержание {request.hold}: образец ведёт каждый шаг")
         latent, mask, denoise = self._make_latent(model, request, vae)
-        noise = comfy_sample.prepare_noise(latent, request.seed)
         steps = request.steps or 25
         cfg = request.cfg if request.cfg else 7.0
 
         if request.sampler_engine == "ddrk":
-            samples = self._sample_ddrk(model, noise, latent, positive,
+            samples = self._sample_ddrk(model, latent, positive,
                                         negative, steps, cfg, request,
                                         denoise=denoise, mask=mask)
             if samples is not None:
@@ -464,6 +477,9 @@ class Engine:
         if request.base == qwen21.BASE:
             import torch
             options["sigmas"] = torch.tensor(qwen21.SIGMAS, device=model.load_device)
+        # 30.12: Unified уже создаёт шум по seed. Второй тензор
+        # нужен только при переходе к штатному сэмплеру ComfyUI.
+        noise = comfy_sample.prepare_noise(latent, request.seed)
         samples = comfy_sample.sample(
             model, noise, steps, cfg, sampler_name(request.sampler),
             request.scheduler or DEFAULT_SCHEDULER,
@@ -472,15 +488,23 @@ class Engine:
             denoise=denoise, disable_noise=False, start_step=None,
             last_step=None, force_full_denoise=False, noise_mask=mask,
             callback=None, disable_pbar=True, seed=request.seed, **options)
-
+        self.applied.update(sampler_engine="comfy", sampler=sampler_name(request.sampler),
+                            scheduler="qwen21" if options else request.scheduler or DEFAULT_SCHEDULER,
+                            steps=steps, cfg=cfg, denoise=denoise)
         return samples.detach().clone().cpu()
 
-    def _sample_ddrk(self, model, noise, latent, positive, negative,
+    def _sample_ddrk(self, model, latent, positive, negative,
                      steps: int, cfg: float, request: Request,
                      denoise: float = 1.0, mask=None):
 
         from . import ddrk
 
+        if request.ddrk_profile:
+            samples, note, self.applied = ddrk.sample_profile(
+                self.comfy_root, request, model, positive, negative, latent, denoise, mask)
+            self.say(note)
+            return samples.detach().clone().cpu()
+        extra = dict(getattr(request, "ddrk_extra", None) or {})
         samples, note = ddrk.sample(
             self.comfy_root, model, positive, negative, latent,
             seed=request.seed, steps=steps, cfg=cfg,
@@ -492,8 +516,13 @@ class Engine:
             tag=f"seed{request.seed}",
 
             base=request.base,
-            extra=dict(getattr(request, "ddrk_extra", None) or {}))
+            extra=extra, applied=self.applied)
         if samples is None:
+            # 30.12: при абляции подмена запишет в CSV чужой результат
+            # под именем проверяемого интегратора. Обычный запрос сохраняет откат.
+            if extra:
+                raise RuntimeError(note)
+            self.applied = {"fallback": note}
             self.say(f"{note} — рисую обычным сэмплером")
             return None
         self.say(note)
@@ -521,6 +550,14 @@ class Engine:
             tensor = tensor[0]
         self.out_dir.mkdir(parents=True, exist_ok=True)
         array = np.clip(tensor.numpy() * 255.0, 0, 255).astype(np.uint8)
+        if self._protected is not None:
+            original, alpha = self._protected
+            self._protected = None
+            with Image.fromarray(array) as output:
+                if output.size != original.size:
+                    raise ValueError("Размер результата не совпадает с холстом маски")
+                array = np.asarray(Image.composite(output.convert("RGB"), original, alpha))
+        self.applied.update(width=int(array.shape[1]), height=int(array.shape[0]))
         with Image.fromarray(array) as frame:
             while True:
                 path = self._free_path(name)
@@ -833,11 +870,18 @@ class Engine:
         comfy_sd, _sample, comfy_utils, _mm = self._load_comfy()
 
         mark = time.monotonic()
-        clip = self._load_split_clip(request, parts, comfy_sd)
-        mark = self._phase(result, "загрузка энкодера", mark)
+        from .conditioning import TextCache
 
-        _none, clip, notes = self.apply_loras(None, clip, request)
-        result.trace.extend(notes)
+        cache = TextCache(self, request, parts.get("text"), request.base)
+        if cache.hits:
+            result.trace.append("кэш энкодера: " + ", ".join(cache.hits))
+        clip = None
+        if len(cache.hits) < 2:
+            clip = self._load_split_clip(request, parts, comfy_sd)
+            mark = self._phase(result, "загрузка энкодера", mark)
+
+            _none, clip, notes = self.apply_loras(None, clip, request)
+            result.trace.extend(notes)
         vae = None
         if is_qwen21:
             if request.edit or request.style_refs:
@@ -853,8 +897,8 @@ class Engine:
                 self.say(f"образец манеры: {len(request.style_refs)} в энкодере "
                          f"({style_ref.family(request.base) or 'не видит картинок'})")
             else:
-                positive = clip.encode_from_tokens_scheduled(clip.tokenize(request.prompt))
-            negative = clip.encode_from_tokens_scheduled(clip.tokenize(request.negative))
+                positive = cache.encode(clip, request, "prompt")
+            negative = cache.encode(clip, request, "negative")
         positive, negative = _to_cpu(positive), _to_cpu(negative)
         mark = self._phase(result, "кодирование текста", mark)
 
@@ -919,6 +963,8 @@ class Engine:
             self.say(f"правка MOSS: оригинал {request.width}×{request.height} "
                      "в обусловливании, CFG {:.1f}".format(request.cfg))
         samples = self._sample(model, positive, negative, request, vae=vae)
+        if cache.keys:
+            self.applied.update(text_threads=cache.threads, text_cache=list(cache.hits))
         mark = self._phase(result, "сэмплинг", mark)
 
         del positive, negative
@@ -943,7 +989,8 @@ class Engine:
         broken, why = getattr(self, "_last_quality", (False, ""))
 
         result.trace.append(f"сэмплер: {getattr(self, '_last_sampler', '?')}")
-        result.trace.append(f"размер: {request.width}×{request.height}")
+        result.trace.append(f"размер: {self.applied.get('width', request.width)}×"
+                            f"{self.applied.get('height', request.height)}")
         result.reason = "готово, но картинка похожа на брак" if broken else "готово"
         if broken:
             result.trace.append(why)

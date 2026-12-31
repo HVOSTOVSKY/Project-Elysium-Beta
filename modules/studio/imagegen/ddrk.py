@@ -137,7 +137,7 @@ def refine(quality: str, steps: int, is_edm: bool, base: str) -> dict:
 
 def effective_integrator(integrator: str, steps: int, is_edm: bool) -> str:
 
-    if steps <= 6 and integrator not in ("hc2", "hc3"):
+    if steps <= 6 and integrator not in ("hc2", "hc3", "arc"):
         return "euler"
     if is_edm and steps <= 10 and integrator == "rk4":
         return "heun"
@@ -162,14 +162,85 @@ EXTRA_KNOBS = ("integrator", "hc2_max_order", "sigma_adapt", "sharpness",
                "hc2_space", "refine_scale", "refine_denoise", "refine_steps",
                "limiter_kappa")
 
+
+PROFILES = ("auto", "fast", "balanced", "best", "detail")
+
+
+# Предварительная проверка до выгрузки Элизы. Архитектуру загруженной
+# модели и отсутствие патчей дополнительно проверяет сам DDRK Omega.
+_DETAIL_MIN_STEPS = {
+    ("MOSS Image", "cottonmoss_test_turbo.safetensors"): 12,
+    ("Krea 2", "krea2animeuwuturbo_turbo10int8.safetensors"): 8,
+}
+
+
+def profile_error(profile, *, edit=False, mask="", loras=None, reference="", sampler="", cfg=0.0,
+                  steps=0, base="", checkpoint=""):
+    if not profile:
+        return "Ручной CFG доступен в профиле DDRK" if cfg else ""
+    if profile not in PROFILES:
+        return "Неизвестный профиль DDRK"
+    if not 0 <= cfg <= 30:
+        return "CFG для DDRK должен быть от 0 до 30"
+    if steps < 0:
+        return "Задай число шагов или оставь поле пустым"
+    if sampler:
+        return "Выбери ручной сэмплер или профиль DDRK"
+    if edit or mask:
+        return "Для правки и маски выбери обычный режим Imagine"
+    if profile == "detail" and (loras or reference):
+        return "Best Arc требует чистые CottonMoss или Krea 2 без LoRA и образцов"
+    if profile == "detail" and checkpoint:
+        minimum = _DETAIL_MIN_STEPS.get((base, checkpoint.casefold()))
+        if not minimum:
+            return "Best Arc рассчитан на CottonMoss Test Turbo и Krea 2 Anime UWU Turbo INT8"
+        if steps and steps < minimum:
+            return f"Для Best Arc нужно минимум {minimum} шагов. Оставь поле пустым для автонастройки."
+    return ""
+
+
+def _profile_module():
+    """Explicit profiles use the same pinned Auto implementation in each installation."""
+    return _load_node(Path(__file__).parent / "vendor/ddrk_omega/sampler.py")
+
+
+def sample_profile(comfy_root, request, model, positive, negative, latent, denoise, mask):
+    """Zero steps and CFG let Auto select the checkpoint defaults."""
+    profile = request.ddrk_profile
+    if profile not in PROFILES or request.ddrk_extra:
+        raise ValueError("DDRK: выбери профиль или ручные параметры абляции")
+    if request.edit or mask is not None or request.mask:
+        raise ValueError("Для правки и маски выбери обычный режим Imagine")
+    if profile == "detail" and (denoise != 1 or request.loras or request.lora_files or
+                                request.reference or request.style_refs or request.references or request.hold):
+        raise ValueError("Best Arc требует чистый чекпойнт без LoRA и образцов, denoise 1")
+    module = _profile_module()
+    if not hasattr(module, "_auto_settings") or not hasattr(module, "DDRKOmegaAutoNode"):
+        raise RuntimeError("Нет DDRK Omega Auto с профилями чекпойнтов. Обнови ноду DDRK.")
+    quality = request.quality if profile == "auto" else profile
+    if quality == "detail":
+        quality = "best / Arc detail"
+    options = {"quality": quality, "model_type": "auto / checkpoint", "steps": request.steps, "cfg": request.cfg}
+    settings = module._auto_settings(model, latent, **options)
+    if settings.get("refine_scale", 1.0) > 1.0 and (denoise < 1 or request.reference):
+        raise ValueError("DDRK: второй проход изменит образец. Выбери Balanced.")
+    out, note = module.DDRKOmegaAutoNode().sample_auto(
+        model=model, positive=positive, negative=negative, latent_image={"samples": latent},
+        seed=request.seed, denoise=denoise, **options)
+    applied = dict(settings, sampler_engine="ddrk", ddrk_profile=profile,
+                   quality=quality, character="neutral", denoise=denoise)
+    return out["samples"], note, applied
+
+
 def sample(comfy_root: str, model, positive, negative, latent, seed: int,
            steps: int, cfg: float, quality: str = "balanced",
            character: str = "neutral", prompt: str = "",
            telemetry: bool = False, tag: str = "", base: str = "",
            extra: dict | None = None, denoise: float = 1.0,
-           noise_mask=None):
+           noise_mask=None, applied: dict | None = None):
 
-    module = _module(comfy_root)
+    arc = extra and (extra.get("integrator") == "arc" or str(extra.get("scheduler_type", "")).endswith("_arc"))
+    module = _profile_module() if arc else _module(comfy_root)
     if module is None:
         return None, "DDRK не установлен"
     quality = quality if quality in QUALITY else "balanced"
@@ -255,6 +326,13 @@ def sample(comfy_root: str, model, positive, negative, latent, seed: int,
             debug_mode=bool(telemetry), debug_tag=tag or "elysium",
             beta_a=2.0, beta_b=1.0, **optional,
             **({} if second["refine_scale"] <= 1.0 else second))
+        if applied is not None:
+            applied.update(sampler_engine="ddrk", quality=quality, character=character,
+                           steps=steps, cfg=cfg, denoise=denoise, scheduler=scheduler,
+                           integrator=effective_integrator(params["integrator"], steps, edm),
+                           refine_scale=second["refine_scale"])
+            if second["refine_scale"] > 1.0:
+                applied.update(second)
         params["scheduler"] = scheduler
         note = describe(quality, character, steps, edm, params,
                         flat=flat, telemetry=bool(telemetry),
@@ -276,6 +354,8 @@ def describe(quality: str, character: str, steps: int, is_edm: bool,
         line += f" порядка {params['hc2_max_order']}"
     elif used == "hc3":
         line += " (третий порядок за вызов на шаг)"
+    elif used == "arc":
+        line += " (экспериментальный, один вызов на шаг)"
     if params.get("scheduler"):
         line += f", {params['scheduler']}"
     if params.get("scheduler") in ("ddrk_model", "ddrk_model_beta"):

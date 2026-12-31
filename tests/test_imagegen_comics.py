@@ -294,3 +294,55 @@ def test_manual_example_from_the_bundled_guide(tmp_path):
         for item in page
         if item["kind"] == "bubble"
     ] == ["Last ferry?", "All aboard!"]
+
+
+def test_export_round_trip(tmp_path, monkeypatch):
+    import zipfile
+
+    import pytest
+
+    pytest.importorskip("PySide6.QtPdf")
+
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import QSize
+    from PySide6.QtGui import QColor, QImage
+    from PySide6.QtPdf import QPdfDocument
+    from PySide6.QtWidgets import QApplication
+
+    from modules.studio.imagegen.comics import book, story
+
+    app = QApplication.instance() or QApplication([])
+    data = story.board({"panels": [{"shot": "one"}, {"shot": "two"}]},
+                       style="Digital Manga", per_page=1, direct=False)
+    store = book.Store(tmp_path / "source")
+    colors = ("#993333", "#337799")
+    for i, page in enumerate(data["pages"]):
+        image = QImage(100, 100, QImage.Format_RGB32)
+        image.fill(QColor(colors[i]))
+        original = tmp_path / f"panel-{i}.png"
+        assert image.save(str(original))
+        page[0]["src"] = store.keep(original)
+        page.append(book.item("panel", 0, 0, 1200, 1700, hidden=True, shot="hidden"))
+    store.save(data)
+    for ext in ("pdf", "png", "webp", "cbz", "zip"):
+        book.export(store, data, tmp_path / ("chapter." + ext))
+    pdf = QPdfDocument()
+    assert pdf.load(str(tmp_path / "chapter.pdf")) == QPdfDocument.Error.None_
+    assert pdf.pageCount() == 2
+    with zipfile.ZipFile(tmp_path / "chapter.cbz") as cbz:
+        for i in range(2):
+            name = f"{i + 1:03}"
+            images = [pdf.render(i, QSize(1200, 1700)), QImage.fromData(cbz.read(name + ".png"))]
+            images += [QImage(str(tmp_path / "chapter" / (name + ext))) for ext in (".png", ".webp")]
+            for image in images:
+                assert image.size() == QSize(1200, 1700)
+                actual = image.pixelColor(600, 850).getRgb()
+                expected = QColor(colors[i]).getRgb()
+                assert max(abs(a-b) for a, b in zip(actual, expected, strict=True)) < 10
+    with zipfile.ZipFile(tmp_path / "chapter.zip") as archive:
+        archive.extractall(tmp_path / "restored")
+    restored = book.Store(tmp_path / "restored")
+    pages = restored.read()["pages"]
+    assert len(pages) == 2 and all(page[1]["hidden"] for page in pages)
+    assert all(restored.asset(page[0]["src"]).is_file() for page in pages)
+    assert app

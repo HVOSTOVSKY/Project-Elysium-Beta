@@ -117,7 +117,8 @@ try:
                     dynamic_vram=aimdo)
     result = engine.generate(Request(**task["request"]))
     answer.update(ok=bool(result), reason=result.reason, path=result.path,
-                  seconds=result.seconds, trace=list(result.trace))
+                  seconds=result.seconds, trace=list(result.trace),
+                  applied=getattr(result, "applied", {}))
     try:
         import torch
         if not task.get("cpu") and torch.cuda.is_available():
@@ -126,35 +127,16 @@ try:
     except Exception as error:
         answer["trace"].append(f"пик памяти не снят: {error}")
     if result:
-        from PIL import Image, PngImagePlugin
+        from PIL import Image
         with Image.open(result.path) as image:
             if image.format != "PNG":
                 raise ValueError("Expected a PNG image")
             image.load()
-            # Keep the original if adding the optional metadata fails.
-            try:
-                req = task["request"]
-                line = (f"{req.get('prompt', '')}\\nNegative prompt: "
-                        f"{req.get('negative', '')}\\nSteps: {req.get('steps')}, "
-                        f"Sampler: {req.get('sampler') or req.get('sampler_engine')}, "
-                        f"CFG scale: {req.get('cfg')}, Seed: {req.get('seed')}, "
-                        f"Size: {req.get('width')}x{req.get('height')}, Model: "
-                        f"{str(req.get('model_path', '')).rsplit('/', 1)[-1]}")
-                passport = {"request": req, "seconds": answer["seconds"],
-                            "peak_vram": answer.get("peak_vram", 0.0),
-                            "trace": answer["trace"][-40:]}
-                info = PngImagePlugin.PngInfo()
-                info.add_text("parameters", line)
-                info.add_text("elysium", json.dumps(passport, ensure_ascii=False))
-                folder = os.path.dirname(os.path.abspath(result.path))
-                with tempfile.TemporaryDirectory(dir=folder, prefix=".imagine-") as stage:
-                    annotated = os.path.join(stage, "image.tmp")
-                    image.save(annotated, format="PNG", pnginfo=info)
-                    with Image.open(annotated) as saved:
-                        saved.verify()
-                    os.replace(annotated, result.path)
-            except Exception as error:
-                answer["trace"].append(f"паспорт в PNG не записан: {error}")
+        try:
+            from _ely_imagegen.passport import embed_png
+            embed_png(task["request"], answer)
+        except Exception as error:
+            answer["trace"].append(f"паспорт в PNG не записан: {error}")
 except Exception as error:
     answer.update(ok=False, path="")
     answer["reason"] = f"{type(error).__name__}: {error}"
@@ -326,7 +308,7 @@ def _run_once(request, comfy_root: str, models_root: ModelRoots, out_dir: str,
         for key in ("reason", "path"):
             if not isinstance(answer.get(key, ""), str):
                 return {"ok": False, "reason": f"неверное поле {key} в ответе рабочего процесса"}
-        if not isinstance(answer.get("trace", []), list):
+        if not isinstance(answer.get("trace", []), list) or not isinstance(answer.get("applied", {}), dict):
             return {"ok": False, "reason": "неверный журнал рабочего процесса"}
         for key in ("seconds", "peak_vram"):
             value = answer.get(key, 0)

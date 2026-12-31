@@ -45,6 +45,8 @@ class Engine:
 """,
         encoding="utf-8",
     )
+    from modules.studio.imagegen import passport
+    (folder / "passport.py").write_bytes(Path(passport.__file__).read_bytes())
     monkeypatch.setattr(worker, "__file__", str(folder / "worker.py"))
     encoding = "ascii:strict" if stream == "ascii" else "utf-8"
     monkeypatch.setenv("PYTHONIOENCODING", encoding)

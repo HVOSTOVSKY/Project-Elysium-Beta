@@ -35,6 +35,8 @@ export component ImaginePage inherits Rectangle {
     in property <string> height-v;
     in property <string> seed;
     in property <string> steps;
+    in property <string> ddrk-profile;
+    in property <string> cfg;
     in property <[ImThumb]> photos;
     in property <string> reference;
     in property <image> ref-img;
@@ -334,14 +336,39 @@ export component ImaginePage inherits Rectangle {
                             Text { text: "×"; color: Theme.faint; font-size: 14px; vertical-alignment: center; }
                             ImField { value: root.height-v; hint: "высота"; suffix: "px"; edit(t) => { root.act("height", t, 0); } }
                         }
+                        if !root.comfy: VerticalLayout {
+                            spacing: 6px;
+                            Head { text: "DDRK OMEGA"; }
+                            Seg {
+                                items: ["Обычный", "Auto", "Fast", "Balanced", "Best", "Best Arc"];
+                                current: root.ddrk-profile == "auto" ? 1 : root.ddrk-profile == "fast" ? 2
+                                    : root.ddrk-profile == "balanced" ? 3 : root.ddrk-profile == "best" ? 4
+                                    : root.ddrk-profile == "detail" ? 5 : 0;
+                                picked(i) => { root.act("ddrk-profile", i == 1 ? "auto" : i == 2 ? "fast"
+                                    : i == 3 ? "balanced" : i == 4 ? "best" : i == 5 ? "detail" : "", 0); }
+                            }
+                            Text {
+                                color: Theme.faint; font-size: 12px; wrap: word-wrap;
+                                text: root.ddrk-profile == "" ? "Настройки Imagine. Подходит для правки и масок."
+                                    : root.ddrk-profile == "detail" ? "Старт Balanced, детали в Arc. Только чистые CottonMoss и Krea 2 без образца и LoRA."
+                                    : root.ddrk-profile == "auto" ? "Шаги и CFG подберёт DDRK по модели и выбранному в Imagine качеству."
+                                    : "Пустые поля шагов и CFG заполняет DDRK по модели.";
+                            }
+                        }
                         HorizontalLayout {
                             spacing: 10px;
+                            if !root.comfy && root.ddrk-profile != "": VerticalLayout {
+                                width: 78px;
+                                spacing: 6px;
+                                Head { text: "CFG"; }
+                                ImField { value: root.cfg; hint: "авто"; edit(t) => { root.act("cfg", t, 0); } }
+                            }
                             VerticalLayout {
                                 spacing: 6px;
                                 width: 150px;
                                 Head { text: "ШАГИ"; }
                                 if root.hold == "edit" || (root.model-title == "Qwen Image 2.1 Turbo · Sakura"): Text { text: "8 · Turbo"; color: Theme.ink; }
-                                if root.hold != "edit" && !(root.model-title == "Qwen Image 2.1 Turbo · Sakura"): ImField { value: root.steps; hint: "родные"; edit(t) => { root.act("steps", t, 0); } }
+                                if root.hold != "edit" && !(root.model-title == "Qwen Image 2.1 Turbo · Sakura"): ImField { value: root.steps; hint: root.ddrk-profile != "" && !root.comfy ? "авто" : "родные"; edit(t) => { root.act("steps", t, 0); } }
                             }
                             VerticalLayout {
                                 spacing: 6px;

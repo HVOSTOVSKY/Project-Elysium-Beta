@@ -57,6 +57,7 @@ def test_album_reference_keeps_scene_dimensions(studio, tmp_path, monkeypatch):
         return Pixels()
 
     monkeypatch.setattr(reference, "load_image", pixels)
+    monkeypatch.setattr(reference, "inpaint_inputs", lambda path, frame: ("mask", None))
     vae = SimpleNamespace(encode=lambda array: array)
     _, _, strength = engine._make_latent(None, request, vae)
     assert strength == 0.68

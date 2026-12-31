@@ -1,0 +1,49 @@
+# Сравнение на чистых чекпойнтах без LoRA, референсов и усиления резкости.
+name = "ddrk-arc-clean"
+seeds = [52193, 80412]
+
+[sets]
+krea = [
+  {name = "HC3 Model", sampler_engine = "ddrk", quality = "balanced", character = "neutral", ddrk = {integrator = "hc3", scheduler_type = "ddrk_model"}},
+  {name = "ARC Model", sampler_engine = "ddrk", quality = "balanced", character = "neutral", ddrk = {integrator = "arc", scheduler_type = "ddrk_model"}},
+  {name = "HC3 Arc", sampler_engine = "ddrk", quality = "balanced", character = "neutral", ddrk = {integrator = "hc3", scheduler_type = "ddrk_arc"}},
+  {name = "ARC Arc", sampler_engine = "ddrk", quality = "balanced", character = "neutral", ddrk = {integrator = "arc", scheduler_type = "ddrk_arc"}},
+]
+moss = [
+  {name = "HC3 Beta", sampler_engine = "ddrk", quality = "balanced", character = "neutral", ddrk = {integrator = "hc3", scheduler_type = "ddrk_model_beta"}},
+  {name = "ARC Beta", sampler_engine = "ddrk", quality = "balanced", character = "neutral", ddrk = {integrator = "arc", scheduler_type = "ddrk_model_beta"}},
+  {name = "HC3 Arc", sampler_engine = "ddrk", quality = "balanced", character = "neutral", ddrk = {integrator = "hc3", scheduler_type = "ddrk_arc"}},
+  {name = "ARC Arc", sampler_engine = "ddrk", quality = "balanced", character = "neutral", ddrk = {integrator = "arc", scheduler_type = "ddrk_arc"}},
+]
+
+[[base]]
+label = "Krea 2 Anime UWU turbo · В мастерской"
+model = "Krea 2 Anime UWU turbo"
+set = "krea"
+size = [768, 1024]
+seeds = [52193]
+prompt = "A waist-up portrait of an adult male violin maker with curly dark hair and a short beard in a worn indigo work apron, holding a honey-colored violin upright by its neck with one hand and examining the strings. Three-quarter view, amber sunlight through a workshop window lights his face, a rack of chisels behind him, expressive eyes, rich wood grain, detailed cinematic illustration."
+
+[[base]]
+label = "Krea 2 Anime UWU turbo · После дождя"
+model = "Krea 2 Anime UWU turbo"
+set = "krea"
+size = [768, 1024]
+seeds = [80412]
+prompt = "A single vintage turquoise tram approaching along curved rails on a steep cobblestone street after rain at blue hour. A bright brass headlamp, a red umbrella on the left, warm bakery windows on the right reflected in puddles, layered rooftops and a river in the distance. Wide view, precise perspective, detailed atmospheric illustration."
+
+[[base]]
+label = "CottonMoss · В мастерской"
+model = "CottonMoss"
+set = "moss"
+size = [768, 1024]
+seeds = [52193]
+prompt = "A waist-up portrait of an adult male violin maker with curly dark hair and a short beard in a worn indigo work apron, holding a honey-colored violin upright by its neck with one hand and examining the strings. Three-quarter view, amber sunlight through a workshop window lights his face, a rack of chisels behind him, expressive eyes, rich wood grain, detailed cinematic illustration."
+
+[[base]]
+label = "CottonMoss · После дождя"
+model = "CottonMoss"
+set = "moss"
+size = [768, 1024]
+seeds = [80412]
+prompt = "A single vintage turquoise tram approaching along curved rails on a steep cobblestone street after rain at blue hour. A bright brass headlamp, a red umbrella on the left, warm bakery windows on the right reflected in puddles, layered rooftops and a river in the distance. Wide view, precise perspective, detailed atmospheric illustration."

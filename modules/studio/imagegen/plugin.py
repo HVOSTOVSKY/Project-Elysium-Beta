@@ -492,13 +492,13 @@ class ImagegenPlugin(SelectionMixin, CatalogMixin):
         return entry.title or entry.name
 
     def vet(self, prompt: str, negative: str = "", model: str = "",
-            scope: str = "") -> tuple[str, str, list[str]]:
+            scope: str = "", *, cfg: float = 0.) -> tuple[str, str, list[str]]:
 
         entry = self._entry_of(model) if model else None
         style = effective_style(entry.prompt_style if entry else "",
                                 entry.base if entry else "", prompt)
         base = entry.base if entry else ""
-        cfg = entry.cfg if entry else None
+        effective_cfg = cfg or (entry.cfg if entry else None)
         asked = intent.human_words(self.asked_text(scope))
         frame = getattr(self, "_frames", {}).get(scope or self._scope())
         adult = None
@@ -507,12 +507,12 @@ class ImagegenPlugin(SelectionMixin, CatalogMixin):
 
         locale = _report_locale(self)
         checked = check_prompt(prompt, negative, style=style, base=base,
-                               cfg=cfg, asked=asked, adult=adult, locale=locale)
+                               cfg=effective_cfg, asked=asked, adult=adult, locale=locale)
         notes = list(checked.notes)
         if checked.needs_translation:
             translated = self._translate(checked.prompt)
             again = check_prompt(translated, checked.negative, style=style,
-                                 base=base, cfg=cfg, asked=asked, adult=adult, locale=locale)
+                                 base=base, cfg=effective_cfg, asked=asked, adult=adult, locale=locale)
             if again.needs_translation:
 
                 notes.append(pack(locale)["imagine_report"]["incomplete"])
@@ -711,7 +711,8 @@ class ImagegenPlugin(SelectionMixin, CatalogMixin):
                      seed: int = 0, sampler: str = "", steps: int = 0,
                      reference: str = "", denoise: float = 0.0, references: list[str] | None = None,
                      edit: bool = False, mask: str = "",
-                     hold: str = "", hold_strength: float = 0.0) -> str:
+                     hold: str = "", hold_strength: float = 0.0,
+                     ddrk_profile: str = "", cfg: float = 0.0) -> str:
         import random
 
         from . import reference as ref_mod
@@ -781,6 +782,8 @@ class ImagegenPlugin(SelectionMixin, CatalogMixin):
             return ("правке нужен образец: картинки, которую править, в этом "
                     "разговоре нет. Пришли её или нарисуй сначала, потом "
                     "imagine(edit=True, prompt=\"change only …\").")
+        if mask and edit:
+            return "Маска работает с образцом без режима правки по инструкции"
         if mask and not reference:
             return ("инпейнту нужен образец: imagine_draw(reference=…, "
                     "mask=…). Белое на маске — менять, чёрное — оставить.")
@@ -850,7 +853,7 @@ class ImagegenPlugin(SelectionMixin, CatalogMixin):
 
         gm_lock = bool(frame and frame.get("source") in ("gm", "album")
                        and (reference or frame.get("reference")))
-        if gm_lock and reference and recipe.model_path and not held:
+        if gm_lock and reference and recipe.model_path and not held and not mask:
             prior = ref_mod.checkpoint_of(reference)
             if prior and not ref_mod.same_checkpoint(prior, recipe.model_path):
                 self.log.info("якорь лица от другой модели (%s ≠ %s) — "
@@ -861,7 +864,7 @@ class ImagegenPlugin(SelectionMixin, CatalogMixin):
 
         source_prompt = prompt
         prompt, negative, vet_notes = self.vet(prompt, negative, recipe.model,
-                                               scope)
+                                               scope, **({"cfg": cfg} if cfg else {}))
 
         if frame and frame.get("source") == "gm":
             from .prompting import adult_party_prompt
@@ -936,6 +939,22 @@ class ImagegenPlugin(SelectionMixin, CatalogMixin):
 
         from . import ddrk
         ddrk.configure(request, explicit_steps=steps)
+        if ddrk_profile or cfg:
+            from .ddrk import profile_error
+            from .studio import STUDIO_SCOPE
+            if request.base == qwen21.BASE:
+                return "У Qwen Image 2.1 фиксированное расписание. Выбери обычный режим Imagine."
+            problem = profile_error(ddrk_profile, cfg=cfg, edit=edit, mask=mask,
+                                    loras=request.loras, sampler=sampler,
+                                    reference=reference or request.style_refs or request.hold,
+                                    steps=steps, base=request.base, checkpoint=Path(request.model_path).name)
+            if problem:
+                return problem
+            # 31.12: 0 отличает автонастройку ноды от числа, заданного вручную.
+            request.ddrk_profile, request.sampler_engine = ddrk_profile, "ddrk"
+            request.steps, request.cfg = steps, cfg
+            request.character = "neutral"
+            request.cache_text = scope == STUDIO_SCOPE
         models = self._models_service()
         verdict = engine.check(request, freeing_gb=self._llama_holds(models))
         if not verdict:
@@ -963,6 +982,8 @@ class ImagegenPlugin(SelectionMixin, CatalogMixin):
                     f"comfy_root в секции [imagegen] — там должен быть "
                     f"каталог ComfyUI со своим venv.")
 
+        if restore_error := getattr(loan, "restore_error", ""):
+            answer.setdefault("trace", []).append(f"Ошибка возврата языковой модели — {restore_error}")
         if not answer.get("ok"):
 
             notes = [str(x).rstrip() for x in (answer.get("trace") or [])
@@ -1010,13 +1031,14 @@ class ImagegenPlugin(SelectionMixin, CatalogMixin):
             return ""
         delivered = int(event.get("delivered", 0))
 
-        lines = [f"{recipe.summary()}",
+        from .passport import recipe_text
+        lines = [recipe_text(recipe, answer.get("applied") or {}),
                  f"seed {request.seed}, {result.seconds:.0f} с",
 
                  f"файл: {result.path}"]
 
         for note in result.trace:
-            if note.startswith(("сэмплер:", "размер:")):
+            if note.startswith(("сэмплер:", "размер:", "Ошибка возврата", "кэш энкодера:")):
                 lines.append(note)
         lines.insert(0, "Картинка отправлена." if delivered else
 
@@ -1041,55 +1063,9 @@ class ImagegenPlugin(SelectionMixin, CatalogMixin):
 
     def _passport(self, request, recipe, answer: dict) -> None:
 
-        import dataclasses
-
-        path = str(answer.get("path") or "")
-        if not path:
-            return
-        req = {f.name: getattr(request, f.name)
-               for f in dataclasses.fields(request)} \
-            if dataclasses.is_dataclass(request) \
-            else dict(getattr(request, "__dict__", {}))
-        req.pop("edit_latent", None)
-        data = {"at": time.strftime("%Y-%m-%d %H:%M:%S"), "path": path,
-                "scope": self._scope(),
-                "recipe": recipe.summary() if hasattr(recipe, "summary") else "",
-                "request": req, "seconds": float(answer.get("seconds") or 0),
-                "peak_vram": float(answer.get("peak_vram") or 0),
-                "trace": list(answer.get("trace") or [])[-60:]}
-        if answer.get("local_only"):
-            data["local_only"] = True
-        try:
-            payload = json.dumps(data, ensure_ascii=False, indent=1, default=str)
-            with Path(path).with_suffix(".json").open("x", encoding="utf-8") as stream:
-                stream.write(payload)
-        except OSError as error:
-            self.log.warning("паспорт картинки не записан: %s", error)
-        ctx = self.ctx
-        if ctx is None or getattr(self, "_studio_closed", False):
-            return
-        try:
-            db = ctx.store.db
-            db.execute(
-                "CREATE TABLE IF NOT EXISTS imagine_runs (id INTEGER PRIMARY "
-                "KEY, at REAL, path TEXT, model TEXT, engine TEXT, quality "
-                "TEXT, character TEXT, steps INTEGER, cfg REAL, width "
-                "INTEGER, height INTEGER, seed INTEGER, seconds REAL, "
-                "peak_vram REAL, prompt TEXT, data TEXT)")
-            db.execute(
-                "INSERT INTO imagine_runs(at, path, model, engine, quality, "
-                "character, steps, cfg, width, height, seed, seconds, "
-                "peak_vram, prompt, data) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (time.time(), path, str(req.get("model_path", "")),
-                 str(req.get("sampler_engine", "")), str(req.get("quality", "")),
-                 str(req.get("character", "")), int(req.get("steps") or 0),
-                 float(req.get("cfg") or 0), int(req.get("width") or 0),
-                 int(req.get("height") or 0), int(req.get("seed") or 0),
-                 data["seconds"], data["peak_vram"], str(req.get("prompt", "")),
-                 json.dumps(data, ensure_ascii=False, default=str)))
-            db.commit()
-        except Exception as error:                       # noqa: BLE001
-            self.log.warning("паспорт картинки не лёг в базу: %s", error)
+        from .passport import record
+        ctx = None if getattr(self, "_studio_closed", False) else self.ctx
+        record(ctx, self.log, self._scope(), request, recipe, answer)
 
     def _run_worker(self, request, engine) -> dict:
 

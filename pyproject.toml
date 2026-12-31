@@ -29,6 +29,7 @@ pythonpath = ["src", "."]
 testpaths = ["tests"]
 
 [tool.ruff]
+extend-exclude = ["modules/studio/imagegen/vendor/ddrk_omega/sampler.py"]
 line-length = 88
 target-version = "py311"
 exclude = [".git", "__pycache__", ".ruff_cache", "build", "dist",
@@ -52,6 +53,8 @@ ignore = [
 "tests/*" = ["S102", "S110", "B011", "ARG", "BLE", "E701", "SIM117"]
 
 [tool.mypy]
+# Vendored ComfyUI node is loaded only by the image worker.
+exclude = ["^modules/studio/imagegen/vendor/ddrk_omega/sampler[.]py$"]
 mypy_path = "src"
 namespace_packages = true
 explicit_package_bases = true

@@ -11,7 +11,7 @@ from modules.studio.imagegen.engine import Engine
 
 
 def test_reusing_seed_after_999_images(tmp_path):
-    engine = Engine.__new__(Engine)
+    engine = Engine("", "", tmp_path)
     engine.out_dir = tmp_path
     engine.say = lambda _: None
     name = "imagine-42.png"
@@ -22,7 +22,7 @@ def test_reusing_seed_after_999_images(tmp_path):
 
 
 def test_dangling_link_is_not_a_free_filename(tmp_path):
-    engine = Engine.__new__(Engine)
+    engine = Engine("", "", tmp_path)
     engine.out_dir = tmp_path
     try:
         (tmp_path / "imagine-1.png").symlink_to(tmp_path / "missing.png")
@@ -56,20 +56,21 @@ import sys
 from types import SimpleNamespace as Request
 sys.path.insert(0, {libs!r})
 sys.modules["torch"] = None
-from PIL import Image
-def fail(self, fp, *args, **kwargs):
-    with open(fp, 'wb') as stream:
-        stream.write(b'truncated')
+from PIL import PngImagePlugin
+def fail(fp, *args, **kwargs):
+    fp.write(b"truncated")
     if {case!r} == "metadata_failure":
         raise OSError("simulated disk full")
 if {case!r} in ("metadata_failure", "silent_truncation"):
-    Image.Image.save = fail
+    PngImagePlugin.putchunk = fail
 class Engine:
     def __init__(self, **kwargs):
         pass
     def generate(self, request):
         return Request(reason="", seconds=1, trace=[], path={str(png)!r})
 """, encoding="utf-8")
+    from modules.studio.imagegen import passport
+    (plugin / "passport.py").write_bytes(Path(passport.__file__).read_bytes())
     monkeypatch.setattr(worker, "__file__", str(plugin / "worker.py"))
     root = str(tmp_path)
     result = worker._run_once(_Request(), root, root, root, root, lambda _: None, False)
@@ -100,7 +101,7 @@ def test_decode_cannot_overwrite_a_competing_writer(tmp_path, monkeypatch, fail)
     image = pytest.importorskip("PIL.Image")
     monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(inference_mode=nullcontext))
     monkeypatch.setattr(quality, "looks_broken", lambda _: (False, "ok"))
-    engine = Engine.__new__(Engine)
+    engine = Engine("", "", tmp_path)
     engine.out_dir = tmp_path
     engine.say = lambda _: None
     winner = tmp_path / "imagine-7.png"

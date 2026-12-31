@@ -27,10 +27,12 @@ class VramLoan:
         self.retry_seconds = retry_seconds
         self.profile = ""
         self.taken = False
+        self.restore_error = ""
 
     def take(self) -> str:
         if self.taken or managed_models(self.models) is None:
             return ""
+        self.restore_error = ""
         self.profile = self._profile()
         deadline = time.monotonic() + self.retry_seconds
         while True:
@@ -79,6 +81,7 @@ class VramLoan:
             return ""
         if not self.profile:
             self.taken = False
+            self.restore_error = "неизвестен профиль для возврата"
             self.say("ВЕРНУТЬ МОДЕЛЬ НЕЧЕГО: профиль не известен — подними "
                      "вручную: /menu → Модель")
             return ""
@@ -90,6 +93,7 @@ class VramLoan:
             self.say(f"языковая модель возвращена: {answer}")
             return str(answer)
         except Exception as error:
+            self.restore_error = str(error) or type(error).__name__
             self.say(f"ВЕРНУТЬ МОДЕЛЬ НЕ ВЫШЛО: {error}. "
                      f"Подними вручную: ely models start {self.profile}")
             return ""

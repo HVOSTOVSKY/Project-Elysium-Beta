@@ -185,6 +185,8 @@ export component AppWindow inherits Window {
     in property <string> im-height;
     in property <string> im-seed;
     in property <string> im-steps;
+    in property <string> im-ddrk-profile;
+    in property <string> im-cfg;
     in property <string> im-reference;
     in property <string> im-hold;
     in property <string> im-ask;
@@ -1239,6 +1241,8 @@ export component AppWindow inherits Window {
                         height-v: root.im-height;
                         seed: root.im-seed;
                         steps: root.im-steps;
+                        ddrk-profile: root.im-ddrk-profile;
+                        cfg: root.im-cfg;
                         reference: root.im-reference;
                         hold: root.im-hold;
                         ask: root.im-ask;

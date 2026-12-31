@@ -130,6 +130,8 @@ def submit(studio, data, *, on_frame=None):
                         raise ValueError(CHILD_ART.format(child))
                     if re.search(r"[а-яА-ЯёЁ\u3040-\u30ff\u3400-\u9fff]", prompt):
                         frame["prompt"] = studio._translate(prompt)
+            if stop.is_set():
+                return finish("остановлено", "")
 
 
             # The engine may be on a drive disconnected while the job waited.
@@ -166,6 +168,10 @@ def submit(studio, data, *, on_frame=None):
                 finally:
                     IN_BATCH.reset(token)
                     local_art.reset(art)
+            # 31.12: редактор уже забрал файлы. Ошибку возврата чата
+            # показываем отдельно, не заставляя заново считать всю главу.
+            if restore_error := getattr(loan, "restore_error", ""):
+                return finish("ошибка", f"Кадры сохранены. Не вернулась языковая модель — {restore_error}")
             finish("остановлено" if stop.is_set() else "готово", "")
         except Exception as exc:
             logging.getLogger(__name__).error("Не завершена серия %s", job, exc_info=True)
