@@ -31,6 +31,31 @@ OWN_SCOPE = "default"
 PROMPT_TRAITS = 12
 
 
+def _timestamp(value: object) -> float:
+    """An absent or unusable date sorts after dated records, with ID as tie-breaker."""
+    if not isinstance(value, (str, int, float)) or isinstance(value, bool):
+        return 0.0
+    try:
+        stamp = float(value)
+    except (ValueError, OverflowError):
+        return 0.0
+    return stamp if 0 < stamp < 253402300800 else 0.0
+
+
+def _date(value: object) -> str:
+    stamp = _timestamp(value)
+    if stamp:
+        try:
+            return time.strftime("%d.%m.%Y", time.localtime(stamp))
+        except (OverflowError, OSError, ValueError):
+            pass
+    return "?"
+
+
+def _by_date(row: dict) -> tuple[float, int]:
+    return _timestamp(row.get("created")), row["id"]
+
+
 def problem(clean: str, kind: str, origin: str) -> str:
     if len(clean.split()) < MIN_WORDS:
         return (f"слишком коротко для черты ({len(clean.split())} сл.): "
@@ -95,7 +120,8 @@ class TraitsPlugin(Plugin):
         if status not in ("active", "retired"):
             return "status может быть active или retired"
         scope = self._current_scope()
-        rows = self.store.traits(scope, status=status)[:max(1, min(int(limit), 40))]
+        rows = sorted(self.store.traits(scope, status=status), key=_by_date, reverse=True)
+        rows = rows[:max(1, min(int(limit), 40))]
         if not rows:
             if status == "active":
                 return ("Своих устойчивых черт пока не записано. Если в "
@@ -111,15 +137,12 @@ class TraitsPlugin(Plugin):
             if status == "active":
                 lines.append(f"— {KIND_RU[kind_key].upper()} —")
             for row in of_kind:
-                when = time.strftime(
-                    "%d.%m.%Y", time.localtime(float(row.get("created") or 0))) \
-                    if row.get("created") else "?"
+                when = _date(row.get("created"))
                 origin = str(row.get("origin") or "").strip()
                 who = SOURCE_RU.get(str(row.get("source")), "автор не указан")
                 retired = ""
                 if status == "retired" and row.get("retired_at"):
-                    retired = time.strftime(" (отменена %d.%m.%Y)",
-                                            time.localtime(float(row["retired_at"])))
+                    retired = f" (отменена {_date(row['retired_at'])})"
                 lines.append(f"#{row.get('id')} [{KIND_RU[kind_key]}] "
                              f"{str(row.get('text') or '').strip()}{retired}\n"
                              f"    с {when}, {who}; происхождение: "
@@ -160,17 +183,23 @@ class TraitsPlugin(Plugin):
     def trait_retire(self, trait_id: int) -> str:
         if not self.enabled:
             return "черты выключены"
-        rows = self.store.traits(self._current_scope()) + \
-            self.store.traits(self._current_scope(), status="retired")
-        row = next((r for r in rows if int(r.get("id") or 0) == int(trait_id)),
-                   None)
+        # A fractional or boolean tool argument must never select a different record.
+        if isinstance(trait_id, str):
+            token = trait_id.strip()
+            if token.isdecimal() and len(token) <= 19:
+                trait_id = int(token)
+        if type(trait_id) is not int or not 0 < trait_id < 2**63:
+            return "Укажи целый положительный номер черты из списка traits."
+        scope = self._current_scope()
+        rows = self.store.traits(scope) + self.store.traits(scope, status="retired")
+        row = next((r for r in rows if r.get("id") == trait_id), None)
         if row is None:
             return f"нет черты #{trait_id} в этой области"
         if str(row.get("status")) == "retired":
             return f"черта #{trait_id} уже отменена"
-        self.store.trait_set_status(int(trait_id), "retired",
-                                    when=time.time())
-        self._changed("retired", int(trait_id), str(row.get("text") or ""))
+        if not self.store.trait_set_status(trait_id, "retired", when=time.time()):
+            raise ValueError(f"Не удалось отменить черту #{trait_id}. Проверь список черт и повтори попытку.")
+        self._changed("retired", trait_id, str(row.get("text") or ""))
         return (f"черта #{trait_id} отменена. «Когда-то я предпочитала "
                 f"иначе» — тоже часть опыта: запись осталась в истории "
                 f"(traits status=retired).")
@@ -233,16 +262,22 @@ class TraitsPlugin(Plugin):
         scope = str(ev.get("scope") or OWN_SCOPE)
         if scope == OWN_SCOPE and ev.get("role", "admin") != "admin":
             return
-        rows = self.store.traits(scope)[:PROMPT_TRAITS]
-        if ev.get("role") == "admin" and self._owner_conversation(scope, session):
+        rows = self.store.traits(scope)
+        linked = ev.get("role") == "admin" and self._owner_conversation(scope, session)
+        if linked:
             # Incorporate active traits at prompt time only. Origins and diary
             # entries stay private, and unlinking takes effect on the next turn.
-            rows.extend(self.store.traits(OWN_SCOPE)[:PROMPT_TRAITS])
-            rows.sort(key=lambda row: (row["created"], row["id"]), reverse=True)
+            rows.extend(self.store.traits(OWN_SCOPE))
+        rows.sort(key=_by_date, reverse=True)
+        if linked:
             distinct: dict[str, dict] = {}
             for row in rows:
                 distinct.setdefault(row["text"].strip().casefold(), row)
-            rows = list(distinct.values())[:PROMPT_TRAITS]
+                if len(distinct) == PROMPT_TRAITS:
+                    break
+            rows = list(distinct.values())
+        else:
+            rows = rows[:PROMPT_TRAITS]
         if not rows:
             return
         heading = tr(profile_locale(self._require_context().cfg), "prompt.traits")

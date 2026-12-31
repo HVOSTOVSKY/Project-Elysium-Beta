@@ -1033,13 +1033,16 @@ class Store:
                   origin: str = "", episode_id: int = 0,
                   source: str = "self", created: float = 0.0) -> int:
 
-        cur = self.db.execute(
-            "INSERT INTO traits(scope,kind,text,origin,episode_id,source,"
-            "status,created,updated) VALUES (?,?,?,?,?,?, 'active', ?, ?)",
-            (scope, str(kind)[:16], str(text)[:2000], str(origin)[:600],
-             int(episode_id), str(source)[:8], float(created), float(created)))
-        self.db.commit()
-        return int(cur.lastrowid or 0)
+        # SQLite keeps the previous lastrowid when a trigger ignores this insert.
+        with self.db.transaction("traits.add"):
+            cur = self.db.execute(
+                "INSERT INTO traits(scope,kind,text,origin,episode_id,source,"
+                "status,created,updated) VALUES (?,?,?,?,?,?, 'active', ?, ?)",
+                (scope, str(kind)[:16], str(text)[:2000], str(origin)[:600],
+                 int(episode_id), str(source)[:8], float(created), float(created)))
+            if cur.rowcount != 1 or not cur.lastrowid:
+                raise ValueError("Не удалось записать черту. Проверь список черт и повтори попытку.")
+            return int(cur.lastrowid)
 
     def traits(self, scope: str, status: str = "active") -> list[dict]:
         rows = self.db.execute(
