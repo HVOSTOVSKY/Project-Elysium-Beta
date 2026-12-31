@@ -19,10 +19,11 @@ ANCHORS = {
 WAIT = r"wait|подождать|подожду|ждать|жду|等待|等|待つ|待ちます"
 REST = r"rest|sleep|спать|поспать|сплю|посплю|отдохнуть|休息|睡觉|睡|寝る|休む|眠る"
 COMMAND = f"(?:{WAIT}|{REST})"
+HOURS = r"([0-9]{1,4})\s*(?:h|hours?|ч\.?|час(?:а|ов)?|小时|小時|時間)"
+MINUTES = r"([0-9]{1,4})\s*(?:m|min\.?|minutes?|мин\.?|минут[ауы]?|分钟|分鐘|分)"
 DURATION = re.compile(
-    r"([0-9]{1,4})\s*(m|min(?:utes?)?|мин(?:ут[ауы]?)?|分钟|分鐘|分|h|hours?|ч(?:ас(?:а|ов)?)?|小时|時間)"
+    rf"{HOURS}(?:(?:\s+(?:and|и)\s+|\s*){MINUTES})?|{MINUTES}"
 )
-HOURS = {"h", "hour", "hours", "ч", "час", "часа", "часов", "小时", "時間"}
 COSTS = {
     "wash": 15,
     "eat": 25,
@@ -78,8 +79,8 @@ def spoken(message):
         return None
     action = "wait" if re.fullmatch(WAIT, verb) else "rest"
     if duration := DURATION.fullmatch(arg):
-        value, unit = duration.groups()
-        minutes = int(value) * (60 if unit in HOURS else 1)
+        hours, extra, standalone = duration.groups()
+        minutes = int(hours or 0) * 60 + int(extra or standalone or 0)
         return f"{action} {minutes}m"
     target = re.sub(r"^(?:до |until |到)|まで$", "", arg)
     if target in ANCHORS:

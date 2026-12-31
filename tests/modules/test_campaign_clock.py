@@ -493,3 +493,50 @@ def test_care_is_an_explicit_choice(gm):
     for phrase in ("I take a shower.", "Пью воду."):
         assert json.loads(gm.play("port", phrase, 1))["error"] == "illegal"
         assert state(gm)["revision"] == 1
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "подождать 1 час 30 минут",
+        "поспать 1 ч. 30 мин.",
+        "подожду 1 час и 30 минут",
+        "wait for 1 hour and 30 minutes",
+        "sleep for 1h30m",
+        "等待1小时30分钟",
+        "睡1小时30分钟",
+        "1時間30分待つ",
+        "1時間30分寝る",
+    ],
+)
+def test_combined_duration_crosses_midnight_once_offline(gm, message):
+    move(gm, "deposit 10")
+    before = move(gm, "wait 23:45")
+    after = json.loads(gm.play("port", message, before["revision"]))
+    assert "error" not in after
+    assert after["history"][-1]["elapsed_minutes"] == 90
+    assert clock(after) == 24 * 60 + 75
+    assert after["simulation"]["account"] == 11
+    assert after["payments"][-1]["time"] == 1440
+    gm.rewind("port", after["revision"])
+    restored = state(gm)
+    assert restored["payments"] == before["payments"]
+    assert clock(restored) == clock(before)
+
+
+def test_combined_wait_rechecks_limits_and_only_matches_whole_requests(gm):
+    from plugins.gm import pace
+
+    before = state(gm)
+    assert pace.spoken("поспать на 1 час 30 минут") == "rest 90m"
+    assert pace.spoken("wait 1h 30m") == "wait 90m"
+    assert pace.spoken("1時間30分待つ") == "wait 90m"
+    assert pace.spoken("睡1小时30分钟") == "rest 90m"
+    for text in ("wait 24h 1m", "посплю 0 ч 0 мин", "等待30小时10分钟", "25時間15分待つ"):
+        assert json.loads(gm.play("port", text, 0))["error"] == "illegal"
+    for text in (
+        "«подождать 1 час 20 минут»", "не спать 1 ч 30 мин", "1時間30分待つと思った",
+        "wait 1h 30m then leave", "睡1小时30分钟吗", "wait 1h and", "sleep 1h -30m",
+    ):
+        assert pace.spoken(text) is None
+    assert state(gm) == before
