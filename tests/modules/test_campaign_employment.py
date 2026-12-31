@@ -391,3 +391,43 @@ def test_older_routine_keys_with_inherited_group_still_open():
     # Earlier versions prefixed subsequent all-day items with the preceding group.
     assert timetable.window("weekday каждый день") == timetable.window("будни")
     assert timetable.window("weekend каждый день") == timetable.window("выходные")
+
+
+@pytest.mark.parametrize(
+    "hour, paid_hours, earlier_hours, paid_until, first_due, duration",
+    [(12, "8-16", "9-13", 960, 780, 4), (23, "22-6", "22-3", 1800, 1620, 7)],
+)
+def test_legacy_paid_shift_does_not_cancel_an_earlier_contract(
+    tmp_path, hour, paid_hours, earlier_hours, paid_until, first_due, duration
+):
+    restore(
+        tmp_path,
+        [contract("Port", paid_hours), contract("Mail", earlier_hours, 200)],
+        progress={"стаж": 1, "последняя": paid_until},
+        minute=hour * 60,
+    )
+    with opened(tmp_path) as gm:
+        initial = view(gm)
+        assert initial["shift_ends"] == {"работа|port": paid_until}
+        act(gm, f"wait {duration}", "Kai")
+        first = view(gm)
+        assert first["coins"] == 212
+        assert [(row["time"], row["amount"]) for row in first["payments"]] == [(first_due, 202)]
+    with opened(tmp_path) as gm:
+        assert view(gm)["payments"] == first["payments"]
+        gm.rewind("bay", first["revision"])
+        assert view(gm)["shift_ends"] == initial["shift_ends"]
+        assert act(gm, f"wait {duration}")["payments"] == first["payments"]
+        following = act(gm, "wait 24")
+        assert following["coins"] == 212 + 204 + 103
+        assert following["seniority"] == 4
+
+
+def test_contract_specific_marks_override_old_aggregate_timestamp(tmp_path):
+    restore(
+        tmp_path,
+        [contract("Port", "8-16"), contract("Mail", "9-13", 200)],
+        progress={"стаж": 1, "последняя": 960, "смены": {"работа|mail": 780}},
+    )
+    with opened(tmp_path) as gm:
+        assert act(gm, "wait 4")["coins"] == 111

@@ -72,7 +72,11 @@ def restore(state, sheet, jobs, world):
             if marks is not None
             else number(record, "последняя", 0, -1)
         )
-        if end > 0:
+        # The legacy field identified an exact end time, not a cutoff
+        # covering every earlier contract. Preserve per-job marks as given.
+        if end > 0 and (
+            marks is not None or any(employment.windows(Party(state), job, end - 1, end))
+        ):
             sheet.setdefault("shift_ends", {})[key] = end
     restore_shift(state, sheet, world)
     row = previous
