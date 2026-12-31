@@ -950,7 +950,7 @@ class ImagegenPlugin(SelectionMixin, CatalogMixin):
                                     steps=steps, base=request.base, checkpoint=Path(request.model_path).name)
             if problem:
                 return problem
-            # 31.12: 0 отличает автонастройку ноды от числа, заданного вручную.
+            # Zero selects automatic tuning. Positive values are explicit overrides.
             request.ddrk_profile, request.sampler_engine = ddrk_profile, "ddrk"
             request.steps, request.cfg = steps, cfg
             request.character = "neutral"

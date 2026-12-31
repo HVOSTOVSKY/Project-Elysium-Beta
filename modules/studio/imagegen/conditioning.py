@@ -1,4 +1,4 @@
-"""Кэш текстового энкодера для повторов из личной студии."""
+"""Cache text encoder outputs for repeated studio requests."""
 from __future__ import annotations
 
 import hashlib
@@ -16,8 +16,8 @@ def _file(path):
 
 
 class TextCache:
-    """31.12: смена сетки не требует заново читать энкодер CottonMoss.
-    Только последняя пара на семейство. На диске нет текста и pickle.
+    """Reuse the CottonMoss encoder output when only the schedule changes.
+    Keep the last pair per family. Never store prompt text or pickle data on disk.
     """
 
     def __init__(self, engine, request, encoder, clip_type):
@@ -31,8 +31,8 @@ class TextCache:
             return
         try:
             import torch
-            # При другом числе потоков CPU даже с тем же сидом выход
-            # энкодера CottonMoss расходился на несколько миллионных.
+            # Changing the CPU thread count shifts CottonMoss encoder outputs
+            # by a few millionths even when the seed is fixed.
             self.threads = torch.get_num_threads()
             context = (2, request.base, str(clip_type), _file(request.model_path), _file(encoder),
                        engine.comfy_version(), engine.dynamic_vram, torch.__version__, self.threads)
@@ -55,7 +55,7 @@ class TextCache:
                     extra = {k: data.get_tensor(k) for k in names if k != "_tokens"}
                     extra.update({k: None for k in meta["empty"].split(",") if k})
                     self.hits[kind] = [[data.get_tensor("_tokens"), extra]]
-            except Exception as error:  # noqa: BLE001 — повреждённый кэш восстанавливается из текста
+            except Exception as error:  # noqa: BLE001 — rebuild a damaged cache from the prompt
                 _log.warning("пересчитаю текст: %s", error)
 
     def encode(self, clip, request, kind):
@@ -81,6 +81,6 @@ class TextCache:
                 temp.replace(path)
             finally:
                 temp.unlink(missing_ok=True)
-        except Exception as error:  # noqa: BLE001 — кэш необязателен
+        except Exception as error:  # noqa: BLE001 — caching is optional
             _log.warning("не сохранил кэш текста: %s", error)
         return result

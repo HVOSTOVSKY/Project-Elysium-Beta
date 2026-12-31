@@ -9,13 +9,13 @@
 В Linux и macOS из папки, где вы хотите хранить исходники, выполните
 
 ```sh
-git clone --depth 1 --branch v0.9.0-beta.2 https://github.com/HVOSTOVSKY/Project-Elysium-Beta.git && cd Project-Elysium-Beta && python3 install.py
+git clone --depth 1 --branch v0.9.0-beta.3 https://github.com/HVOSTOVSKY/Project-Elysium-Beta.git && cd Project-Elysium-Beta && python3 install.py
 ```
 
 В Windows PowerShell
 
 ```powershell
-git clone --depth 1 --branch v0.9.0-beta.2 https://github.com/HVOSTOVSKY/Project-Elysium-Beta.git
+git clone --depth 1 --branch v0.9.0-beta.3 https://github.com/HVOSTOVSKY/Project-Elysium-Beta.git
 cd Project-Elysium-Beta
 py -3 install.py
 ```

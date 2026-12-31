@@ -477,8 +477,8 @@ class Engine:
         if request.base == qwen21.BASE:
             import torch
             options["sigmas"] = torch.tensor(qwen21.SIGMAS, device=model.load_device)
-        # 30.12: Unified уже создаёт шум по seed. Второй тензор
-        # нужен только при переходе к штатному сэмплеру ComfyUI.
+        # Unified already generates noise from the seed. Only the fallback
+        # to the standard ComfyUI sampler needs a second tensor.
         noise = comfy_sample.prepare_noise(latent, request.seed)
         samples = comfy_sample.sample(
             model, noise, steps, cfg, sampler_name(request.sampler),
@@ -518,8 +518,8 @@ class Engine:
             base=request.base,
             extra=extra, applied=self.applied)
         if samples is None:
-            # 30.12: при абляции подмена запишет в CSV чужой результат
-            # под именем проверяемого интегратора. Обычный запрос сохраняет откат.
+            # A fallback would mislabel the solver in the ablation CSV.
+            # Keep the fallback available for ordinary requests.
             if extra:
                 raise RuntimeError(note)
             self.applied = {"fallback": note}

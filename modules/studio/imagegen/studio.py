@@ -266,8 +266,8 @@ class StudioMixin(ShopMixin, Plugin):
                 kw["references"] = data["references"]
         comfy = str(data.get("backend") or "") == "comfy"
         scope = self._guest_scope(data)
-        # 31.12: потерянная маска переписывала весь кадр. Отсекаем
-        # несовместимые режимы до помещения в очередь и уступки VRAM.
+        # A lost mask can overwrite the entire frame. Reject incompatible
+        # modes before queuing the request or releasing VRAM.
         if data.get("mask"):
             if scope or comfy or kw.get("edit") or kw.get("hold") or not kw.get("reference"):
                 raise ValueError("Для маски нужен образец в личной студии Imagine без других режимов")

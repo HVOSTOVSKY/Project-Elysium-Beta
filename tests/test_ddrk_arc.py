@@ -1,4 +1,4 @@
-"""В журнале эксперимента должны остаться настоящие решатель и сетка."""
+"""Record the actual solver and schedule in the experiment log."""
 
 
 from modules.studio.imagegen import ddrk  # noqa: E402

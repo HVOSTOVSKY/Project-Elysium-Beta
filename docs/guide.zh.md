@@ -25,7 +25,7 @@
 在有 Git 和 Python 3.11 以上版本的终端执行。最后一条用占位模型名 fixture 预览安装计划，不会启动模型或创建可用聊天。请核对目标目录和模块。
 
 ```sh
-git clone --depth 1 --branch v0.9.0-beta.2 https://github.com/HVOSTOVSKY/Project-Elysium-Beta.git
+git clone --depth 1 --branch v0.9.0-beta.3 https://github.com/HVOSTOVSKY/Project-Elysium-Beta.git
 cd Project-Elysium-Beta
 python3 install.py --home ../ely-profile --locale zh --yes --channels web --model fixture --dry-run
 ```

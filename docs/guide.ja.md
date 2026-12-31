@@ -25,7 +25,7 @@ Git と SQLite が使える Python 3.11 以降を用意します。新しい場�
 Git と Python 3.11 以上が使える端末で実行します。最後の行は仮のモデル名 fixture を使った計画の表示です。モデルの起動や実際のチャット作成は行いません。保存先と選択内容を確認してください。
 
 ```sh
-git clone --depth 1 --branch v0.9.0-beta.2 https://github.com/HVOSTOVSKY/Project-Elysium-Beta.git
+git clone --depth 1 --branch v0.9.0-beta.3 https://github.com/HVOSTOVSKY/Project-Elysium-Beta.git
 cd Project-Elysium-Beta
 python3 install.py --home ../ely-profile --locale ja --yes --channels web --model fixture --dry-run
 ```

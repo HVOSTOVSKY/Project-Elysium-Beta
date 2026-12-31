@@ -1,4 +1,4 @@
-"""Паспорта Imagine. Исходный запрос нужен для повтора, результат — для статистики."""
+"""Imagine records keep the input for replay and the actual result for statistics."""
 import dataclasses
 import json
 import time
@@ -77,7 +77,7 @@ def record(context, log, scope, request, recipe, answer):
 
 
 def embed_png(request: dict, answer: dict) -> None:
-    """31.12: после правки холст меняется. Метаданные пишем без повторного сжатия."""
+    """Write metadata without recompressing the edited canvas."""
     import shutil
     from tempfile import NamedTemporaryFile
 
@@ -99,8 +99,8 @@ def embed_png(request: dict, answer: dict) -> None:
     info = PngImagePlugin.PngInfo()
     info.add_text("parameters", line)
     info.add_text("elysium", json.dumps(card, ensure_ascii=False))
-    # Декодер только что записал обычный PNG. После 8 байт сигнатуры и
-    # 25 байт IHDR можно добавить текст, не меняя ни одного блока IDAT.
+    # The decoder just wrote a PNG. Insert text after the 8-byte signature
+    # and 25-byte IHDR chunk to leave every IDAT chunk intact.
     with path.open("rb") as source, NamedTemporaryFile(dir=path.parent, delete=False) as target:
         temp = Path(target.name)
         try:

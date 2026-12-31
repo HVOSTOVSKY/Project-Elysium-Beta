@@ -11,7 +11,7 @@ Use a Python 3.11+ interpreter with SQLite. Run the commands from the root of th
 From a new directory on Linux or macOS, clone the repository and launch the wizard.
 
 ```sh
-git clone --depth 1 --branch v0.9.0-beta.2 https://github.com/HVOSTOVSKY/Project-Elysium-Beta.git && cd Project-Elysium-Beta && python3 install.py
+git clone --depth 1 --branch v0.9.0-beta.3 https://github.com/HVOSTOVSKY/Project-Elysium-Beta.git && cd Project-Elysium-Beta && python3 install.py
 ```
 
 Select a new profile, the name Eliza should use **for you**, personality, model, clients, modules and optional generators. The discovery prompt checks running local servers for model IDs. The name applies to your desktop and configured Telegram owner. Other Telegram users keep their own usernames or given names. A Telegram owner ID grants administrator access. Leave it empty for no owner. Store tokens in environment variables or enter them at the hidden prompt to save them in plain text in the private profile's secrets.json. Environment variables take precedence.
@@ -45,6 +45,8 @@ Start a model server separately and use an ID it actually serves. The wizard lea
 - The installer enables `models`, checks the GGUF header (v2 or v3) and records absolute paths. It leaves the files in place. You need a working `llama-server` on PATH and a free local HTTP port such as `http://127.0.0.1:8080/v1`. The installer does not launch the model or check the tensor data. Leave the path blank if you already run a separate server. Local process controls require a native loopback address without an API key.
 - Studios can temporarily unload a running local profile and restore it after generation. They leave independently managed servers alone. If another application occupies GPU memory, free the required memory there before starting a large job.
 - `chat` handles ordinary conversations. `/fast`, `/code` and `/vision` send a single request without history. Unassigned roles use chat. A failed request stays on its configured provider. For a local image, install ImageMagick with the `magick` command and try `python ./ely-profile/run.py ask "Describe this" --image photo.jpg`.
+
+<a name="update-or-recover-an-installed-profile"></a>
 
 ## Update or recover an installed profile
 

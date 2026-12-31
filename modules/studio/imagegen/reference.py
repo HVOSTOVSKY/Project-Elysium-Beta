@@ -78,7 +78,7 @@ def load_mask(path: str, size, grow: int = 0):
 
 
 def inpaint_inputs(path: str, pixels):
-    """Один снимок маски для шумоподавления и точной границы при записи."""
+    """Use the same mask snapshot for denoising and the final composite."""
     import numpy as np
     from PIL import Image, ImageOps
 

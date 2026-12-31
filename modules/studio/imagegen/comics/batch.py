@@ -168,8 +168,8 @@ def submit(studio, data, *, on_frame=None):
                 finally:
                     IN_BATCH.reset(token)
                     local_art.reset(art)
-            # 31.12: редактор уже забрал файлы. Ошибку возврата чата
-            # показываем отдельно, не заставляя заново считать всю главу.
+            # The editor already has the files. Report chat restoration errors
+            # separately so the user can keep the completed chapter.
             if restore_error := getattr(loan, "restore_error", ""):
                 return finish("ошибка", f"Кадры сохранены. Не вернулась языковая модель — {restore_error}")
             finish("остановлено" if stop.is_set() else "готово", "")

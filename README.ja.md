@@ -6,7 +6,7 @@
 
 # Project Elysium
 
-**公開ベータ版 0.9.0b2 · Linux** · [配布ファイルとチェックサム](https://github.com/HVOSTOVSKY/Project-Elysium-Beta/releases/tag/v0.9.0-beta.2)
+**公開ベータ版 0.9.0b3 · Linux** · [配布ファイルとチェックサム](https://github.com/HVOSTOVSKY/Project-Elysium-Beta/releases/tag/v0.9.0-beta.3)
 
 **Project Elysium の中心にいるのはエリザです。自分なりの考えを持ち、一緒に過ごした時間を覚えている、個性のあるデジタルの友人として彼女を考えました。Elysium は彼女の家です。**
 
@@ -14,7 +14,7 @@
 
 > **まずはマンガで読んでみませんか？**
 >
-> [『あと一つだけ』](docs/elysium-comics.ja.pdf)では、エリザが前の会話を思い出したり、曲作りを手伝ったり、TRPGのゲームマスターを務めたりする様子を、全77話のマンガで紹介します。 [PDFをダウンロード · 18 MB](https://github.com/HVOSTOVSKY/Project-Elysium-Beta/raw/refs/heads/main/docs/elysium-comics.ja.pdf)
+> [『あと一つだけ』](docs/elysium-comics.ja.pdf)では、エリザが前の会話を思い出したり、曲作りを手伝ったり、TRPGのゲームマスターを務めたりする様子を、全78話のマンガで紹介します。 [PDFをダウンロード · 18 MB](https://github.com/HVOSTOVSKY/Project-Elysium-Beta/raw/refs/heads/main/docs/elysium-comics.ja.pdf)
 
 <img src="docs/assets/sticker-hello.png" width="92" align="right" alt="">
 
@@ -164,14 +164,14 @@ Steam と手元のゲーム、Wine や Proton の設定、起動履歴、メモ�
 
 ![インストールと最初の会話](docs/assets/setup.png)
 
-**ベータ 1 をお使いの方へ**　プロファイルとプロジェクトをバックアップしてください。ベータ 2 は別のフォルダーにインストールし、新しいプロファイルでお試しください。[変更点](RELEASE.md)
+**以前のベータ版をお使いの方へ**　プロファイルとプロジェクトをバックアップし、更新内容を事前に確認してください。デスクトップ版をお使いの場合は、ベータ 3 の実行ファイルも指定してください。[更新と復元](docs/setup.md#update-or-recover-an-installed-profile) · [変更点](RELEASE.md)
 
 Git と SQLite が使える Python 3.11 以降を用意します。新しい場所で実行してください。Windows では `python3` を `py -3` に置き換えます。
 
 まずは新しいプロファイルを作成し、ウェブ版で試してください。チャットにはご自身で用意したモデルを接続します。モデルの重みは別途ダウンロードします。[音声](plugins/tts/voices/LICENSE)と[アバター](resources/eliza/avatar/LICENSE)には、非営利利用に限る個別の条件が適用されます。
 
 ```sh
-git clone --depth 1 --branch v0.9.0-beta.2 https://github.com/HVOSTOVSKY/Project-Elysium-Beta.git
+git clone --depth 1 --branch v0.9.0-beta.3 https://github.com/HVOSTOVSKY/Project-Elysium-Beta.git
 cd Project-Elysium-Beta
 python3 install.py --locale ja
 ```

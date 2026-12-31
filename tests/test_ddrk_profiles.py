@@ -1,4 +1,4 @@
-"""Сквозной выбор профиля и сохранение реально применённых настроек."""
+"""Check profile selection and preservation of the effective settings."""
 from types import SimpleNamespace as NS
 from unittest.mock import Mock
 

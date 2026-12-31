@@ -6,7 +6,7 @@
 
 # Project Elysium
 
-**Public beta 0.9.0b2 · Linux** · [Release files and checksums](https://github.com/HVOSTOVSKY/Project-Elysium-Beta/releases/tag/v0.9.0-beta.2)
+**Public beta 0.9.0b3 · Linux** · [Release files and checksums](https://github.com/HVOSTOVSKY/Project-Elysium-Beta/releases/tag/v0.9.0-beta.3)
 
 **Eliza is at the heart of Project Elysium. I imagined her as a digital friend with a memory, a personality and opinions of her own. Elysium is her home.**
 
@@ -14,7 +14,7 @@
 
 > **Prefer comics to a long manual?** [One More Fix](docs/elysium-comics.en.pdf)
 >
-> Follow Eliza through 77 short comics as she picks up an old conversation, helps record a track and runs a tabletop game. [Download PDF · 17 MB](https://github.com/HVOSTOVSKY/Project-Elysium-Beta/raw/refs/heads/main/docs/elysium-comics.en.pdf)
+> Follow Eliza through 78 short comics as she picks up an old conversation, helps record a track and runs a tabletop game. [Download PDF · 18 MB](https://github.com/HVOSTOVSKY/Project-Elysium-Beta/raw/refs/heads/main/docs/elysium-comics.en.pdf)
 
 <img src="docs/assets/sticker-hello.png" width="92" align="right" alt="">
 
@@ -164,14 +164,14 @@ Choose a world, an opening scene, a hero and a tone in the game panel. Eliza can
 
 ![Installation and first conversation](docs/assets/setup.png)
 
-**Already using beta 1?** Keep a backup of your profile and projects. Try beta 2 in a separate directory with a fresh profile. [What changed](RELEASE.md)
+**Updating from an earlier beta?** Back up your profile and projects. Preview the update first. If you use the desktop, select the beta 3 binary too. [Update and recovery](docs/setup.md#update-or-recover-an-installed-profile) · [What changed](RELEASE.md)
 
 Use Git and Python 3.11+ with SQLite. Run the following from a fresh directory. On Windows replace `python3` with `py -3`.
 
 Start with a new profile and the web client. Connect a model for chat. Model weights are separate downloads. The [voice](plugins/tts/voices/LICENSE) and [avatar](resources/eliza/avatar/LICENSE) have separate noncommercial terms.
 
 ```sh
-git clone --depth 1 --branch v0.9.0-beta.2 https://github.com/HVOSTOVSKY/Project-Elysium-Beta.git
+git clone --depth 1 --branch v0.9.0-beta.3 https://github.com/HVOSTOVSKY/Project-Elysium-Beta.git
 cd Project-Elysium-Beta
 python3 install.py --locale en
 ```

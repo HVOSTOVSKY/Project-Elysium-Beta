@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-__version__ = "0.9.0b2"
+__version__ = "0.9.0b3"
 
 
 BUILD_FILE = Path(__file__).resolve().with_name("BUILD.json")

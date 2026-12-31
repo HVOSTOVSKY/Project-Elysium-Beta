@@ -166,8 +166,8 @@ EXTRA_KNOBS = ("integrator", "hc2_max_order", "sigma_adapt", "sharpness",
 PROFILES = ("auto", "fast", "balanced", "best", "detail")
 
 
-# Предварительная проверка до выгрузки Элизы. Архитектуру загруженной
-# модели и отсутствие патчей дополнительно проверяет сам DDRK Omega.
+# Check before unloading Eliza. DDRK Omega also checks the loaded
+# model architecture and rejects patched models.
 _DETAIL_MIN_STEPS = {
     ("MOSS Image", "cottonmoss_test_turbo.safetensors"): 12,
     ("Krea 2", "krea2animeuwuturbo_turbo10int8.safetensors"): 8,

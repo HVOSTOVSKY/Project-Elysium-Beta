@@ -53,7 +53,9 @@ def _date(value: object) -> str:
 
 
 def _by_date(row: dict) -> tuple[float, int]:
-    return _timestamp(row.get("created")), row["id"]
+    # Legacy rows may have no ID. Equal keys preserve the store's order.
+    ident = row.get("id")
+    return _timestamp(row.get("created")), ident if type(ident) is int else 0
 
 
 def problem(clean: str, kind: str, origin: str) -> str:
