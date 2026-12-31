@@ -202,7 +202,9 @@ def _interest(party, sheet, day, labels, *, at):
     if loan and daily.enabled(party.state, "credit") and day > loan["day"]:
         if loan.get("bank") and not bank.available(party):
             return
-        interest = max(1, min(INTEREST_CAP, sheet["debt"] * loan["rate"] // 100))
+        # The balance is already local, only the built-in ceiling needs conversion.
+        cap = economy.price(party.state, INTEREST_CAP)
+        interest = max(1, min(cap, sheet["debt"] * loan["rate"] // 100))
         sheet["debt"] += interest
         loan["day"] = day
         bank.entry(party, "interest", -interest, sheet=sheet, at=at)

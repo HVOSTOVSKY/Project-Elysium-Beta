@@ -273,3 +273,52 @@ def test_cashbox_works_without_bank_in_old_world_but_not_in_barter(tmp_path):
             json.loads(gm.gm_act("village", "purse_in 5", world["revision"]))["error"]
             == "illegal"
         )
+
+
+@pytest.mark.parametrize("verb,rate", [("bank_loan", 2), ("borrow", 3)])
+@pytest.mark.parametrize(
+    "city,unit,amount,limit",
+    [
+        ("New York", "USD", 100000, 500),
+        ("London", "GBP", 100000, 400),
+        ("Moscow", "RUB", 900000, 45000),
+        ("Moscow", "RUB", 4000000, 45000),
+        ("Seoul", "KRW", 1000000, 680000),
+        ("Tokyo", "JPY", 5000000, 75000),
+    ],
+)
+def test_daily_interest_cap_uses_campaign_currency(tmp_path, city, unit, amount, limit, verb, rate):
+    with table(tmp_path) as gm:
+        start(gm, world=city)
+        joint(gm)
+        before = play(gm, f"{verb} {amount}", "Kai")
+        assert before["economy"]["unit"] == unit
+        play(gm, "wait 24")
+        after = view(gm, "Kai")
+        fee = min(limit, amount * rate // 100)
+        assert after["debt"] == amount + fee
+        payment = after["payments"][-1]
+        assert (payment["reason"], payment["amount"], payment["unit"]) == ("interest", -fee, unit)
+        assert payment["time"] == 1440
+        assert view(gm).get("debt", 0) == 0
+    with table(tmp_path) as gm:
+        assert view(gm, "Kai")["payments"] == after["payments"]
+        gm.rewind("bay", after["revision"])
+        restored = view(gm, "Kai")
+        assert restored["payments"] == before["payments"]
+        assert restored["debt"] == amount
+
+
+def test_repricing_uses_local_interest_limit_without_converting_past_payments(tmp_path):
+    with table(tmp_path, lambda *_a, **_k: {"narration": "A quiet night in Tokyo."}) as gm:
+        start(gm)
+        play(gm, "bank_loan 50000")
+        narrate(gm)
+        converted = play(gm, "look")
+        assert converted["economy"]["unit"] == "JPY"
+        assert converted["debt"] == 7500000
+        daily = play(gm, "wait 24")
+        assert daily["debt"] == 7575000
+        assert [(row["unit"], row["amount"]) for row in daily["payments"]] == [
+            ("USD", 50000), ("JPY", 30000), ("JPY", -75000),
+        ]
