@@ -5,7 +5,11 @@ import hashlib
 import html
 import json
 import logging
+import os
 import re
+import stat
+import tempfile
+import threading
 import subprocess
 import time
 from pathlib import Path
@@ -33,6 +37,58 @@ WHOLE_BASES = ("SDXL", "Pony", "Illustrious", "NoobAI", "SD 1.5", "SD 1.4", "SD 
 THUMB = 450
 COVER_TTL = 24 * 3600
 _SAFE_LEVELS = {"None", "PG", "", "1"}
+
+# Only CDN responses belong to this budget. The desktop also saves explicit
+# PNG references and the model browser stores its own catalog in this folder.
+FEED_LIMIT = 1024**3
+_FEED_FILE = re.compile(r"[a-f0-9]{20}\.img")
+_FEED_LOCK = threading.Lock()
+_FETCH_LOCKS = tuple(threading.Lock() for _ in range(64))
+
+
+def _feed_stamp(folder: Path) -> tuple[int, int, int]:
+    info = folder.lstat()
+    if not stat.S_ISDIR(info.st_mode):
+        raise ValueError("Нужен каталог кеша CivitAI без ссылки")
+    return info.st_dev, info.st_ino, info.st_mtime_ns
+
+
+def _trim_feed(folder: Path, keep: Path, limit: int) -> int:
+    """Inspect only regular, private feed files. Return bytes left on disk."""
+    _feed_stamp(folder)
+    rows = []
+    with os.scandir(folder) as entries:
+        for entry in entries:
+            if not _FEED_FILE.fullmatch(entry.name):
+                continue
+            try:
+                meta = entry.stat(follow_symlinks=False)
+            except FileNotFoundError:
+                continue
+            if stat.S_ISREG(meta.st_mode) and meta.st_nlink == 1:
+                rows.append((meta.st_mtime_ns, entry.name, meta))
+    total = sum(info.st_size for _, _, info in rows)
+    if total > limit:
+        for _, name, old in sorted(rows):
+            if total <= limit * 3 // 4:
+                break
+            path = folder / name
+            if path == keep:
+                continue
+            try:
+                current = path.lstat()
+                if (not os.path.samestat(current, old) or current.st_nlink != 1
+                        or current.st_mtime_ns != old.st_mtime_ns):
+                    continue
+                path.unlink()
+            except FileNotFoundError:
+                pass
+            except OSError:
+                logging.getLogger(__name__).warning("Could not evict Civitai thumbnail %s", name)
+                continue
+            total -= old.st_size
+    return total
+
 
 def thumb_url(url: str, width: int = THUMB) -> str:
     """Request a Civitai image at a given width using the CDN path."""
@@ -311,9 +367,42 @@ class ShopMixin:
         cache = Path(self.dir) / "civitai-cache"
         cache.mkdir(parents=True, exist_ok=True)
         dest = cache / (hashlib.sha1(url.encode()).hexdigest()[:20] + ".img")
-        if not (dest.is_file() and dest.stat().st_size) and not api.fetch_image(url, dest):
-            raise ValueError("картинка не скачалась")
+        # Serialise identical downloads without holding the eviction lock over
+        # network I/O. A reader never sees an incomplete image.
+        with _FETCH_LOCKS[hash(url) % len(_FETCH_LOCKS)]:
+            with _FEED_LOCK:
+                stamp = _feed_stamp(cache)
+                try:
+                    info = dest.lstat()
+                except FileNotFoundError:
+                    info = None
+                if info is not None:
+                    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                        raise ValueError("Недопустимый файл кеша CivitAI")
+                    if info.st_size:
+                        os.utime(dest, follow_symlinks=False)
+                        self._account_feed(dest, stamp, 0)
+                        return {"path": str(dest)}
+            with tempfile.TemporaryDirectory(dir=cache.parent, prefix=".civitai-") as tmp:
+                part = Path(tmp) / dest.name
+                if not api.fetch_image(url, part) or not part.is_file():
+                    raise ValueError("картинка не скачалась")
+                size = part.stat().st_size
+                if not 0 < size <= FEED_LIMIT:
+                    raise ValueError("Недопустимый размер картинки CivitAI")
+                with _FEED_LOCK:
+                    stamp = _feed_stamp(cache)
+                    os.replace(part, dest)
+                    self._account_feed(dest, stamp, size)
         return {"path": str(dest)}
+
+    def _account_feed(self, dest: Path, previous: tuple[int, int, int], added: int) -> None:
+        """Recount on first access, external changes or overflow, never per tile."""
+        stamp, total = getattr(self, "_feed_usage", (None, 0))
+        total += added
+        if stamp != previous or total > FEED_LIMIT:
+            total = _trim_feed(dest.parent, dest, FEED_LIMIT)
+        self._feed_usage = (_feed_stamp(dest.parent), total)
 
     def _api_installed(self, _data: dict) -> dict:
         rows = []
