@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import threading
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -12,8 +13,11 @@ from ely.kernel import Risk, tool
 from .choose import catalogue, plan, split_loras
 from .civitai import CivitaiMixin
 from .paths import library_paths
-from .registry import Entry, Registry
+from .registry import UNKNOWN_BASES, Entry, Registry
 from .studio import StudioMixin
+
+if TYPE_CHECKING:
+    from .scan import Scanner
 
 SLIDER_HOWTO = ("Слайдер — LoRA-инструмент, а не стиль: вес со ЗНАКОМ задаёт "
                 "направление и силу (плюс — в сторону названия, минус — в обратную: "
@@ -43,6 +47,44 @@ def _order_duplicates(entries: list[Entry], roots: tuple[Path, ...]) -> None:
             ordered = sorted((entries[i] for i in indices), key=rank)
             for index, entry in zip(indices, ordered, strict=True):
                 entries[index] = entry
+
+
+def _infer_missing_bases(registry: Registry, scanner: Scanner) -> None:
+    """Classify local weights without changing the selection or library order."""
+    from .scan import _version
+
+    # A limited scan visits directories even when some replacements are pending.
+    # Use the journal if the optional hash cache was cleared since the last scan.
+    known = None
+    probe = Registry(registry.path)
+    for entry in registry.entries:
+        if entry.kind not in ("checkpoints", "diffusion_models") or entry.base not in UNKNOWN_BASES:
+            continue
+        path = Path(entry.path)
+        if (path.suffix.lower() != ".safetensors" or path.name != entry.name or ".." in path.parts
+                or not any(path.is_relative_to(root / entry.kind) for root in scanner.roots)):
+            continue
+        try:
+            before = _version(path)
+            if entry.sha256:
+                cached = scanner.cache.get(entry.path)
+                if isinstance(cached, dict) and cached.get("sha256") == entry.sha256:
+                    if cached.get("version") != before:
+                        continue
+                else:
+                    if known is None:
+                        known = scanner._known("files.jsonl", "path")
+                    if (entry.path, before) not in known:
+                        continue
+            # include_checkpoint promotes an explicit selection among namesakes.
+            # Probe a copy so a changed file cannot update the original row.
+            candidate = replace(entry)
+            probe.entries = [candidate]
+            probe.include_checkpoint(scanner.roots, path)
+            if _version(path) == before:
+                entry.base, entry.gaps = candidate.base, candidate.gaps
+        except (ValueError, OSError, RuntimeError):
+            continue
 
 
 class CatalogMixin(CivitaiMixin, StudioMixin):
@@ -179,9 +221,12 @@ class CatalogMixin(CivitaiMixin, StudioMixin):
                 self.log.warning("Could not register the configured checkpoint: %s", error)
         return ""
 
-    def _publish_registry(self, folders: set[Path] | None = None,
-                          scanned: tuple[Path, ...] = ()) -> int:
+    def _publish_registry(self, scanner: Scanner | None = None) -> int:
         from . import qwen21
+        from .scan import Scanner
+
+        folders = scanner.scanned_dirs if scanner is not None else None
+        scanned = scanner.roots if scanner is not None else ()
 
         raw = self.dir / "raw"
         fresh = Registry(self.registry.path)
@@ -191,6 +236,9 @@ class CatalogMixin(CivitaiMixin, StudioMixin):
         if folders is not None:
             # A partial scan cannot restore old metadata for an unvisited library.
             fresh.entries = [e for e in fresh.entries if Path(e.path).parent in folders]
+        if fresh.entries:
+            _infer_missing_bases(fresh, scanner or Scanner(self.dir.parent, self._roots()))
+        if folders is not None:
             known = {entry.path for entry in fresh.entries}
             fresh.entries.extend(entry for entry in self.registry.entries if entry.path not in known)
         qwen21.register(fresh, self._roots())
@@ -223,7 +271,7 @@ class CatalogMixin(CivitaiMixin, StudioMixin):
         stats = scanner.scan(limit=limit)
         if not scanner.scanned_dirs:
             return "Папки моделей недоступны. Реестр сохранён без изменений."
-        total = self._publish_registry(scanner.scanned_dirs, where)
+        total = self._publish_registry(scanner)
         parts = [f"{k}: {v}" for k, v in stats.items() if v]
         if not parts:
             return f"новых файлов нет, в реестре {total}"

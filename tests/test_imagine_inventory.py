@@ -376,3 +376,95 @@ def test_optional_cache_fields_do_not_block_a_selected_weight(tmp_path, broken):
     assert entry.sizes == ([[512, 768]] if "sizes" in broken else [])
     assert entry.tags == (["ink"] if broken.get("tags") else [])
     assert reg.path.read_bytes() == before
+
+
+@pytest.mark.parametrize("base", list(_FAMILY_KEYS))
+@pytest.mark.parametrize("prefix", ["model.diffusion_model.", ""])
+def test_scan_recognizes_unselected_weights_without_network(tmp_path, lookups, base, prefix):
+    root = tmp_path / "Модели"
+    keys = [prefix + k for k in (*_FAMILY_KEYS[base], "t_embedder.0.weight")]
+    path = _local_model(root / "diffusion_models/夏/plain.safetensors", keys)
+    catalog = Catalog(tmp_path, [root])
+    for publish in (catalog.rescan, catalog.rebuild, catalog.rescan):
+        publish()
+        reopened = Registry(catalog.registry.path)
+        assert reopened.load() == 1
+        recipe = plan(reopened, path.name)
+        assert recipe.base == base
+        assert recipe.model_path == str(path)
+        assert "неизвестна базовая модель" not in reopened.entries[0].gaps
+        assert not catalog.default_checkpoint
+    assert not lookups
+
+
+def test_partial_scan_does_not_attribute_replacement_to_previous_digest(tmp_path, lookups):
+    root = tmp_path / "models"
+    catalog = Catalog(tmp_path, [root])
+    folder = root / "checkpoints/local"
+    path = _local_model(folder / "z.safetensors", ["model.diffusion_model.unrecognized"])
+    catalog.rescan()
+    old_digest = catalog.registry.entries[0].sha256
+    assert old_digest and not catalog.registry.entries[0].base
+
+    weight(folder / "a.safetensors", "Pony")
+    _local_model(path, ["model.diffusion_model." + k for k in _FAMILY_KEYS["Anima"]])
+    catalog.rescan(limit=1)
+    for entry in catalog.registry.entries:
+        if entry.sha256 == old_digest:
+            assert not entry.base
+    catalog.rescan(limit=1)
+    actual = next(e for e in catalog.registry.entries if e.path == str(path))
+    assert actual.sha256 != old_digest and actual.base == "Anima"
+    assert not lookups
+
+
+def test_rebuild_rechecks_weight_after_header_inspection(tmp_path, lookups, monkeypatch):
+    root = tmp_path / "models"
+    catalog = Catalog(tmp_path, [root])
+    path = _local_model(root / "checkpoints/local/sky.safetensors",
+                        ["model.diffusion_model." + k for k in _FAMILY_KEYS["Anima"]])
+    include = Registry.include_checkpoint
+
+    def replace_while_reading(registry, roots, selected):
+        name = include(registry, roots, selected)
+        _local_model(path, ["model.diffusion_model." + k for k in _FAMILY_KEYS["Krea 2"]])
+        return name
+
+    with monkeypatch.context() as change:
+        change.setattr(Registry, "include_checkpoint", replace_while_reading)
+        catalog.rescan()
+    assert not catalog.registry.entries[0].base
+    assert "неизвестна базовая модель" in catalog.registry.entries[0].gaps
+    (catalog.dir / "hash-cache.json").unlink()
+    catalog.rebuild()
+    assert not catalog.registry.entries[0].base
+    catalog.rescan()
+    assert catalog.registry.entries[0].base == "Krea 2"
+    assert not lookups
+
+
+def test_rebuild_without_hash_cache_keeps_order_and_rejects_ambiguous_headers(tmp_path, lookups):
+    root, backup = tmp_path / "Я", tmp_path / "A"
+    catalog = Catalog(tmp_path, [root, backup])
+    keys = {base: ["model.diffusion_model." + k for k in tensors]
+            for base, tensors in _FAMILY_KEYS.items()}
+    folder = root / "diffusion_models/Лето"
+    first = _local_model(folder / "sky.safetensors", keys["Anima"])
+    other = _local_model(backup / "checkpoints/夏/sky.safetensors", keys["Krea 2"])
+    _local_model(folder / "mixed.safetensors", keys["Krea 2"] + keys["Anima"])
+    _local_model(folder / "labeled.safetensors", keys["MOSS Image"], "Pony")
+    broken = _local_model(folder / "bad.safetensors", keys["MOSS Image"])
+    broken.write_bytes(broken.read_bytes()[:-1])
+    _local_model(root / "loras/夏/lora.safetensors", keys["Anima"])
+    catalog.rescan()
+    (catalog.dir / "hash-cache.json").unlink()
+    for preferred, base in ((first, "Anima"), (other, "Krea 2")):
+        assert catalog.rebuild() == 6
+        recipe = plan(catalog.registry, "sky.safetensors")
+        assert (recipe.model_path, recipe.base) == (str(preferred), base)
+        by_name = {e.name: e.base for e in catalog.registry.entries}
+        assert by_name["labeled.safetensors"] == "Pony"
+        for name in ("mixed", "bad", "lora"):
+            assert not by_name[name + ".safetensors"]
+        catalog.roots.reverse()
+    assert not lookups
