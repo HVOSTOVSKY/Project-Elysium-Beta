@@ -145,11 +145,13 @@ component AceAiPanel inherits Rectangle {
             Text { text: root.kind == "caption" ? "Элиза · продюсер стиля" : "Элиза · автор и редактор текста"; color: Theme.ink; font-size: 12.5px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
             IconBtn { width: 26px; height: 26px; d: "M6 6l12 12M18 6L6 18"; clicked => { root.close(); } }
         }
-        ImField {
+        ImText {
+            height: 92px;
+            submit-on-enter: true;
             value: root.ask;
             hint: root.kind == "caption" ? "Что изменить: «больше баса», «сделай мягче»…" : "О чём песня, настроение, припев или правки…";
             edit(t) => { root.ask = t; }
-            commit(t) => { root.act("prompt_" + root.kind + "_rework", t); }
+            commit(t) => { if !root.busy { root.act("prompt_" + root.kind + "_rework", t); } }
         }
         HorizontalLayout {
             spacing: 6px;

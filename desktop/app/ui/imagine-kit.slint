@@ -14,18 +14,32 @@ export component ImField inherits Rectangle {
     border-color: inp.has-focus ? Theme.accent.with-alpha(0.7) : (fta.has-hover ? Theme.line-2 : Theme.line);
     changed value => { if !inp.has-focus { inp.text = root.value; } }
     fta := TouchArea { mouse-cursor: MouseCursor.text; clicked => { inp.focus(); } }
-    inp := TextInput {
+    Rectangle {
         x: 11px;
-        width: parent.width - 22px - (root.suffix != "" ? 26px : 0px);
+        width: max(1px, parent.width - 22px - (root.suffix != "" ? 26px : 0px));
         height: parent.height;
-        text: root.value;
-        color: Theme.ink;
-        font-size: 13px;
-        vertical-alignment: center;
-        single-line: true;
-        selection-background-color: Theme.accent.with-alpha(0.35);
-        edited => { root.edit(self.text); }
-        accepted => { root.commit(self.text); }
+        clip: true;
+        inp := TextInput {
+            property <length> offset;
+            x: clamp(self.offset, parent.width - self.width - self.text-cursor-width, 0px);
+            width: max(parent.width - self.text-cursor-width, self.preferred-width);
+            cursor-position-changed(pos) => {
+                if pos.x + self.x < 2px {
+                    self.offset = 2px - pos.x;
+                } else if pos.x + self.x > parent.width - self.text-cursor-width - 2px {
+                    self.offset = parent.width - self.text-cursor-width - 2px - pos.x;
+                }
+            }
+            height: parent.height;
+            text: root.value;
+            color: Theme.ink;
+            font-size: 13px;
+            vertical-alignment: center;
+            single-line: true;
+            selection-background-color: Theme.accent.with-alpha(0.35);
+            edited => { root.edit(self.text); }
+            accepted => { root.commit(self.text); }
+        }
     }
     if root.suffix != "": Text {
         x: parent.width - 32px; width: 24px; height: parent.height;
@@ -39,6 +53,8 @@ export component ImField inherits Rectangle {
 
 export component ImText inherits Rectangle {
     in property <bool> blocked: false;
+    in property <bool> submit-on-enter;
+    callback commit(string);
     in property <string> value;
     in property <string> hint;
     in property <int> stamp;            // Changed when new text arrives
@@ -49,18 +65,51 @@ export component ImText inherits Rectangle {
     border-width: 1px;
     border-color: ti.has-focus ? Theme.accent.with-alpha(0.7) : Theme.line;
     clip: true;
-    changed stamp => { ti.text = root.value; }
+    changed value => {
+        if root.submit-on-enter && !ti.has-focus && root.value != ti.text {
+            ti.text = root.value;
+            fl.content-y = 0px;
+        }
+    }
+    changed stamp => {
+        ti.text = root.value;
+        fl.content-y = 0px;
+    }
     TouchArea { mouse-cursor: MouseCursor.text; clicked => { ti.focus(); } }
     fl := Flickable {
         mouse-drag-pan-enabled: false;
         x: 12px; y: 10px;
         width: parent.width - 24px;
         height: parent.height - 10px - root.pad-bottom;
+        content-width: self.width;
         content-height: max(self.height, ti.preferred-height + 6px);
+        changed content-height => {
+            self.content-y = clamp(self.content-y, self.height - self.content-height, 0px);
+        }
         ti := TextInput {
             read-only: root.blocked;
-            key-pressed(e) => { if e.modifiers.control { if e.text == "м" || e.text == "М" { self.paste(); return accept; } if e.text == "с" || e.text == "С" { self.copy(); return accept; } if e.text == "ф" || e.text == "Ф" { self.select-all(); return accept; } } reject }
-            width: parent.width;
+            key-pressed(e) => {
+                if root.submit-on-enter && !root.blocked && e.text == Key.Return && !e.modifiers.shift {
+                    root.commit(self.text);
+                    return accept;
+                }
+                if e.modifiers.control {
+                    if !root.blocked && (e.text == "м" || e.text == "М") { self.paste(); return accept; }
+                    if e.text == "с" || e.text == "С" { self.copy(); return accept; }
+                    if !root.blocked && (e.text == "ч" || e.text == "Ч") { self.cut(); return accept; }
+                    if e.text == "ф" || e.text == "Ф" { self.select-all(); return accept; }
+                }
+                reject
+            }
+            cursor-position-changed(pos) => {
+                if pos.y + fl.content-y < 0px {
+                    fl.content-y = -pos.y;
+                } else if pos.y + fl.content-y > fl.height - 20px {
+                    fl.content-y = min(0px, fl.height - 20px - pos.y);
+                }
+            }
+            width: fl.width;
+            height: self.preferred-height;
             text: root.value;
             single-line: false;
             wrap: word-wrap;
@@ -69,6 +118,14 @@ export component ImText inherits Rectangle {
             selection-background-color: Theme.accent.with-alpha(0.35);
             edited => { root.edit(self.text); }
         }
+    }
+    if fl.content-height > fl.height: Rectangle {
+        x: parent.width - 7px;
+        width: 3px;
+        height: min(fl.height, max(12px, fl.height * (fl.height / fl.content-height)));
+        y: fl.y + (fl.height - self.height) * clamp(-fl.content-y / max(1px, fl.content-height - fl.height), 0, 1);
+        border-radius: 1.5px;
+        background: Theme.accent.with-alpha(0.6);
     }
     if ti.text == "" && !ti.has-focus: Text { x: 12px; y: 10px; width: parent.width - 24px; text: root.hint; color: Theme.faint; font-size: 12.5px; wrap: word-wrap; }
 }

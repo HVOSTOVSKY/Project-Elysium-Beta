@@ -224,6 +224,14 @@ class WorkshopMixin(WorkshopActions):
         plug = getattr(entry, "instance", None) if entry else None
         if plug is None or not hasattr(plug, "imagine_api"):
             return {"error": "плагин картинок не загружен"}
+        action = data.get("action")
+        if action in ("assist_start", "assist_status"):
+            # Only this authenticated workstation route owns the desktop namespace.
+            fields = ("job",) if action == "assist_status" else (
+                "job", "ask", "prompt", "negative", "model", "loras",
+            )
+            data = {"action": action, "_actor": "desktop",
+                    **{key: data[key] for key in fields if key in data}}
         return plug.imagine_api(data)
 
     def _vision(self) -> bool:

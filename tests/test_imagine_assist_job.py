@@ -135,3 +135,52 @@ def test_prompt_status_forwards_only_the_authenticated_ticket():
         send(web, op="unknown")
     with pytest.raises(PermissionError):
         send(web, owner=False, op="unknown")
+
+
+def test_desktop_prompt_job_is_separate_from_telegram(monkeypatch):
+    from types import SimpleNamespace as NS
+
+    from modules.communications.local_web.workshop import WorkshopMixin
+
+    gate = threading.Event()
+    entered = threading.Event()
+    calls = []
+
+    def wait(task):
+        calls.append(task)
+        entered.set()
+        if not gate.wait(5):
+            raise ValueError("blocked")
+        return {"prompt": task["ask"], "negative": "noise"}
+
+    web, studio = fixture_web(monkeypatch, wait)
+    desktop = WorkshopMixin()
+    desktop.app = NS(registry=NS(plugins={"imagegen": NS(instance=studio)}))
+    ticket = "a" * 32
+    actor = web._scope_of({"user": {"id": 72}})
+    data = dict(action="assist_start", job=ticket, ask="Идея", prompt="sea",
+                model="M", loras="ink", _actor=actor, _scope="fake")
+    status = dict(action="assist_status", job=ticket)
+    try:
+        assert desktop.imagine_api(data) == {"job": ticket}
+        assert entered.wait(2)
+        assert desktop.imagine_api(status) == {"state": "running"}
+        assert desktop.imagine_api(data) == {"job": ticket}
+        assert len(calls) == 1 and not calls[0].get("_scope")
+        assert calls[0]["model"] == "M" and calls[0]["loras"] == "ink"
+        assert calls[0]["prompt"] == "sea"
+        assert "error" in desktop.imagine_api(dict(data, job="b" * 32))
+        assert send(web, op="status") == {"state": "missing"}
+        assert send(web, ask="Telegram") == {"job": ticket}
+    finally:
+        gate.set()
+
+    assert result(web)["prompt"] == "Telegram"
+    until = time.monotonic() + 3
+    while time.monotonic() < until and desktop.imagine_api(status)["state"] == "running":
+        time.sleep(0.01)
+    assert desktop.imagine_api(dict(status, _actor=actor)) == {
+        "state": "done", "prompt": "Идея", "negative": "noise",
+    }
+    studio.teardown()
+    assert desktop.imagine_api(status) == {"state": "missing"}

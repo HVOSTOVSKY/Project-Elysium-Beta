@@ -11,6 +11,8 @@ use slint::{ComponentHandle, Model, Rgba8Pixel, SharedPixelBuffer};
 use crate::daemon::Client;
 use crate::{AppWindow, ImLora, ImModel, ImTech, ImThumb, imagine_civitai, model, s};
 
+#[path = "imagine_assist.rs"]
+mod assist_job;
 #[path = "imagine_bundles.rs"]
 mod bundles;
 #[path = "imagine_comics.rs"]
@@ -148,7 +150,10 @@ fn act(app: &AppWindow, client: &Client, st: &Rc<RefCell<State>>, what: &str, ar
         }
         "prompt" => st.borrow_mut().prompt = arg.to_string(),
         "negative" => st.borrow_mut().negative = arg.to_string(),
-        "ask" => st.borrow_mut().ask = arg.to_string(),
+        "ask" => {
+            st.borrow_mut().ask = arg.to_string();
+            app.set_im_ask(s(arg));
+        }
         "width" => {
             st.borrow_mut().width = digits(arg);
             show_form(app, &st.borrow());
@@ -949,16 +954,20 @@ fn assist(app: &AppWindow, client: &Client, st: &Rc<RefCell<State>>, how: &str) 
         app.set_im_status(s("Напиши Элизе пожелание в поле под «AI» — что рисовать."));
         return;
     }
-    let body = json!({"action": "assist", "ask": ask, "model": b.model,
+    let body = json!({"ask": ask, "model": b.model,
                       "loras": bundles::lora_spec(&b),
                       "prompt": if rework { b.prompt.clone() } else { String::new() }});
     drop(b);
     app.set_im_ai_busy(true);
-    app.set_im_status(s("Элиза пишет промпт под эту модель… (минута-две)"));
+    app.set_im_status(s("Элиза готовит промпт в фоне. Можно продолжать работу."));
     let weak = app.as_weak();
     let client = client.clone();
     std::thread::spawn(move || {
-        let got = client.post_slow("/api/imagine", body);
+        let got = assist_job::run(
+            body,
+            |data| client.post("/api/imagine", data),
+            std::thread::sleep,
+        );
         let _ = weak.upgrade_in_event_loop(move |app| {
             app.set_im_ai_busy(false);
             match got {
