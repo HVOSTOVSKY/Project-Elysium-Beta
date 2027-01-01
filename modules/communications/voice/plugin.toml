@@ -1,5 +1,5 @@
 name = "voice"
 version = "0.1.0"
 description = "Check grammatical gender in Eliza's Russian replies"
-provides = ["hook:turn.end", "tool:check_voice"]
+provides = ["hook:turn.finishing", "tool:check_voice"]
 enabled = true

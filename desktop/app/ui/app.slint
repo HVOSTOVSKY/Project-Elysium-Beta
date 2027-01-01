@@ -81,16 +81,15 @@ component Page inherits Rectangle {
     in property <int> index;
     in property <int> page;
     property <bool> shown: index == page;
-    property <length> away: (index > page ? 1 : -1) * 36px;
+    property <length> away: (index > page ? 1 : -1) * 10px;
     opacity: shown ? 1 : 0;
-    visible: self.opacity > 0.005;
-    animate opacity { duration: 340ms; easing: ease-out; }
+    visible: shown;
+    animate opacity { duration: Theme.fast; easing: ease-out; }
     inner := Rectangle {
         y: root.shown ? 0 : root.away;
         width: parent.width;
         height: parent.height;
-        transform-scale: root.shown ? 1 : 0.985;
-        animate y, transform-scale { duration: 560ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+        animate y { duration: Theme.base; easing: cubic-bezier(0.16, 1, 0.3, 1); }
         @children
     }
 }
@@ -167,6 +166,7 @@ export component AppWindow inherits Window {
     in property <string> im-model-sub;
     in property <string> im-size-mode;
     in property <string> im-size-label;
+    in property <string> im-example-label;
     in property <[ImThumb]> im-photos;
     in property <image> im-ref-img;
     in property <bool> im-ai-busy;
@@ -556,7 +556,7 @@ export component AppWindow inherits Window {
     callback garden-pick(int);
     callback garden-play();
     callback garden-recall();
-    in property <string> toast;
+    in-out property <string> toast;
     in property <bool> toast-bad;
     in property <[Attach]> attachments;
     in property <int> voice-state;
@@ -1223,6 +1223,7 @@ export component AppWindow inherits Window {
                         model-sub: root.im-model-sub;
                         size-mode: root.im-size-mode;
                         size-label: root.im-size-label;
+                        example-label: root.im-example-label;
                         photos: root.im-photos;
                         ref-img: root.im-ref-img;
                         ai-busy: root.im-ai-busy;
@@ -1601,8 +1602,8 @@ export component AppWindow inherits Window {
                 }
             }
             if Tip.text != "": Rectangle {
-                x: min(Tip.x, parent.width - self.width - 12px);
-                y: Tip.y + self.height > parent.height - 8px ? Tip.y - self.height - 44px : Tip.y;
+                x: clamp(Tip.x, 10px, parent.width - self.width - 12px);
+                y: max(8px, Tip.y + self.height > parent.height - 8px ? Tip.y - self.height - 44px : Tip.y);
                 width: min(340px, tip-text.preferred-width + 24px);
                 height: tip-text.preferred-height + 16px;
                 border-radius: 10px;
@@ -1639,10 +1640,14 @@ export component AppWindow inherits Window {
             }
             PetalRain { width: parent.width; height: parent.height; seq: root.petals; }
             if root.toast != "": Rectangle {
-                property <float> t: 0;
+                property <bool> entered;
+                init => { self.entered = true; }
+                opacity: entered ? 1 : 0;
+                animate opacity { duration: Theme.fast; }
                 x: (parent.width - self.width) / 2;
-                y: parent.height - self.height - 26px;
-                width: min(parent.width - 160px, tt.preferred-width + 44px);
+                y: parent.height - self.height - (entered ? 26px : 18px);
+                animate y { duration: Theme.base; easing: ease-out; }
+                width: min(parent.width - 160px, tt.preferred-width + 62px);
                 height: tt.preferred-height + 22px;
                 border-radius: 16px;
                 background: root.toast-bad ? Theme.danger-bg : Theme.panel-solid;
@@ -1652,14 +1657,19 @@ export component AppWindow inherits Window {
                 drop-shadow-color: #00000080;
                 tt := Text {
                     x: 22px;
-                    width: parent.width - 44px;
+                    width: parent.width - 62px;
                     text: root.toast;
                     wrap: word-wrap;
                     font-size: 13.5px;
                     color: root.toast-bad ? Theme.danger-ink : Theme.ink;
                     vertical-alignment: center;
                 }
-                TouchArea { mouse-cursor: pointer; }
+                Icon {
+                    x: parent.width - 29px; y: (parent.height - self.height) / 2;
+                    width: 16px; height: 16px; d: "M6 6l12 12M18 6L6 18";
+                    tint: root.toast-bad ? Theme.danger-ink : Theme.dim;
+                }
+                TouchArea { mouse-cursor: pointer; clicked => { root.toast = ""; } }
             }
             if root.splash: Splash {
                 width: parent.width;

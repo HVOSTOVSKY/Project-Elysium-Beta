@@ -1,5 +1,5 @@
 import { ConsoleTheme as Theme } from "theme.slint";
-import { Icon } from "widgets.slint";
+import { ActionKeys, Icon } from "widgets.slint";
 import { DawHint } from "daw.slint";
 
 export component StudioGlyph inherits Icon {
@@ -26,16 +26,22 @@ export component StudioKey inherits Rectangle {
     in property <string> hint;
     in property <bool> active;
     in property <color> tint: Theme.accent;
+    accessible-action-default => { root.pressed(); }
+    forward-focus: keys;
+    keys := ActionKeys {
+        space-key: false;
+        invoke => { root.pressed(); }
+    }
     callback pressed;
     width: 34px;
     height: 30px;
     border-radius: 6px;
-    border-width: 1px;
+    border-width: keys.has-focus ? 2px : 1px;
     background: root.active ? root.tint.with-alpha(0.22) : (touch.has-hover ? #313247 : #1b1c2b);
-    border-color: root.active ? root.tint.with-alpha(0.76) : (touch.has-hover ? #bdb8e446 : #ffffff13);
+    border-color: keys.has-focus ? Theme.ink : root.active ? root.tint.with-alpha(0.76) : (touch.has-hover ? #bdb8e446 : #ffffff13);
     accessible-role: button;
     accessible-label: root.hint;
-    accessible-action-default => { root.pressed(); }
+    animate background, border-color { duration: Theme.fast; }
     StudioGlyph {
         symbol: root.symbol;
         width: 18px; height: 18px;

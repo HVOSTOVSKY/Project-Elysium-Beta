@@ -594,6 +594,10 @@ fn tab_closet(st: &Value) -> Vec<SheetRow> {
     if w.is_null() {
         return vec![sub(tr("gm_sheet_pick"))];
     }
+    let offered = |op: &str| match w.get("operations") {
+        None => true, // Legacy server.
+        Some(ops) => ops.as_array().is_some_and(|items| items.iter().any(|key| key == op)),
+    };
     let labels = &w["labels"];
     let label = |key: &str| labels[key].as_str().unwrap_or_default();
     let categories = &labels["categories"];
@@ -685,8 +689,8 @@ fn tab_closet(st: &Value) -> Vec<SheetRow> {
                     false,
                 ));
             }
-            if !on {
-                let op = if stored { "pack" } else { "store" };
+            let op = if stored { "pack" } else { "store" };
+            if !on && plan == 0 && offered(op) {
                 buttons.push(tile(
                     "",
                     label(op),
@@ -775,6 +779,7 @@ fn tab_closet(st: &Value) -> Vec<SheetRow> {
     } else if !counts.is_empty() {
         out.push(sub(label("choose")));
     }
+    let can = |op: &str| edit && plan == 0 && offered(op);
     let outfits = w["looks"]["items"]
         .as_array()
         .map(Vec::as_slice)
@@ -783,7 +788,7 @@ fn tab_closet(st: &Value) -> Vec<SheetRow> {
     for outfit in outfits {
         let name = txt(&outfit["name"]);
         let current = w["looks"]["current"] == name;
-        let can_wear = edit && !current && outfit["available"] == true;
+        let can_wear = can("wear") && !current && outfit["available"] == true;
         let mut r = item(
             if current {
                 format!("✓ {name}")
@@ -791,8 +796,8 @@ fn tab_closet(st: &Value) -> Vec<SheetRow> {
                 name.clone()
             },
             if can_wear { label("wear") } else { "" },
-            "actjson",
-            json!({"action":"wardrobe","op":"wear","value":name}).to_string(),
+            if can_wear { "actjson" } else { "" },
+            if can_wear { json!({"action":"wardrobe","op":"wear","value":name}).to_string() } else { String::new() },
         );
         r.text = s(outfit["items"]
             .as_array()
@@ -802,7 +807,7 @@ fn tab_closet(st: &Value) -> Vec<SheetRow> {
             .collect::<Vec<_>>()
             .join(", "));
         looks.push(r);
-        if edit {
+        if can("delete") {
             looks.push(tiles(
                 "btnrow",
                 vec![tile(
@@ -819,10 +824,10 @@ fn tab_closet(st: &Value) -> Vec<SheetRow> {
     if outfits.is_empty() {
         looks.push(sub(label("empty")));
     }
-    if edit && w["can_save"] == true {
+    if can("save") && w["can_save"] == true {
         looks.push(input(label("prompt"), label("save"), "save_look", "name"));
     }
-    if edit && w["can_seed"] == true {
+    if can("seed") && w["can_seed"] == true {
         looks.push(tiles(
             "btnrow",
             vec![tile(
@@ -2281,6 +2286,28 @@ mod campaign_panels {
         assert_eq!(find(tab_closet(&st), "Dress for summer"), Some(json!({"action":"wardrobe","op":"weather_wear"})));
         st["combat"] = json!(true);
         assert!(find(tab_closet(&st), "Dress for summer").is_none());
+    }
+
+    #[test]
+    fn closet_only_offers_available_operations_to_the_current_hero() {
+        let mut state = json!({"hero":{"hp":7,"wardrobe":{
+            "near":true,"labels":{"save":"Save now","delete":"Forget","wear":"Wear it"},
+            "can_save":true,"looks":{"items":[{"name":"Blue","available":true}]},
+            "operations":["wear"]
+        }}});
+        let expand = !is_open("closet.looks");
+        if expand { toggle("closet.looks"); }
+        let rows = tab_closet(&state);
+        state["hero"]["wardrobe"]["operations"] = json!([]);
+        let restricted = tab_closet(&state);
+        state["hero"]["wardrobe"].as_object_mut().unwrap().remove("operations");
+        let legacy = tab_closet(&state);
+        if expand { toggle("closet.looks"); }
+        assert!(rows.iter().any(|r| r.value == "Wear it"));
+        assert!(!rows.iter().any(|r| r.arg == "save_look|name"));
+        assert!(!rows.iter().flat_map(|r| r.tiles.iter()).any(|t| t.title == "Forget"));
+        assert!(!restricted.iter().any(|r| r.value == "Wear it"));
+        assert!(legacy.iter().any(|r| r.action == "edittext" && r.arg == "save_look|name"));
     }
 
     #[test]

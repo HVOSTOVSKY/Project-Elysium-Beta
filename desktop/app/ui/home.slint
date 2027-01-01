@@ -172,7 +172,7 @@ export component Gauge inherits Rectangle {
     in property <float> pct;
     in property <bool> available: true;
     property <float> shown: clamp(pct, 0, 1);
-    animate shown { duration: 1100ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+    animate shown { duration: Theme.slow; easing: cubic-bezier(0.16, 1, 0.3, 1); }
     property <angle> a: clamp(shown, 0.001, 0.999) * 360deg;
     width: 92px;
     height: 92px;
@@ -189,8 +189,8 @@ export component Gauge inherits Rectangle {
     Path {
         width: parent.width;
         height: parent.height;
-        viewbox-width: 92;
-        viewbox-height: 92;
+        // Coordinates already follow the centre of the 8px track. Fitting would inset the arc again.
+        fit: preserve;
         visible: root.available && root.pct > 0;
         stroke: root.shown > 0.85 ? Theme.red : @linear-gradient(90deg, Theme.accent 0%, Theme.rose 100%);
         stroke-width: 8px;
@@ -231,7 +231,7 @@ export component Home inherits Rectangle {
     out property <length> halo-y: halo.absolute-position.y + halo.height / 2;
 
     property <float> turns-shown: info.turns;
-    animate turns-shown { duration: 1200ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+    animate turns-shown { duration: Theme.slow; easing: cubic-bezier(0.16, 1, 0.3, 1); }
     property <bool> spark-in;
     init => { self.spark-in = true; }
 
@@ -406,7 +406,7 @@ export component Home inherits Rectangle {
                                 y: parent.height - parent.ph;
                                 height: parent.ph;
                                 width: root.spark-in && root.info.spark-line != "" ? parent.width : 0px;
-                                animate width { duration: 1400ms; delay: 300ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+                                animate width { duration: Theme.slow; delay: Theme.calm ? 0ms : 80ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
                                 clip: true;
                                 Path {
                                     x: 0;
@@ -441,7 +441,7 @@ export component Home inherits Rectangle {
                                 drop-shadow-blur: 10px;
                                 drop-shadow-color: Theme.rose;
                                 opacity: root.spark-in ? 1 : 0;
-                                animate opacity { duration: 400ms; delay: 1500ms; }
+                                animate opacity { duration: Theme.base; delay: Theme.calm ? 0ms : 240ms; }
                             }
                         }
                         Text { text: root.info.median; font-size: 12px; color: Theme.faint; }
@@ -506,7 +506,7 @@ export component Home inherits Rectangle {
                                     opacity: !root.blur || th-ta.has-hover ? 1 : 0;
                                     transform-scale: th-ta.has-hover ? 1.06 : 1;
                                     animate opacity { duration: Theme.base; }
-                                    animate transform-scale { duration: 600ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+                                    animate transform-scale { duration: Theme.slow; easing: cubic-bezier(0.16, 1, 0.3, 1); }
                                 }
                                 th-ta := TouchArea {
                                     mouse-cursor: pointer;

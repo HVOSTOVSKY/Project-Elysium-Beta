@@ -3,8 +3,9 @@ from __future__ import annotations
 
 import time
 
-from ely.core.store import MESSAGE_SCOPE_SQL
-from ely.core.temporal import date_label
+from ely.core.panel_history import visible_text
+from ely.core.store import GAME_MARK, MESSAGE_SCOPE_SQL
+from ely.core.temporal import asks_about_contact, date_label
 
 from .core import SHARED_SCOPE, normalize_name
 
@@ -48,21 +49,33 @@ def graph_hop(seeds: list[int], *, core, limit: int = 6,
                 return edges
     return edges
 
-RECENT_QUESTION = ("последний раз", "последней реплики", "последнего сообщения",
-                   "сколько прошло", "как давно", "недавно говорили")
+RECENT_QUESTION = ("последней реплики", "последнего сообщения", "недавно говорили",
+                   "о чём мы", "о чем мы", "на чём остановились", "на чем остановились")
 
 def recent_lines(query: str, db, scope: str, limit: int = 6) -> str:
     """Retrieve recent turns for questions about the conversation itself."""
-    if not any(mark in (query or "").lower() for mark in RECENT_QUESTION):
+    if limit <= 0 or not (asks_about_contact(query or "") or
+                          any(mark in (query or "").lower() for mark in RECENT_QUESTION)):
         return ""
     rows = db.execute(
-        "SELECT role, content, ts FROM messages m JOIN sessions s ON s.id=m.session_id "
+        "SELECT m.role, m.content, m.ts, m.payload FROM messages m JOIN sessions s ON s.id=m.session_id "
         f"WHERE {MESSAGE_SCOPE_SQL}=? AND m.role IN ('user','assistant') "
+        "AND instr(m.session_id, ?) = 0 "
         "AND m.content NOT LIKE '[Служебно%' AND m.content NOT LIKE '[%ответа не было]' "
-        "ORDER BY m.id DESC LIMIT ?", (scope, limit)).fetchall()
-    lines = [f"  [{date_label(row[2])}; {row[0]}] {str(row[1])[:260]}"
-             for row in reversed(rows)]
-    return "Последние реплики:\n" + "\n".join(lines) if lines else ""
+        "ORDER BY m.ts DESC, m.id DESC LIMIT ?", (scope, GAME_MARK, max(80, limit))).fetchall()
+    lines = []
+    now = time.time()
+    first = True
+    for role, content, stamp, raw in rows:
+        if text := visible_text(role, content, raw):
+            if first and role == "user" and stamp and 0 <= now - stamp < 900 and asks_about_contact(text):
+                first = False
+                continue
+            first = False
+            lines.append(f"  [{date_label(stamp, now)}; {role}] {text[:260]}")
+            if len(lines) >= limit:
+                break
+    return "Последние реплики:\n" + "\n".join(reversed(lines)) if lines else ""
 
 def temporal_lines(query: str, seeds: list[int], *, core,
                    limit: int = 6) -> list[str]:

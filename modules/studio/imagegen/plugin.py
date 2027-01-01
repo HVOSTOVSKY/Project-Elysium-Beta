@@ -953,6 +953,8 @@ class ImagegenPlugin(SelectionMixin, CatalogMixin):
             # Zero selects automatic tuning. Positive values are explicit overrides.
             request.ddrk_profile, request.sampler_engine = ddrk_profile, "ddrk"
             request.steps, request.cfg = steps, cfg
+            if ddrk_profile == "auto":
+                request.auto_hint = self.registry.auto_hint(request.model_path)
             request.character = "neutral"
             request.cache_text = scope == STUDIO_SCOPE
         models = self._models_service()

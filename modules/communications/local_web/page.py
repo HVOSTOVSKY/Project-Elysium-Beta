@@ -94,7 +94,10 @@ main{padding:8px 22px 40px}
 .bubble.her .text a{color:var(--teal)}
 .bubble.her .text code{font-family:var(--mono); font-size:13.5px; background:var(--panel-2); padding:1px 5px; border-radius:5px}
 .bubble.her .text blockquote{margin:0 0 12px; padding:2px 14px; border-left:3px solid var(--line-2); color:var(--dim)}
-.bubble.her .text table{border-collapse:collapse; margin:0 0 12px; font-size:14px}
+.table-scroll{overflow-x:auto; max-width:100%; margin:0 0 12px; overscroll-behavior-x:contain;
+  scrollbar-color:var(--faint) var(--panel); scrollbar-width:thin}
+.bubble.her .text table{border-collapse:collapse; font-size:14px}
+.table-scroll :is(th,td){min-width:7rem; max-width:24rem; text-align:start; vertical-align:top}
 .bubble.her .text th,.bubble.her .text td{border:1px solid var(--line); padding:5px 9px}
 .bubble.her .text th{background:var(--panel-2)}
 .bubble .meta{color:var(--faint); font-size:12px; margin-top:6px}
@@ -118,7 +121,8 @@ main{padding:8px 22px 40px}
 .dock > *{pointer-events:auto}
 .composer{position:relative; background:var(--panel-solid); border:1px solid var(--line-2);
   border-radius:20px; padding:12px 14px 10px}
-.composer:focus-within{border-color:var(--blush)}
+.composer{box-shadow:0 8px 32px #09051938; transition:border-color .16s,box-shadow .16s}
+.composer:focus-within{border-color:var(--blush); box-shadow:0 0 0 3px #c9a7ff18,0 8px 32px #09051966}
 :focus-visible{outline:2px solid var(--blush); outline-offset:2px}
 .sr-only{position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden;
   clip:rect(0,0,0,0); white-space:nowrap; border:0}
@@ -167,7 +171,33 @@ button:focus-visible,.composer .hint button:focus-visible,.chips button:focus-vi
   .live b{white-space:normal; line-height:1.2}
   .chat .hero b{font-size:clamp(28px,8vw,36px)}
 }
-@media (prefers-reduced-motion:reduce){.thinking i{animation:none}}
+#liveText,.chips button,.steps-live,.composer .hint,.codecard header span{min-width:0; overflow-wrap:anywhere}
+.codecard header button{flex:none; min-height:32px}
+.codecard header button:focus-visible{outline:2px solid var(--blush); outline-offset:1px}
+.chat .hero{position:relative; isolation:isolate}
+.chat .hero::before{content:""; position:absolute; inset:-100px 0 -80px; z-index:-1; pointer-events:none;
+  background:radial-gradient(ellipse closest-side,rgba(159,110,246,.12),transparent)}
+@supports (background-clip:text){
+  .chat .hero b{background:linear-gradient(118deg,#dbbaff 20%,#f8edff 50%,#ffbed6 82%); background-clip:text; color:transparent}
+}
+.lamp.done{box-shadow:0 0 0 4px #83d6c315}
+.chips button,.composer .hint .link,.composer .go{transition:color .14s,border-color .14s,background-color .14s,box-shadow .14s,transform .14s var(--ease)}
+.composer .go:not(.stop){background:linear-gradient(130deg,#c6abff,#f49ec8)}
+.composer .go:not(.stop):hover{box-shadow:0 0 0 4px #e2baff21}
+@media (prefers-reduced-motion:no-preference){
+  .composer .go:active,.chips button:active{transform:scale(.96)}
+  .chat.empty .hero{animation:arrive .28s var(--ease)}
+  @keyframes arrive{from{opacity:0; transform:translateY(6px)}}
+}
+@media (max-height:480px){
+  .top{position:static; padding-block:6px}
+  .dock{padding-top:14px; margin-top:0; padding-bottom:max(6px,env(safe-area-inset-bottom))}
+  .composer textarea{max-height:26dvh}
+  .composer .shortcut{display:none}
+  .chat.empty .hero{margin-bottom:6px}
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important; transition:none!important}}
+@media (forced-colors:active){.chat .hero b{color:CanvasText}}
 </style>
 </head><body>
 <header class="top">
@@ -186,7 +216,7 @@ const ROLE="__ROLE__", ADMIN=(ROLE==="admin");
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const secs=n=>n==null?"":(n<10?n.toFixed(1):Math.round(n))+"@panel_seconds@";
-const CALM=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const CALM=window.matchMedia("(prefers-reduced-motion: reduce)");
 const VIEWS={}; let view="chat", failT=null;
 async function api(path,body){
   if(browser)return browser.call(path,body);
@@ -269,8 +299,8 @@ function md(src){
       const cells=l=>l.replace(/^\s*\||\|\s*$/g,"").split("|").map(c=>mdInline(c.trim()));
       const head=cells(line); i+=2; const rowsOf=[];
       while(i<lines.length && lines[i].includes("|") && lines[i].trim()) rowsOf.push(cells(lines[i++]));
-      out.push(`<table><tr>${head.map(c=>`<th>${c}</th>`).join("")}</tr>${
-        rowsOf.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join("")}</tr>`).join("")}</table>`);
+      out.push(`<div class="table-scroll" tabindex="0"><table><tr>${head.map(c=>`<th>${c}</th>`).join("")}</tr>${
+        rowsOf.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join("")}</tr>`).join("")}</table></div>`);
       continue;
     }
     const head=line.match(/^#{1,6}\s+(.+)$/);
@@ -355,7 +385,7 @@ function drawChat(){
     go.innerHTML=canStop
       ?'<svg width="14" height="14" viewBox="0 0 14 14"><rect x="2" y="2" width="10" height="10" rx="2" fill="currentColor"/></svg>'
       :'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>'; }
-  window.scrollTo({top:document.body.scrollHeight, behavior:CALM?"auto":"smooth"});
+  window.scrollTo({top:document.body.scrollHeight, behavior:CALM.matches?"auto":"smooth"});
 }
 VIEWS.chat=async()=>{
   $("#view").innerHTML=`<div id="chat" class="chat empty">

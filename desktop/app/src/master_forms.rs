@@ -1436,11 +1436,18 @@ pub fn people(st: &Value) -> Vec<SheetRow> {
             "14.03",
             json!({ "op": "birthday", "name": name, "value": "$v" }),
         ));
-        for key in [
-            "полное_имя", "возраст", "облик", "телосложение", "характер", "профессия",
-            "статус", "манера_речи", "занятие", "любит", "нельзя", "тайна", "заблуждение", "инвентарь",
-        ] {
-            out.push(field(caption(key), txt(&card[key]), "", tmpl(&name, key)));
+        // Respect an explicit empty list. Older servers only sent field labels.
+        let keys = match e["card_fields"].as_array() {
+            Some(keys) => keys.iter().filter_map(Value::as_str).collect::<Vec<_>>(),
+            None => [
+                "полное_имя", "возраст", "облик", "телосложение", "характер", "профессия",
+                "статус", "манера_речи", "занятие", "любит", "нельзя", "тайна", "заблуждение", "инвентарь",
+            ].into_iter().filter(|&k| fields[k].is_string()).collect(),
+        };
+        for key in keys {
+            if let Some(label) = fields[key].as_str().filter(|s| !s.trim().is_empty()) {
+                out.push(field(label, txt(&card[key]), "", tmpl(&name, key)));
+            }
         }
         for key in ["to_contact", "to_hero"] {
             if let Some(label) = fields[key].as_str() {

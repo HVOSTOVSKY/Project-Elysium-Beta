@@ -23,7 +23,7 @@ component RowIcon inherits Rectangle {
     border-width: 1px;
     border-color: Theme.line;
     transform-scale: ta.pressed ? 0.94 : (ta.has-hover ? 1.06 : 1);
-    animate transform-scale { duration: 200ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
+    animate transform-scale { duration: Theme.base; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
     Icon { width: 17px; height: 17px; d: b.icon; tint: ta.has-hover ? Theme.ink : Theme.dim; }
     ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
@@ -57,14 +57,14 @@ component MainStrip inherits Rectangle {
         stroke: Theme.on-accent;
         stroke-width: 1.5px;
         stroke-line-join: round;
-        animate width { duration: 200ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
+        animate width { duration: Theme.base; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
     }
     if b.icon != "M7 4.5v15l12.5-7.5z": Icon {
         width: ta.has-hover ? 26px : 22px;
         height: self.width;
         d: b.icon;
         tint: Theme.on-accent;
-        animate width { duration: 200ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
+        animate width { duration: Theme.base; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
     }
     ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }

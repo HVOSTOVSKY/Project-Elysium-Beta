@@ -1688,6 +1688,9 @@ async function gameView(key="", section=10, hero="", opened=[], reply="", snapsh
     const l=w.labels;
     const canEdit=!s.ended && !s.combat && h.hp>0;
     const canEquip=!s.ended && h.hp>0 && (!s.combat || s.whose_turn===h.name);
+    // Older daemons sent capability booleans only. An empty list explicitly disables editing.
+    const allows=op=>canEdit && (w.operations===undefined ||
+      (Array.isArray(w.operations) && w.operations.includes(op)));
     const update=(op,value)=>act("wardrobe",{op,value});
     const panel=card(body,l.back);
     panel.classList.add("gm-wardrobe");
@@ -1723,7 +1726,7 @@ async function gameView(key="", section=10, hero="", opened=[], reply="", snapsh
         } else text(line,item.name+(worn && item.locked?" · "+l.locked:""));
         if(canEdit && w.near && !worn) {
           const op=stored?"pack":"store";
-          button(line,l[op],()=>update(op,item.name));
+          if(allows(op)) button(line,l[op],()=>update(op,item.name));
         }
         if(source==="carried") handoff(line,item.name,item.name);
         if(item.warning) node(line,"small","gm-season",item.warning);
@@ -1739,7 +1742,7 @@ async function gameView(key="", section=10, hero="", opened=[], reply="", snapsh
     const looks=card(body,l.title);
     if(!w.looks.items.length) {
       text(looks,l.empty);
-      if(canEdit && w.can_seed) button(looks,l.seed,()=>update("seed",""));
+      if(allows("seed") && w.can_seed) button(looks,l.seed,()=>update("seed",""));
     }
     for(const outfit of w.looks.items) {
       const current=outfit.name===w.looks.current;
@@ -1748,12 +1751,12 @@ async function gameView(key="", section=10, hero="", opened=[], reply="", snapsh
       text(block,outfit.items.join(" · "));
       if(!canEdit) continue;
       const controls=row(block);
-      if(!current && outfit.available) button(controls,l.wear,()=>update("wear",outfit.name));
-      button(controls,l.delete,()=>{
+      if(allows("wear") && !current && outfit.available) button(controls,l.wear,()=>update("wear",outfit.name));
+      if(allows("delete")) button(controls,l.delete,()=>{
         if(window.confirm(l.delete+" · "+outfit.name+"?")) return update("delete",outfit.name);
       });
     }
-    if(canEdit && w.can_save) {
+    if(allows("save") && w.can_save) {
       const form=node(looks,"form","gm-look-save");
       const input=node(form,"input","");
       input.placeholder=l.prompt; input.maxLength=40; input.required=true;

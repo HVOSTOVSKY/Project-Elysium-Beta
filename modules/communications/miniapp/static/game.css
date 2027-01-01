@@ -596,3 +596,17 @@ body.hide-top #view .g-tabs { top: 0; }
 .gm-view .gm-contact .gm-btn { margin-left:auto; }
 .gm-view [data-gm-detail="gm-contacts"] .gm-btn { min-height:44px; white-space:normal; overflow-wrap:anywhere; }
 .gm-view [data-gm-detail="gm-contacts"] .gm-btn[hidden] { display:none; }
+
+.g-dock textarea { min-width: 0; min-height: 44px; overflow-wrap: anywhere; }
+.g-ico { width: 44px; height: 44px; }
+#view .g-quick { overscroll-behavior-x: contain; scroll-padding-inline: 8px; }
+.g-dock .g-quick .g-btn { min-height: 44px; }
+.g-ico:focus-visible,.g-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.g-dock .g-compose textarea:focus { border-color: var(--accent); }
+@media (max-height: 480px) {
+  .g-dock textarea { max-height: 25dvh; }
+  body.kb .g-dock { position: static; }
+}
+
+.gm-view .gm-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.gm-view .gm-input { overflow-wrap: anywhere; }

@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 @pytest.mark.parametrize(
-    "case", ["controls", "job", "image", "newer", "denied", "storage", "draw", "edit"]
+    "case", ["controls", "job", "image", "newer", "denied", "storage", "draw", "edit", "sizes"]
 )
 def test_draw_recovery(case):
     if not shutil.which("node"):

@@ -21,6 +21,40 @@ _ASK = re.compile(
 
 _TRAITS = {"навыки", "вкусы", "привычки", "проекты", "взгляды"}
 
+_SHARED_PAST = re.compile(
+    r"\bмы\b[^.!?\n]{0,60}\b(?:говорили|общались|переписывались|разговаривали|"
+    r"обсуждали|познакомились|встречали|праздновали|отмечали|вспоминали)\b", re.I)
+_WHEN = re.compile(
+    r"\b(?:\d{1,2}[:.]\d{1,2}|вчера|позавчера|прошл\w+ (?:год\w*|недел\w*|месяц\w*)|"
+    r"\w+ (?:утра|вечера|ночи)|\w+ (?:дн\w*|час\w*|недел\w*) назад)\b", re.I)
+
+
+def recollection_error(store, scope: str, text: str) -> str:
+    """Require a human source for a dated claim about a shared conversation."""
+    from ely.core.panel_history import visible_text
+    from ely.core.panel_session import history_rows
+    from ely.core.personal import personal_text
+    from ely.core.scope import current_session
+    from ely.core.store import is_game_session
+
+    session = current_session()
+    if not session or is_game_session(session) or not _SHARED_PAST.search(text):
+        return ""
+    if re.search(r"\b\d{1,2}:[xх?]{1,2}", text, re.I):
+        return "ОТМЕНЕНО: вымышленное время. Оставь только подтверждённый факт."
+    claims = [s for s in re.split(r"(?<=[.!?])\s+|\n", text)
+              if _SHARED_PAST.search(s) and _WHEN.search(s)]
+    if not claims:
+        return ""
+    rows = history_rows(store, session, "web:local" if session == "web-local" else scope, scope, 80)
+    sources = [personal_text(visible_text(role, body, payload)) for role, body, payload, _ in rows
+               if role == "user" and "?" not in (body or "")]
+    for claim in claims:
+        if not any(speaker(claim, "[user] " + body) == "user" for body in sources):
+            return ("ОТМЕНЕНО: у даты общей беседы нет подтверждения в словах человека. "
+                    "Сохрани только то, что он сообщил, без догадок.")
+    return ""
+
 def clean_talk(talk: str) -> str:
     """Strip internal annotations from the conversation before the model can quote them."""
     return _INJECTED.sub("", str(talk or ""))

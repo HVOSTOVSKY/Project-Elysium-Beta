@@ -202,15 +202,25 @@ class StudioMixin(ShopMixin, Plugin):
                     "size_gb": e.size_gb, "steps": e.steps, "cfg": e.cfg, "sampler": e.sampler,
                     "sizes": e.sizes, "triggers": e.triggers[:6], "model_id": e.model_id,
                     "version": e.version, "about": e.about[:200], "tool": e.is_tool()}
+        def model_row(e) -> dict:
+            from .choose import _best_size
+
+            auto = list(_best_size(e))
+            example = list(e.sizes[0]) if e.sizes else None
+            if example == auto or (example and (
+                    len(example) != 2 or self._check_numbers(*example, 0, 0))):
+                example = None
+            return {**row(e), "auto_size": auto, "example_size": example}
+
         scope = self._guest_scope(data)
         if scope:
 
             allow = self._allow_in(scope)
-            return {"models": [row(e) for e in self.registry.models() if allow or not e.nsfw],
+            return {"models": [model_row(e) for e in self.registry.models() if allow or not e.nsfw],
                     "loras": [row(e) for e in self.registry.loras(allow_nsfw=allow)],
                     "menu": "", "comfy": {"present": False, "alive": False}}
         bundles = self._bundle_store() if current_role() == "admin" else None
-        return {"models": [row(e) for e in self.registry.models()],
+        return {"models": [model_row(e) for e in self.registry.models()],
                 "loras": [row(e) for e in self.registry.loras()],
                 "menu": self._setting("draw_model", ""),
                 "bundles": bundles.state() if bundles else {},

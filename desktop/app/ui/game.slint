@@ -1,6 +1,6 @@
 import { UiLang } from "language.slint";
 import { Theme } from "theme.slint";
-import { Tile, Label, Button, Icon, TextArea, Tip, ScrollFade } from "widgets.slint";
+import { ActionKeys, Tile, Label, Button, Icon, TextArea, Tip, ScrollFade } from "widgets.slint";
 import { Markdown, MdBlock } from "chat.slint";
 import { CodeEditor, CodeTools } from "code-editor.slint";
 
@@ -86,19 +86,26 @@ export struct QuickAction {
 component Choice inherits Rectangle {
     in property <string> text;
     in property <int> index;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    forward-focus: keys;
+    keys := ActionKeys {
+        invoke => { root.clicked(); }
+    }
     callback clicked;
     property <bool> shown;
     init => { self.shown = true; }
     opacity: shown ? 1 : 0;
-    animate opacity { duration: 420ms; delay: index * 90ms; easing: ease-out; }
+    animate opacity { duration: Theme.base; delay: Theme.calm ? 0ms : min(index, 4) * 35ms; easing: ease-out; }
     min-height: row.preferred-height;
     border-radius: 16px;
     background: ta.has-hover ? Theme.accent.with-alpha(0.14) : Theme.panel;
-    border-width: 1px;
-    border-color: ta.has-hover ? Theme.accent.with-alpha(0.55) : Theme.line;
-    transform-scale: ta.pressed ? 0.985 : 1;
+    border-width: keys.has-focus ? 2px : 1px;
+    border-color: keys.has-focus ? Theme.ink : ta.has-hover ? Theme.accent.with-alpha(0.55) : Theme.line;
+    transform-scale: !Theme.calm && ta.pressed ? 0.99 : 1;
     animate background, border-color { duration: Theme.fast; }
-    animate transform-scale { duration: 200ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
+    animate transform-scale { duration: Theme.base; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
@@ -174,7 +181,7 @@ component Slider inherits Rectangle {
         drop-shadow-blur: 8px;
         drop-shadow-color: Theme.accent;
         transform-scale: sta.pressed || sta.has-hover ? 1.2 : 1;
-        animate transform-scale { duration: 160ms; }
+        animate transform-scale { duration: Theme.fast; }
     }
     sta := TouchArea {
         mouse-cursor: pointer;
@@ -511,7 +518,7 @@ export component SheetLine inherits VerticalLayout {
                 color: Theme.faint;
                 vertical-alignment: center;
                 transform-rotation: root.entry.num > 0.5 ? 90deg : 0deg;
-                animate transform-rotation { duration: 220ms; easing: ease-out; }
+                animate transform-rotation { duration: Theme.base; easing: ease-out; }
             }
             Text { text: root.entry.label; font-family: Theme.head-font; font-size: 16px; font-weight: 600; color: Theme.ink; vertical-alignment: center; horizontal-stretch: 1; }
             if root.entry.value != "": Text { text: root.entry.value; font-size: 11.5px; color: Theme.faint; vertical-alignment: center; }
@@ -545,33 +552,65 @@ export component SheetLine inherits VerticalLayout {
         }
         Text { text: round(sl.shown); font-size: 12px; color: Theme.ink; width: 40px; horizontal-alignment: right; vertical-alignment: center; }
     }
-    if root.entry.kind == "field": HorizontalLayout {
-        spacing: 8px;
-        height: 34px;
-        Text { text: root.entry.label; font-size: 12.5px; color: Theme.faint; width: 150px; vertical-alignment: center; overflow: elide; }
-        Rectangle {
-            horizontal-stretch: 1;
+    if root.entry.kind == "field": field := Rectangle {
+        property <bool> stacked: self.width < 490px;
+        height: max(label.y + label.height, box.y + box.height);
+        label := Text {
+            x: 0px;
+            y: 0px;
+            width: field.stacked ? parent.width : 166px;
+            height: max(field.stacked ? 17px : 34px, self.preferred-height);
+            text: root.entry.label;
+            font-size: 12.5px;
+            color: Theme.faint;
+            vertical-alignment: center;
+            wrap: word-wrap;
+        }
+        box := Rectangle {
+            x: field.stacked ? 0px : label.width + 8px;
+            y: field.stacked ? label.height + 4px : 0px;
+            width: parent.width - self.x - apply.width - 8px;
+            height: clamp(ffin.preferred-height + 16px, 34px, 106px);
             border-radius: 11px;
             background: Theme.panel;
             border-width: 1px;
             border-color: ffin.has-focus ? Theme.accent.with-alpha(0.6) : Theme.line;
             clip: true;
-            ffin := TextInput {
-                key-pressed(e) => { if e.modifiers.control { if e.text == "м" || e.text == "М" { self.paste(); return accept; } if e.text == "с" || e.text == "С" { self.copy(); return accept; } if e.text == "ч" || e.text == "Ч" { self.cut(); return accept; } if e.text == "ф" || e.text == "Ф" { self.select-all(); return accept; } } reject }
+            field-scroll := Flickable {
                 x: 10px;
+                y: 7px;
                 width: parent.width - 20px;
-                y: (parent.height - self.height) / 2;
-                vertical-alignment: center;
-                text: root.entry.text;
-                font-size: 13px;
-                color: Theme.ink;
-                single-line: true;
-                accepted => { root.act-value(root.entry.action, root.entry.arg, self.text); }
+                height: parent.height - 14px;
+                mouse-drag-pan-enabled: false;
+                content-height: max(self.height, ffin.preferred-height + 2px);
+                ffin := TextInput {
+                    key-pressed(e) => {
+                        if e.text == Key.Return {
+                            if !e.repeat { root.act-value(root.entry.action, root.entry.arg, self.text); }
+                            return accept;
+                        }
+                        if e.modifiers.control { if e.text == "м" || e.text == "М" { self.paste(); return accept; } if e.text == "с" || e.text == "С" { self.copy(); return accept; } if e.text == "ч" || e.text == "Ч" { self.cut(); return accept; } if e.text == "ф" || e.text == "Ф" { self.select-all(); return accept; } } reject }
+                    width: field-scroll.width;
+                    height: field-scroll.content-height;
+                    text: root.entry.text;
+                    font-size: 13px;
+                    color: Theme.ink;
+                    single-line: false;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                    cursor-position-changed(pos) => {
+                        if pos.y + field-scroll.content-y > field-scroll.height - 18px {
+                            field-scroll.content-y = min(0px, field-scroll.height - 18px - pos.y);
+                        }
+                        if pos.y + field-scroll.content-y < 0 { field-scroll.content-y = -pos.y; }
+                    }
+                }
             }
             Text { x: 10px; width: parent.width - 20px; overflow: elide; visible: ffin.text == ""; y: (parent.height - self.height) / 2; text: root.entry.value; font-size: 13px; color: Theme.faint; }
         }
-        Button {
-            y: 2px;
+        apply := Button {
+            x: parent.width - self.width;
+            y: box.y + 2px;
             small: true;
             kind: "ghost";
             text: "✓";
@@ -627,7 +666,7 @@ export component SheetLine inherits VerticalLayout {
                     height: 14px;
                     border-radius: 7px;
                     background: Theme.ink;
-                    animate x { duration: 220ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
+                    animate x { duration: Theme.base; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
                 }
             }
             Text { text: root.entry.label; font-size: 13px; color: root.entry.num > 0.5 ? Theme.ink : Theme.faint; vertical-alignment: center; horizontal-stretch: 1; }
@@ -713,7 +752,7 @@ export component SheetLine inherits VerticalLayout {
                 border-radius: 3px;
                 background: root.entry.kind == "bar-alarm" || (root.entry.kind == "mid" && v < 0) ? Theme.red
                     : (root.entry.kind == "bar-warn" ? Theme.rose : Theme.accent);
-                animate width { duration: 700ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+                animate width { duration: Theme.slow; easing: cubic-bezier(0.16, 1, 0.3, 1); }
             }
         }
         Text { text: root.entry.value; font-size: 11.5px; color: Theme.faint; min-width: 54px; horizontal-alignment: right; vertical-alignment: center; }

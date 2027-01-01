@@ -161,6 +161,34 @@ def test_request_reaches_worker(tmp_path, monkeypatch):
         plugin._draw_in(STUDIO_SCOPE, "admin", **(kw | overrides))
         return plugin._run_worker.call_args.args[0]
     assert attempt().steps == 12
+    # An existing catalogue may predate the addition of paired Auto evidence.
+    import json
+    from dataclasses import asdict
+
+    from modules.studio.imagegen.scan import _version
+
+    red = tmp_path / "RedCraft-REDMOSSv6-fp8-ComfyMCP.safetensors"
+    red.touch()
+    catalogue = plugin.registry
+    entry = Entry(path=str(red), name=red.name, kind="checkpoints", base="MOSS Image",
+                  version="REDMOSS6 Turbo", sha256="a"*64, steps=5, cfg=2., samples=10)
+    catalogue.entries.append(entry)
+    cache = tmp_path / "raw/files.jsonl"
+    cache.parent.mkdir(exist_ok=True)
+    pairs = [(8, 1), (5, 2), (8, 1)] + [(5, 2)] * 7
+    record = {"path": str(red), "version": _version(red), "sha256": entry.sha256, "kind": entry.kind,
+                  "civitai": {"name": entry.version, "images": [
+                      {"url": str(i), "meta": {"steps": n, "cfgScale": c}} for i, (n, c) in enumerate(pairs)]}}
+    cache.write_text(json.dumps(record) + "\n")
+    auto = attempt(ddrk_profile="auto", model=red.name)
+    hint = asdict(auto).get("auto_hint", {})
+    assert (hint.get("steps"), hint.get("cfg"), hint.get("support"), hint.get("turbo")) == (5, 2., 8, True)
+    assert (auto.steps, auto.cfg) == (0, 0.)
+    assert not attempt(ddrk_profile="auto").auto_hint.get("steps")
+    red.write_bytes(b"replacement")
+    assert not attempt(ddrk_profile="auto", model=red.name).auto_hint.get("steps")
+    catalogue.entries.pop()
+
     req = attempt(ddrk_profile="detail")
     assert (req.steps, req.cfg, req.sampler_engine, req.ddrk_profile) == (0, 0., "ddrk", "detail")
     assert not req.loras and not req.style_refs
@@ -400,3 +428,67 @@ def test_mask_after_decode(tmp_path, monkeypatch):
         e._make_latent(None, request, vae)
     with pytest.raises(ValueError, match="маск"):
         e._make_latent(None, request, None)
+
+
+def test_auto_pair_reaches_solver_and_keeps_overrides(monkeypatch):
+    req = Request("tram", base="MOSS Image", sampler_engine="ddrk", ddrk_profile="auto",
+                  auto_hint={"steps": 5, "cfg": 2., "support": 8, "examples": 10, "turbo": True})
+    node = Mock()
+    node.sample_auto.return_value = ({"samples": "done"}, "ok")
+    def settings(model, latent, **kw):
+        return {"steps": kw['steps'] or 24, "cfg": kw['cfg'] or 3.5,
+                    "turbo": kw["model_type"].startswith("turbo"),
+                    "note": "checkpoint unmatched, using generic Auto"}
+    module = NS(_auto_settings=settings, DDRKOmegaAutoNode=lambda: node)
+    monkeypatch.setattr(ddrk, "_profile_module", lambda: module)
+
+    def sample():
+        _, _, report = ddrk.sample_profile("", req, None, [], [], None, 1., None)
+        args = node.sample_auto.call_args.kwargs
+        return (args["steps"], args["cfg"], args["model_type"]), report
+
+    actual, report = sample()
+    assert actual == (5, 2., "turbo / lightning / few-step")
+    assert report["turbo"] and report["steps_auto"] and report["cfg_auto"]
+    assert report["auto_source"] == "examples" and report["support"] == 8
+    req.steps = 7
+    actual, report = sample()
+    assert actual[:2] == (7, 2.) and not report["steps_auto"]
+    req.steps, req.cfg = 0, 1.3
+    actual, report = sample()
+    assert actual[:2] == (5, 1.3) and not report["cfg_auto"]
+    req.steps = 11
+    actual, report = sample()
+    assert actual[:2] == (11, 1.3) and report["auto_source"] == "manual"
+    req.steps, req.cfg = 0, 0.
+    req.auto_hint = {"turbo": True}
+    assert sample()[0] == (0, 0., "turbo / lightning / few-step")
+    req.auto_hint = {"steps": 28, "cfg": 6., "support": 5, "examples": 6, "turbo": False}
+    assert sample()[0] == (28, 6., "auto / checkpoint")
+    req.ddrk_profile = "balanced"
+    assert sample()[0] == (0, 0., "auto / checkpoint")
+    req.ddrk_profile = "auto"
+    module._auto_settings = Mock(return_value={"turbo": True, "steps": 12, "cfg": 3.})
+    assert sample()[0] == (0, 0., "auto / checkpoint")
+
+
+def test_paired_evidence_rejects_ties_duplicates_and_unrelated_examples():
+    from modules.studio.imagegen.registry import _paired_examples
+    def evidence(pairs, turbo=False):
+        images = [{"id": i, "meta": {"steps": n, "cfgScale": c}} for i, (n, c) in enumerate(pairs)]
+        images += images[:1] * 8
+        images += [{"id": 99, "meta": {"steps": 10, "cfgScale": 3, "Model hash": "bbbbbbbb"}}]
+        return _paired_examples(images, turbo, "a"*64)
+    assert not evidence([(6, 1)] * 3 + [(8, 2)] * 3)
+    assert not evidence([(6, 1), (None, 1), (True, 2), (12, "nan"), (10, None)])
+    assert not evidence([(30, 6)] * 3, turbo=True)
+    assert evidence([("26", "5.5")] * 3 + [(60, 12)]) == {
+        "steps": 26, "cfg": 5.5, "support": 3, "examples": 4}
+
+
+def test_auto_marker_is_not_a_substring():
+    from modules.studio.imagegen.registry import _is_turbo
+
+    assert _is_turbo("Turbo10-fp8") and _is_turbo("REDMOSS6 Turbo")
+    assert not _is_turbo("Non-Turbo") and not _is_turbo("no lightning")
+    assert not _is_turbo("Turbot") and not _is_turbo("lightningless")

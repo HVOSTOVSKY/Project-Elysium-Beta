@@ -20,10 +20,11 @@ from ..kernel.bus import Bus
 from ..kernel.contracts import Risk, ToolSpec, salvage_args, validate_tool_args
 from ..kernel.journal import Journal
 from ..kernel.turnctx import get_turn_id, new_turn_id, reset_turn_id, set_turn_id
-from . import language
+from . import language, russian as russian_text
 from .autonomy import filter_session_tools, will_tool_allowed
 from .causality import add_causal_episode, appraisal_for
 from .context import ContextManager
+from .dialogue import checked_recap, ordinary_chat, prepare_dialogue, spoken_text
 from .http import HTTPError
 from .initiative import initiative_turn
 from .journal_edit import pending, reconcile
@@ -46,7 +47,7 @@ from .scope import (
     set_scope,
     set_session,
 )
-from .temporal import gap_note
+from .temporal import interval_only
 from .workstate import WorkState
 
 log = logging.getLogger("ely.loop")
@@ -86,6 +87,9 @@ class Turn:
     compactions: int = 0
     notes: list[str] = field(default_factory=list)
     turn_id: str = ""
+
+
+_FACT_WRITES = frozenset({"remember", "memory_update"})
 
 
 DOWN_MARK = "[модель была недоступна — ответа не было]"
@@ -139,7 +143,7 @@ class Agent:
 
 
         self._tail = ""
-        self._gap_note = ""
+        self._words_last = False
         self.approve = approve or (lambda action, reason: False)
         self.notify = on_event or (lambda kind, data: None)
 
@@ -240,9 +244,6 @@ class Agent:
     def _ask_owned(self, text: str, *, preset: str | None = None,
                    images: list[dict] | None = None) -> Turn:
         started = time.time()
-        previous = max((float(m.get("t") or 0) for m in self.messages
-                        if m.get("role") == "user"), default=0.0)
-        self._gap_note = gap_note(previous, started)
         self.work = WorkState(goal=text, locale=self.locale)
         self._work_id = 0
         self._turn_deadline = time.monotonic() + self.cfg.agent.turn_timeout
@@ -290,18 +291,23 @@ class Agent:
         self._emit('turn.opening', session=self.session_id, scope=self.scope, role=self.role.value,
                    turn_id=turn.turn_id)
         self._ensure_system(said=text)
-        if self._gap_note:
-            self._tail += f"\n\n{self._gap_note}"
+        self._words_last = self.russian and ordinary_chat(self, text)
+        note, selection = prepare_dialogue(self, text, started)
+        self._focused_input = text if selection and not images else ""
+        self._source_check = (selection if self._focused_input and selection
+                              and (selection.unknown_author or selection.recap or selection.exclusion
+                                   or selection.discussion or selection.roles or selection.requester) else None)
+        if note:
+            self._tail += f"\n\n{note}"
         provisional: str | list[dict]
         reference = getattr(self, "_reference", "")
         if reference and self.cfg.safety.redact_secrets:
             self._reference = reference = Safety.redact(reference)
-        request = f"{text}\n\n{reference}" if reference else text
-        provisional = [{"type": "text", "text": request}, *images] if images else request
-        offered = sorted(self._offered())
+        provisional = [{"type": "text", "text": text}, *images] if images else text
+        offered = sorted(self._dialogue_tools())
         frames = self._with_tools(self.messages, self.registry.schemas(offered))
         input_tokens = self.llm.count_messages(
-            [*frames, {"role": "user", "content": provisional}])
+            self._with_tail([*frames, {"role": "user", "content": provisional}]))
 
 
         from .work import input_metadata
@@ -345,6 +351,7 @@ class Agent:
         try:
             return self._loop(turn, preset, started)
         finally:
+            self._source_check = None
             reset_session(session_token)
             reset_role(role_token)
             reset_scope(scope_token)
@@ -364,7 +371,7 @@ class Agent:
                 self._append({"role": "assistant", "content": turn.text})
                 break
 
-            tools = self.registry.schemas(sorted(self._offered()))
+            tools = self.registry.schemas(sorted(self._dialogue_tools()))
             turn.steps = step + 1
             self._drain_notes()
             if self.abort.is_set():
@@ -456,6 +463,10 @@ class Agent:
                 turn.text = self._clean_service_blocks(reply.content.strip())
                 if not turn.text and (preset != "game" or reply.finish == "error"):
                     turn.text = self.strings["ui"]["error"]
+                if (self._words_last and reply.finish == "stop" and not self._reference
+                        and (turn.steps == 1 or self._source_check)
+                        and isinstance(self.messages[-1].get("content"), str)):
+                    turn.text = checked_recap(self, self._turn_input, turn.text, self._source_check)
                 cleaned, echoed = self._strip_echo(turn.text)
                 if echoed:
                     turn.notes.append("эхо входа убрано из ответа")
@@ -596,7 +607,6 @@ class Agent:
     def _drop_failed_retry(self, text: str) -> None:
 
 
-
         tail = 0
         while tail < len(self.messages):
             msg = self.messages[-1 - tail]
@@ -693,6 +703,11 @@ class Agent:
         with self._active_lock:
             return set(self.active) if self.tool_allowlist is None else self.active & self.tool_allowlist
 
+    def _dialogue_tools(self) -> set[str]:
+        offered = self._offered()
+        check = getattr(self, "_source_check", None)
+        return offered - _FACT_WRITES if check and check.discussion else offered
+
     def _with_tools(self, messages, tools):
         """Render from the exact schemas for this call, keeping stored history stable."""
         if not self.tool_prompt or not messages or messages[0].get("role") != "system":
@@ -720,6 +735,11 @@ class Agent:
             system, self._tail = built
         else:
             system, self._tail = built, ""
+        if self.russian and said and not self.session_id.startswith(("will-", "cron-", "briefing-")):
+            from .store import is_game_session
+            hint = russian_text.guide(said, self.messages, game=is_game_session(self.session_id))
+            if hint:
+                self._tail = f"{self._tail}\n\n{hint}" if self._tail else hint
         if self.messages and self.messages[0].get("role") == "system":
             self.messages[0]["content"] = system
         else:
@@ -798,11 +818,30 @@ class Agent:
             if msg.get("role") != "user":
                 continue
             content = msg.get("content")
-            if isinstance(content, list):
+            prefix = messages[:i]
+            if (getattr(self, "_words_last", False) and not reference and not note
+                    and isinstance(content, str) and content):
+                following = messages[i + 1:]
+                focused = content == getattr(self, "_focused_input", "")
+                only_recall = all(
+                    (m.get("role") == "tool" and m.get("name") == "recall")
+                    or (m.get("role") == "assistant" and m.get("tool_calls")
+                        and all(c.get("function", {}).get("name") == "recall" for c in m["tool_calls"]))
+                    for m in following)
+                if ((focused and only_recall)
+                        or (not following and "[Временной разрыв." in tail and interval_only(content))):
+                    prefix = [m for m in prefix if m.get("role") in ("system", "developer")]
+            if getattr(self, "_words_last", False):
+                context = tail + "\n\n[Слова человека]\n"
+                if isinstance(content, list):
+                    content = [{"type": "text", "text": context}, *content]
+                else:
+                    content = context + spoken_text(content or "")
+            elif isinstance(content, list):
                 content = [*content, {"type": "text", "text": "\n\n" + tail}]
             else:
                 content = f"{content or ''}\n\n{tail}"
-            return [*messages[:i], {**msg, "content": content}, *messages[i + 1:]]
+            return [*prefix, {**msg, "content": content}, *messages[i + 1:]]
         return messages
 
     def _prefix_report(self, sent: list[dict], tools) -> dict:
@@ -850,6 +889,8 @@ class Agent:
                     return
                 text = (game_preview(text, russian=self.russian)
                         if preset == "game" else chat_preview(text))
+                if self.russian:
+                    text = russian_text.mend_prose(text, self._turn_input, game=preset == "game")
                 if text == shown["text"]:
                     return
                 shown.update(at=now, text=text)
@@ -1166,14 +1207,16 @@ class Agent:
 
     def _fix_stray_english(self, text: str, turn) -> str:
 
-        if not text or language.WANTS_ENGLISH.search(self._turn_input or ""):
+        if (not text or language.WANTS_ENGLISH.search(self._turn_input or "")
+                or language.exact_copy(text, self._turn_input)):
             return text
-
-
         from ely.core.store import is_game_session
-        english = language.stray_english(
-            text, self._turn_known(),
-            strict=is_game_session(str(self.session_id or "")))
+        game = is_game_session(self.session_id)
+        prose, suffix = russian_text.mend_parts(text, self._turn_input, game=game)
+        return self._review_words(prose, turn, game) + suffix
+
+    def _review_words(self, text: str, turn, game: bool) -> str:
+        english = language.stray_english(text, self._turn_known(), strict=game)
         russian: list[str] = []
         options: dict[str, list[str]] = {}
         learned_path = self._learned_path()
@@ -1181,31 +1224,10 @@ class Agent:
             russian = language.unknown_words(
                 text, learned=language.load_learned(learned_path))
             options = language.suggestions(russian)
-
-
             russian = [w for w in russian if options.get(w) or w[:1].isupper()]
         if not (english or russian) or time.monotonic() >= self._turn_deadline:
-
-
-            return language.unmix_scripts(text)[0]
-        points = []
-        if english:
-            points.append("английские слова и фразы посреди русской речи: "
-                          f"{', '.join(english)} — для каждого дай русскую "
-                          "замену в той форме, что подходит по смыслу и "
-                          "падежу во фразе; фразу переводи целиком")
-        if russian:
-
-
-            lines = [f"{w}: {' / '.join(options.get(w) or [])} / оставить"
-                     for w in russian]
-            points.append("слова, которых нет в словаре, — выбери для каждого "
-                          "вариант, подходящий по смыслу фразы, или «оставить», "
-                          "если слово верное (имя, термин, разговорное):\n"
-                          + "\n".join(lines))
-        ask = ("Проверь слова из предыдущего ответа.\n— " + ";\n— ".join(points)
-               + "\nОтвечай только строками вида «слово = замена», по одному "
-               "слову в строке, без пояснений.")
+            return text
+        ask = russian_text.word_task(english, russian, options)
         try:
             reply = self.llm.chat(
                 self._with_tail(self.messages)
@@ -1219,8 +1241,6 @@ class Agent:
         words = english + russian
         table = language.parse_replacements(reply.content or "", words,
                                             {w: options.get(w, []) for w in russian})
-
-
         language.remember_learned(
             learned_path, [w for w in language.parse_accepted(
                 reply.content or "", russian) if w[:1].isupper()])
@@ -1228,8 +1248,7 @@ class Agent:
             return text
         turn.notes.append("слова исправлены: " + ", ".join(
             f"{k} → {v}" for k, v in table.items()))
-        return language.unmix_scripts(
-            language.apply_replacements(text, table))[0]
+        return language.apply_replacements(text, table, quoted_from=self._turn_input or "")
 
     def _strip_echo(self, text: str) -> tuple[str, bool]:
 
@@ -1280,6 +1299,9 @@ class Agent:
 
     def _run_tool(self, name: str, args: dict, *, unattended: bool = False,
                   allowed_commands: set[str] | None = None) -> str:
+        check = getattr(self, "_source_check", None)
+        if check and check.discussion and name in _FACT_WRITES:
+            return "Это обсуждение идеи. Ответь собеседнику без записи в память."
         if (allowed := getattr(self, "tool_allowlist", None)) is not None and name not in allowed:
             return 'ЗАПРЕЩЕНО: инструмент вне прав этого внутреннего занятия'
         spec: ToolSpec | None = self.registry.tools.get(name)

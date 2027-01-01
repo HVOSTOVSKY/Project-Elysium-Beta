@@ -154,7 +154,7 @@ export component GardenView inherits Rectangle {
                             c3: f.c3;
                             warm: f.warm;
                             transform-rotation: sin((root.t * 0.5 + f.sway) * 1rad) * 4.6deg;
-                            animate s { duration: 180ms; easing: ease-out; }
+                            animate s { duration: Theme.fast; easing: ease-out; }
                             TouchArea {
                                 mouse-cursor: pointer;
                                 changed has-hover => { root.hover = self.has-hover ? f.idx : (root.hover == f.idx ? -1 : root.hover); }

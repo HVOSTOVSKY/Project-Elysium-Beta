@@ -11,6 +11,7 @@ from datetime import datetime
 from ..hardware import memory
 from ..i18n import pack, profile_locale
 from .autonomy import filter_session_tools
+from .dialogue import RULES as DIALOGUE_RULES
 from .scope import active_table, current_session
 from .store import is_game_session
 
@@ -89,6 +90,8 @@ class PromptBuilder:
         if runtime_tools is None:
             parts.append(self.tool_context(names))
         parts.append(t["rules"])
+        if not game and self.cfg.locale == "ru" and not session.startswith(("will-", "cron-", "briefing-")):
+            parts.append(DIALOGUE_RULES)
         if role != "admin":
             parts.append(t["moderator" if role == "moderator" else "guest"])
             if "remember" in names:

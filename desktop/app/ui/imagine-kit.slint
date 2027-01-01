@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Icon, Tip } from "widgets.slint";
+import { ActionKeys, Icon, Tip } from "widgets.slint";
 
 export component ImField inherits Rectangle {
     in property <string> value;
@@ -134,6 +134,13 @@ export component ImAiButton inherits Rectangle {
     in property <bool> open;
     in property <bool> busy;
     in property <string> about;
+    accessible-enabled: !root.busy;
+    accessible-action-default => { if !root.busy { root.clicked(); } }
+    forward-focus: keys;
+    keys := ActionKeys {
+        enabled: !root.busy;
+        invoke => { root.clicked(); }
+    }
     callback clicked;
     property <bool> hov: ta.has-hover;
     width: row.preferred-width;
@@ -142,8 +149,8 @@ export component ImAiButton inherits Rectangle {
     background: root.open || ta.has-hover
         ? @linear-gradient(135deg, Theme.accent 0%, Theme.rose 100%)
         : @linear-gradient(135deg, Theme.accent.with-alpha(0.35) 0%, Theme.rose.with-alpha(0.3) 100%);
-    border-width: 1px;
-    border-color: Theme.accent.with-alpha(0.8);
+    border-width: keys.has-focus ? 2px : 1px;
+    border-color: keys.has-focus ? Theme.ink : Theme.accent.with-alpha(0.8);
     accessible-role: button;
     accessible-label: root.about;
     animate background { duration: Theme.fast; }
@@ -173,13 +180,20 @@ export component ImAiButton inherits Rectangle {
 export component Pick inherits Rectangle {
     in property <string> text;
     in property <bool> on;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    forward-focus: keys;
+    keys := ActionKeys {
+        invoke => { root.clicked(); }
+    }
     callback clicked;
     height: 28px;
     width: t.preferred-width + 22px;
     border-radius: 14px;
     background: on ? Theme.accent.with-alpha(0.3) : (ta.has-hover ? Theme.hover : Theme.panel);
-    border-width: 1px;
-    border-color: on ? Theme.accent : Theme.line;
+    border-width: keys.has-focus ? 2px : 1px;
+    border-color: keys.has-focus ? Theme.ink : on ? Theme.accent : Theme.line;
     animate background { duration: Theme.fast; }
     t := Text { text: root.text; font-size: 12px; color: root.on ? Theme.ink : Theme.dim; font-weight: root.on ? 600 : 400; horizontal-alignment: center; vertical-alignment: center; }
     ta := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.clicked(); } }
@@ -198,10 +212,17 @@ export component Seg inherits Rectangle {
         padding: 3px;
         spacing: 3px;
         for it[i] in root.items: Rectangle {
+            accessible-role: button;
+            accessible-label: it;
+            accessible-action-default => { root.picked(i); }
+            forward-focus: keys;
+            keys := ActionKeys { invoke => { root.picked(i); } }
+            border-width: keys.has-focus ? 2px : 0px;
+            border-color: Theme.ink;
             border-radius: 9px;
             background: i == root.current ? @linear-gradient(135deg, Theme.accent.with-alpha(0.85) 0%, Theme.rose.with-alpha(0.7) 100%) : (sta.has-hover ? Theme.hover : transparent);
             animate background { duration: Theme.fast; }
-            Text { text: it; font-size: 13px; font-weight: i == root.current ? 600 : 400; color: i == root.current ? Theme.on-accent : Theme.dim; horizontal-alignment: center; vertical-alignment: center; }
+            Text { text: it; overflow: elide; font-size: 13px; font-weight: i == root.current ? 600 : 400; color: i == root.current ? Theme.on-accent : Theme.dim; horizontal-alignment: center; vertical-alignment: center; }
             sta := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.picked(i); } }
         }
     }
@@ -211,13 +232,21 @@ export component IconBtn inherits Rectangle {
     in property <string> d;
     in property <string> about;
     in property <bool> on;
+    accessible-role: button;
+    accessible-label: root.about;
+    accessible-action-default => { root.clicked(); }
+    forward-focus: keys;
+    keys := ActionKeys {
+        invoke => { root.clicked(); }
+    }
     callback clicked;
     width: 34px;
     height: 34px;
     border-radius: 10px;
     background: on ? Theme.accent.with-alpha(0.3) : (ita.has-hover ? Theme.hover : Theme.panel);
-    border-width: 1px;
-    border-color: on ? Theme.accent : (ita.has-hover ? Theme.line-2 : Theme.line);
+    border-width: keys.has-focus ? 2px : 1px;
+    border-color: keys.has-focus ? Theme.ink : on ? Theme.accent : (ita.has-hover ? Theme.line-2 : Theme.line);
+    animate background, border-color { duration: Theme.fast; }
     Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 18px; height: 18px; d: root.d; tint: ita.has-hover || root.on ? Theme.ink : Theme.dim; }
     ita := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.clicked(); } }
 }

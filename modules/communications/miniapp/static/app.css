@@ -40,7 +40,7 @@
   --line: #3c285a24; --line-2: #3c285a44; --shade: #3c285a22; color-scheme: light; }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html { scroll-padding-block: calc(var(--safe-top) + 72px) calc(var(--safe-bottom) + 96px); margin: 0; min-height: 100%; background: var(--bg); }
+html { scroll-padding-block: calc(var(--safe-top) + 72px) calc(var(--safe-bottom) + 106px); margin: 0; min-height: 100%; background: var(--bg); }
 /* Keep the body transparent over the sky. */
 body { margin: 0; min-height: 100%; background: transparent;
   font: 400 15px/1.45 var(--ui); color: var(--ink); overflow-x: hidden;
@@ -74,8 +74,8 @@ button { cursor: pointer; }
 #status.dot::before { flex-shrink: 0; }
 main:focus { outline: none; }
 main { padding: 4px 14px calc(var(--safe-bottom) + 96px); max-width: 720px; margin: 0 auto; }
-.view { animation: rise var(--slow) cubic-bezier(.16,1,.3,1) both; }
-@keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+.view { animation: rise 220ms cubic-bezier(.16,1,.3,1); }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
 .tabs[hidden] { display: none; }
 .tabs { position: fixed; z-index: 30; left: 10px; right: 10px; bottom: calc(var(--safe-bottom) + 10px);
@@ -96,7 +96,7 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
 .card { position: relative; margin: 12px 0; padding: 16px; border-radius: var(--r);
   background: var(--panel); border: 1px solid var(--line); box-shadow: 0 6px 16px var(--shade);
   backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-  animation: rise var(--slow) cubic-bezier(.16,1,.3,1) both; }
+}
 .card::before { content: ""; position: absolute; left: 18px; right: 18px; top: 0; height: 1px;
   background: linear-gradient(90deg, transparent, var(--line-2), transparent); }
 .card.tap { display: block; width: 100%; text-align: left; color: inherit; font: inherit;
@@ -177,7 +177,7 @@ p { margin: 4px 0; }
 .btn.danger { color: var(--danger-ink); background: var(--danger-bg); box-shadow: none; }
 .btn.armed { background: var(--red); color: #fff; }
 .pill { padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--dim);
-  font-size: 13.5px; transition: all var(--base); }
+  font-size: 13.5px; transition: color var(--fast), background-color var(--fast), border-color var(--fast); }
 .pill.on { color: var(--on-accent); background: linear-gradient(135deg, var(--accent), var(--rose)); border-color: transparent; font-weight: 600; }
 .seg { display: flex; padding: 4px; gap: 4px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); margin: 6px 0 12px; }
 .seg button { flex: 1; border: 0; background: transparent; color: var(--dim); padding: 9px 6px; border-radius: 12px; font-size: 14px; font-weight: 500; }
@@ -262,7 +262,9 @@ details.more > div { margin-top: 8px; font-size: 13.5px; color: var(--dim); }
 .toast { position: fixed; z-index: 60; left: 50%; bottom: calc(var(--safe-bottom) + 92px); transform: translateX(-50%);
   max-width: calc(100% - 32px); padding: 11px 16px; border-radius: 14px; font-size: 14px;
   background: var(--panel-solid); border: 1px solid var(--line-2); box-shadow: 0 10px 30px var(--shade);
-  animation: up var(--base) both; }
+  width: max-content; overflow-wrap: anywhere; max-height: 26vh; overflow: auto;
+  animation: toast-in 180ms ease-out; }
+@keyframes toast-in { from { transform: translate(-50%,8px); opacity: 0; } }
 .toast.err { background: var(--danger-bg); color: var(--danger-ink); border-color: transparent; }
 
 .pals { display: flex; gap: 12px; flex-wrap: wrap; }
@@ -460,7 +462,7 @@ body.kb #playerDock {display:none}
 .studio-actions {display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
 .view .card {overflow-wrap:anywhere}
 .view .seg {overflow-x:auto}
-.view .seg button {min-height:40px;flex-shrink:0}
+.view .seg button {min-height:44px;flex-shrink:0}
 .view .btn.small,.gate .btn,.sheet .btn.small {min-height:44px}
 @media(max-width:360px){.tools-grid button{padding:12px 7px;font-size:14px}.view .btn {padding-inline:10px}.view .row {gap:6px;flex-wrap:wrap}}
 .compare-img {position:relative;aspect-ratio:1}
@@ -497,3 +499,22 @@ body.has-player:not(.kb) .g-dock {bottom:calc(var(--safe-bottom) + 186px)}
 .memory-list .item { flex-wrap: wrap; }
 .memory-list .grow { flex: 1 1 190px; min-width: 0; }
 .memory-list .acts { margin-inline-start: auto; }
+
+.sheet { overscroll-behavior-y: contain; max-height: 82dvh; scroll-padding-block: 16px; }
+.view .seg { overscroll-behavior-x: contain; scrollbar-width: thin; }
+.view .seg button { transition: color var(--fast), background-color var(--fast); }
+.tabs button { position: relative; }
+.tabs button::before { content: ""; position: absolute; top: 0; height: 2px; width: 22px;
+  left: calc(50% - 11px); border-radius: 2px; background: linear-gradient(90deg,var(--accent),var(--rose));
+  transform: scaleX(0); transition: transform var(--base) cubic-bezier(.22,.72,.22,1); }
+.tabs button.on::before { transform: scaleX(1); }
+:is(.tabs,.seg) button:focus-visible { outline-offset: -3px; }
+.field:focus-visible { box-shadow: 0 0 0 3px color-mix(in srgb,var(--accent) 20%,transparent); }
+:is(.view,.sheet) .row > :is(.grow,.field) { min-width: 0; overflow-wrap: anywhere; }
+@media (hover:hover) {
+  .card.tap:hover,.btn.ghost:hover,.pill:hover { border-color: var(--accent); }
+  .tabs button:not(.on):hover,.seg button:not(.on):hover { background: var(--panel-2); color: var(--ink); }
+}
+@media (prefers-reduced-motion:reduce) {
+  .btn:active,.card.tap:active,.ai-chip:active { transform: none; }
+}

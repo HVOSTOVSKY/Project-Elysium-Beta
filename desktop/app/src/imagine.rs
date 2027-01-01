@@ -26,7 +26,9 @@ struct Entry {
     title: String,
     base: String,
     sub: String,
-    native: Option<(u32, u32)>,
+    preview: Option<(u32, u32)>,
+    auto_size: Option<(u32, u32)>,
+    example_size: Option<(u32, u32)>,
     tool: bool,
     model_id: i64,
     version: String,
@@ -193,6 +195,9 @@ fn act(app: &AppWindow, client: &Client, st: &Rc<RefCell<State>>, what: &str, ar
         }
         "reference-file" => pick_photos(app, st, false),
         "engine" => {
+            if st.borrow().engine != arg && st.borrow().size == "example" {
+                st.borrow_mut().size.clear();
+            }
             st.borrow_mut().engine = arg.to_string();
             app.set_im_engine(s(arg));
             show_form(app, &st.borrow());
@@ -242,9 +247,16 @@ fn act(app: &AppWindow, client: &Client, st: &Rc<RefCell<State>>, what: &str, ar
         }
         "hold" => {
             st.borrow_mut().hold = arg.to_string();
+            if arg == "edit" && st.borrow().size == "example" {
+                st.borrow_mut().size.clear();
+            }
             app.set_im_hold(s(arg));
+            show_form(app, &st.borrow());
         }
         "model" => {
+            if st.borrow().model != arg && st.borrow().size == "example" {
+                st.borrow_mut().size.clear();
+            }
             st.borrow_mut().model = arg.to_string();
             show_form(app, &st.borrow());
         }
@@ -533,9 +545,11 @@ fn load_catalog(app: &AppWindow, client: &Client) {
                             let base = x["base"].as_str().unwrap_or("").to_string();
                             let mut sub = base.clone();
                             if x["nsfw"].as_bool().unwrap_or(false) { sub.push_str(" · 18+"); }
-                            let native = x["sizes"][0].as_array().and_then(|p| Some((p.first()?.as_u64()? as u32, p.get(1)?.as_u64()? as u32)));
+                            let preview = dimensions(&x["sizes"][0]);
+                            let auto_size = dimensions(&x["auto_size"]);
+                            let example_size = dimensions(&x["example_size"]);
                             let tool = x["tool"].as_bool().unwrap_or(false);
-                            Entry { name: x["name"].as_str().unwrap_or("").to_string(), title: x["title"].as_str().unwrap_or("").to_string(), base, sub, native, tool,
+                            Entry { name: x["name"].as_str().unwrap_or("").to_string(), title: x["title"].as_str().unwrap_or("").to_string(), base, sub, preview, auto_size, example_size, tool,
                                     model_id: x["model_id"].as_i64().unwrap_or(0),
                                     version: x["version"].as_str().unwrap_or("").to_string() }
                         }).collect()).unwrap_or_default()
@@ -585,6 +599,11 @@ fn base_of(st: &State) -> String {
         .unwrap_or_default()
 }
 
+fn dimensions(value: &Value) -> Option<(u32, u32)> {
+    let side = |v: &Value| v.as_u64().filter(|n| (1..=4096).contains(n)).map(|n| n as u32);
+    Some((side(&value[0])?, side(&value[1])?))
+}
+
 fn show_form(app: &AppWindow, st: &State) {
     app.set_im_ddrk_profile(s(&st.ddrk_profile));
     app.set_im_cfg(s(&st.cfg));
@@ -603,13 +622,20 @@ fn show_form(app: &AppWindow, st: &State) {
     app.set_im_model_title(s(chosen.map(|m| m.title.clone()).unwrap_or_default()));
     app.set_im_model_sub(s(chosen.map(|m| m.sub.clone()).unwrap_or_default()));
     app.set_im_size_mode(s(&st.size));
-    let native = chosen.and_then(|m| m.native);
+    let auto = chosen.and_then(|m| {
+        if st.engine == "comfy" { m.preview } else { m.auto_size }
+    });
+    let example = chosen.and_then(|m| m.example_size);
+    app.set_im_example_label(s(example
+        .map(|(w, h)| format!("Как в примере · {w}×{h}"))
+        .unwrap_or_default()));
     app.set_im_size_label(s(match (st.size.as_str(), size_of(st)) {
         ("", _) if st.hold == "edit" => "≈1 Мп · по первому фото".into(),
         ("edit2k", _) => "≈4 Мп · по первому фото".into(),
-        ("", _) => native
-            .map(|(w, h)| format!("родной · {w}×{h}"))
-            .unwrap_or("родной для модели".into()),
+        ("", _) => auto
+            .map(|(w, h)| format!("Авто · {w}×{h}"))
+            .unwrap_or_else(|| "Авто".into()),
+        ("example", None) => "выбери размер".into(),
         ("custom", None) => "впиши ширину и высоту".into(),
         (_, Some((w, h))) => format!("{w}×{h}"),
         _ => String::new(),
@@ -645,31 +671,29 @@ fn weight_of(st: &State, l: &Entry) -> f32 {
 }
 
 fn size_of(st: &State) -> Option<(u32, u32)> {
-    let native = st
-        .models
-        .iter()
-        .find(|m| m.name == st.model)
-        .and_then(|m| m.native);
+    let chosen = st.models.iter().find(|m| m.name == st.model);
+    let preview = chosen.and_then(|m| m.preview);
     match st.size.as_str() {
         "" => {
             if st.engine == "comfy" {
-                native
+                preview
             } else {
                 None
             }
         }
+        "example" => chosen.and_then(|m| m.example_size),
         "quick" => Some((768, 768)),
         "edit2k" => Some((2048, 2048)),
         "custom" => Some((st.width.parse().ok()?, st.height.parse().ok()?)),
         ratio => {
             let (a, b) = ratio.split_once(':')?;
             let (a, b): (f64, f64) = (a.parse().ok()?, b.parse().ok()?);
-            let area = native
+            let area = preview
                 .map(|(w, h)| (w * h) as f64)
                 .unwrap_or(1024.0 * 1024.0);
             let round = |x: f64| ((x / 64.0).round() * 64.0).max(256.0) as u32;
             let w = round((area * a / b).sqrt());
-            Some((w, round(area / w as f64)))
+            Some((w, round((area * b / a).sqrt())))
         }
     }
 }
@@ -704,6 +728,9 @@ fn draw(app: &AppWindow, client: &Client, st: &Rc<RefCell<State>>) {
         }
         let loras = bundles::lora_spec(&b);
         let comfy = b.engine == "comfy";
+        if b.size == "example" && (comfy || b.hold == "edit" || size_of(&b).is_none()) {
+            return app.set_im_status(s("Выбери доступный размер для этой модели."));
+        }
         let (w, h) = size_of(&b)
             .map(|(w, h)| (w.to_string(), h.to_string()))
             .unwrap_or_default();

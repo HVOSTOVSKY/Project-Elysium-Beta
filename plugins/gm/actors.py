@@ -1,5 +1,7 @@
 """Project the selected character onto a shared world for one action or view."""
 
+from ely.core.game_actions import hero_target
+
 from . import rules
 
 
@@ -153,18 +155,31 @@ PERSONAL = frozenset(
 )
 
 
-def select(state, who):
-    if not isinstance(who, str):
+def member(state, who):
+    """Check the table key against the actual sheet before a read or a swap."""
+    others = state.get("heroes", {})
+    if not isinstance(others, dict):
+        raise ValueError("invalid roster")
+    name = hero_target(who, (state["name"], *others))
+    if not name or name == state["name"]:
+        return state
+    sheet = others[name]
+    if not isinstance(sheet, dict) or sheet.get("name") != name:
         raise ValueError("invalid hero")
-    if not who or who == state["name"]:
+    return sheet
+
+
+def select(state, who):
+    incoming = member(state, who)
+    if incoming is state:
         return
-    if state.get("mode") != "open" or who not in state.get("heroes", {}):
+    if state.get("mode") != "open" or state["name"] in state["heroes"]:
         raise ValueError("unknown hero")
-    incoming = state["heroes"].pop(who)
+    defaults = rules.start(who, "scout")
+    del state["heroes"][who]
     fields = PERSONAL - {"debt", "loan"} if state.get("shared_debt") else PERSONAL
     outgoing = {k: state.pop(k) for k in fields if k in state}
     state["heroes"][outgoing["name"]] = outgoing
-    defaults = rules.start(who, "scout")
     for field in fields:
         if field in defaults:
             state[field] = defaults[field]

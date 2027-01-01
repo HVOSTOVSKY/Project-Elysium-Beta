@@ -2,6 +2,8 @@
 
 import re
 
+from ely.core.game_actions import outfit_title_taken, wardrobe_operations, wardrobe_request
+
 from . import inventory, wear
 from .table import name, require
 
@@ -229,6 +231,7 @@ def view(s, h, labels):
         )
 
     return {
+        "operations": list(wardrobe_operations()),
         "near": accessible,
         "can_save": bool(outfit),
         "can_seed": not looks
@@ -364,10 +367,12 @@ def apply(s, h, op, value, t):
         and h["hp"] > 0
         and not s.get("awaiting_hero")
     )
+    op, value = wardrobe_request(op, value, wardrobe_operations())
     if op == "seed":
         return seed(s, h, t)
     key = name(value, 40 if op in {"save", "wear", "delete"} else 80)
     if op == "save":
+        require(not outfit_title_taken(key, h.get("outfits", {})))
         key = save(h, key, clothes(s, h))
     elif op in {"wear", "delete"}:
         require(key in h.get("outfits", {}))

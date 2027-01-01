@@ -86,6 +86,7 @@ class Request:
     frame_canvas: bool = False
     ddrk_profile: str = ""
     cache_text: bool = False
+    auto_hint: dict = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         self.base = family(self.base)

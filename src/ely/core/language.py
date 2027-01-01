@@ -8,7 +8,8 @@ import re
 from pathlib import Path
 
 _CODE = re.compile(
-    r"```.*?```"
+    r"```.*?(?:```|\Z)"
+    r"|(?i:<pre\b[^>]*>.*?(?:</pre>|\Z)|<code\b[^>]*>.*?(?:</code>|\Z))"
     r"|`[^`\n]*`"
     r"|https?://\S+|www\.\S+"
     r"|\S+@\S+"
@@ -180,19 +181,49 @@ def parse_accepted(reply: str, words: list[str]) -> list[str]:
     return found
 
 
-def apply_replacements(text: str, table: dict[str, str]) -> str:
+LITERAL = re.compile(f"(?:{_CODE.pattern})|(?:{_QUOTES.pattern})", _CODE.flags)
+_WITH_SPEECH = re.compile(
+    LITERAL.pattern + r"|^[ \t]*[—–][ \t]+(?P<line>[^\n]+?)(?=[ \t]+[—–][ \t]+|$)", LITERAL.flags)
+_COPY = re.compile(r"\b(?:повтори|напечатай|воспроизведи|верни|скопируй|выведи) "
+                   r"(?:это )?(?:дословно|буквально|без изменений)\b", re.I)
 
-    if not table:
-        return text
+
+def exact_copy(text: str, asked: str) -> bool:
+    return bool(asked and _COPY.search(asked) and text.strip() in asked)
+
+
+def _mask(text: str, quoted_from: str, *, all_quotes: bool) -> tuple[str, list[str]]:
     protected: list[str] = []
 
     def keep(match: re.Match) -> str:
-        protected.append(match.group(0))
+        protected.append(match.group())
         return f"\x00{len(protected) - 1}\x00"
 
-    body = _CODE.sub(keep, text)
-    for word, value in table.items():
+    def literal(match: re.Match) -> str:
+        part = match.group()
+        if not all_quotes and _QUOTES.fullmatch(part) and part[1:-1] not in quoted_from:
+            return _CODE.sub(keep, part)
+        return keep(match)
 
+    def protect(match: re.Match) -> str:
+        if line := match["line"]:
+            words = line.rstrip(".,!?… ")
+            if not words or words not in quoted_from:
+                return LITERAL.sub(literal, match.group())
+        return literal(match)
+
+    if quoted_from:
+        return _WITH_SPEECH.sub(protect, text), protected
+    pattern = LITERAL if all_quotes else _CODE
+    return pattern.sub(keep, text), protected
+
+
+def apply_replacements(text: str, table: dict[str, str], *, quoted_from: str = "") -> str:
+
+    if not table:
+        return text
+    body, protected = _mask(text, quoted_from, all_quotes=True)
+    for word, value in table.items():
         body = re.sub(rf"(?<![A-Za-zА-Яа-яЁё]){re.escape(word)}(?![A-Za-zА-Яа-яЁё])",
                       value.replace("\\", "\\\\"), body)
     return re.sub(r"\x00(\d+)\x00", lambda m: protected[int(m.group(1))], body)
@@ -241,8 +272,10 @@ def _keep_case(was: str, now: str) -> str:
         now[:1].upper() + now[1:] if was[:1].isupper() else now)
 
 
-def unmix_scripts(text: str) -> tuple[str, list[str]]:
+def unmix_scripts(text: str, *, quoted_from: str = "") -> tuple[str, list[str]]:
 
+    if not text or exact_copy(text, quoted_from) or not (_LATIN_RUN.search(text) or _GREEK_RUN.search(text)):
+        return text or "", []
     fixes: list[str] = []
 
     def one(match: re.Match) -> str:
@@ -250,23 +283,16 @@ def unmix_scripts(text: str) -> tuple[str, list[str]]:
         latin = sum(len(run) for run in _LATIN_RUN.findall(word))
         greek = sum(len(run) for run in _GREEK_RUN.findall(word))
         cyr = len(_CYR.findall(word))
-
-
         brand = latin > cyr and bool(_LATIN_RUN.match(word))
-
-
         glued = _GLUED_ENGLISH.fullmatch(word)
         if glued and not brand:
             fixed = f"{glued.group(1)} {glued.group(2)}"
             fixes.append(f"{word} → {fixed}")
             return fixed
-
         fix_latin = bool(latin) and cyr >= 2 and not brand
         fix_greek = bool(greek) and cyr >= 1
         if not (fix_latin or fix_greek):
             return word
-
-
         fixed = _LATIN_RUN.sub(
             lambda run: (run.group(0).translate(_TWIN) if run.group(0) in _TWINS
                          else _by_sound(run.group(0))) if len(run.group(0)) == 1
@@ -279,15 +305,8 @@ def unmix_scripts(text: str) -> tuple[str, list[str]]:
             fixes.append(f"{word} → {fixed}")
         return fixed
 
-
-    protected: list[str] = []
-
-    def keep(match: re.Match) -> str:
-        protected.append(match.group(0))
-        return f"\x00{len(protected) - 1}\x00"
-
-    text = _MIXED.sub(one, _CODE.sub(keep, text or ""))
-
+    body, protected = _mask(text, quoted_from, all_quotes=False)
+    text = _MIXED.sub(one, body)
 
     def pronoun(match: re.Match) -> str:
         word = match.group(0)
@@ -312,7 +331,7 @@ def mend_step(text: str, asked: str) -> str:
 
     if not text or WANTS_ENGLISH.search(asked or ""):
         return text
-    return unmix_scripts(text)[0]
+    return unmix_scripts(text, quoted_from=asked or "")[0]
 
 _WORD = re.compile(r"[А-Яа-яЁё]+(?:-[А-Яа-яЁё]+)*")
 _HUNSPELL_DICT = "ru_RU"

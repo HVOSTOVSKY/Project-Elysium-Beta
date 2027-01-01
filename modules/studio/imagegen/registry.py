@@ -6,8 +6,10 @@ import logging
 import re
 import statistics
 import tempfile
+from collections import Counter
 from copy import deepcopy
 from dataclasses import asdict, dataclass, field
+from functools import lru_cache
 from pathlib import Path
 
 from ely.core import quiet
@@ -287,12 +289,104 @@ def _checkpoint_family(path: Path) -> str:
     return matches.pop() if len(matches) == 1 else ""
 
 
+def _paired_examples(images: list, turbo: bool, digest: str) -> dict:
+    """Use only settings observed together, never independent medians."""
+    counts: Counter[tuple[int, float]] = Counter()
+    seen = set()
+    for image in images:
+        if not isinstance(image, dict):
+            continue
+        meta = image.get("meta")
+        if not isinstance(meta, dict):
+            continue
+        claimed = meta.get("Model hash")
+        if claimed and (not isinstance(claimed, str) or len(claimed) < 8
+                        or not digest.startswith(claimed.casefold())):
+            continue
+        steps, cfg = meta.get("steps"), meta.get("cfgScale")
+        if isinstance(steps, bool) or isinstance(cfg, bool):
+            continue
+        try:
+            steps, cfg = float(steps), float(cfg)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if not (steps.is_integer() and 1 <= steps <= 80 and 0.5 <= cfg <= 15):
+            continue
+        key = image.get("hash") or image.get("id")
+        if key is None:
+            key = image.get("url") or meta.get("seed")
+        if type(key) not in (str, int) or key == "" or key in seen:
+            continue
+        seen.add(key)
+        counts[int(steps), round(cfg, 2)] += 1
+    if not counts:
+        return {}
+    (n, scale), votes = counts.most_common(1)[0]
+    if votes < 3 or votes * 5 < len(seen) * 3 or (turbo and (n > 16 or scale > 4)):
+        return {}
+    return {"steps": n, "cfg": scale, "support": votes, "examples": len(seen)}
+
+
+@lru_cache(maxsize=64)
+def _cached_hint(path: Path, revision: str, key: tuple[str, str, str]) -> dict:
+    """Read legacy scan data once per checkpoint revision without decoding unrelated cards."""
+    result = {}
+    digest = key[2].encode("ascii")
+    with path.open("rb") as stream:
+        for line in stream:
+            if digest not in line:
+                continue
+            try:
+                row = json.loads(line)
+            except (ValueError, RecursionError):
+                continue
+            if not isinstance(row, dict) or row.get("kind") not in ("checkpoints", "diffusion_models", "unet"):
+                continue
+            if (row.get("path"), row.get("version"), row.get("sha256")) != key:
+                continue
+            card = row.get("civitai")
+            if not isinstance(card, dict) or card.get("_error"):
+                continue
+            turbo = _is_turbo(Path(key[0]).name) or _is_turbo(card.get("name"))
+            images = card.get("images")
+            pair = _paired_examples(images, turbo, key[2]) if isinstance(images, list) else {}
+            result = dict(pair, turbo=turbo)
+    return result
+
+
+def _is_turbo(name: object) -> bool:
+    if not isinstance(name, str):
+        return False
+    marker = r"(?:turbo|lightning|few[-_ ]?step)(?![a-z])"
+    if re.search(r"(?<![a-z])(?:non?|without)[-_. ]*" + marker, name, re.I):
+        return False
+    return bool(re.search(r"(?<![a-z])" + marker, name, re.I))
+
+
 class Registry:
     """Persist the model registry for frequent reads and occasional updates."""
 
     def __init__(self, path: Path):
         self.path = Path(path)
         self.entries: list[Entry] = []
+
+    def auto_hint(self, model_path: str) -> dict:
+        """Bind examples to the actual checkpoint, including replacement in place."""
+        from .scan import _version
+
+        entry = next((e for e in self.entries if e.path == model_path), None)
+        fallback = {"turbo": True} if _is_turbo(Path(model_path).stem) else {}
+        if not entry or not isinstance(entry.sha256, str) or not re.fullmatch("[a-f0-9]{64}", entry.sha256):
+            return fallback
+        source = self.path.parent / "raw" / "files.jsonl"
+        try:
+            key = (model_path, _version(Path(model_path)), entry.sha256)
+            hint = _cached_hint(source, _version(source), key)
+            if _version(Path(model_path)) != key[1]:
+                return {}
+            return hint.copy() or fallback
+        except OSError:
+            return fallback
 
     def include_checkpoint(self, roots, selected):
         from ely.core.image_checkpoint import local_checkpoint

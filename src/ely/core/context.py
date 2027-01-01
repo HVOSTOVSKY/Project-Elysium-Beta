@@ -3,8 +3,14 @@
 from __future__ import annotations
 
 import logging
+import time
+from datetime import datetime
 
 from ..i18n import pack, profile_locale
+from . import dialogue_summary
+from .scope import current_session
+from .store import is_game_session
+from .temporal import valid_time
 
 log = logging.getLogger('ely.context')
 
@@ -142,13 +148,35 @@ class ContextManager:
                 return text
             return str(content or "")
 
-        blob = "\n\n".join(
-            f"[{m.get('role')}] {text_of(m)[:2000]}" for m in middle
-        )
+        instructions = self.history["summarize"]
+        dialogue = profile_locale(self.cfg) == "ru" and not is_game_session(current_session())
+        if dialogue:
+            instructions += (
+                " Сохрани нить беседы, о ком и о чём речь, выбор и последние уточнения "
+                "собеседника. Отделяй его слова от догадок Элизы и прежней сводки. "
+                "Сохрани даты событий. Слова «вчера» и «завтра» привязывай к дате реплики.")
+        select = (dialogue and not current_session().startswith(("will-", "cron-", "briefing-"))
+                  and dialogue_summary.applicable(middle))
+        if select:
+            instructions = dialogue_summary.SELECT
+        now = time.time()
+        lines = []
+        for message in middle:
+            role = message.get("role")
+            content = text_of(message)[:2000]
+            if dialogue and role == "user":
+                if content.startswith(f"[{self.history['title']}]\n"):
+                    role = "summary"
+                elif stamp := valid_time(message.get("t"), now):
+                    content = f"{datetime.fromtimestamp(stamp):%d.%m.%Y %H:%M} · {content}"
+            lines.append(f"[{role}] {content}")
+        if select:
+            lines = [f"{n}. {line}" for n, line in enumerate(lines, 1)]
+        blob = "\n\n".join(lines)
         before = self.llm.count(blob)
         try:
             reply = self.llm.chat(
-                [{"role": "system", "content": self.history["summarize"]},
+                [{"role": "system", "content": instructions},
                  {"role": "user", "content": blob}],
                 preset="exact", max_tokens=900)
             summary = reply.content.strip()
@@ -161,6 +189,11 @@ class ContextManager:
                 or finish not in ("", None, "stop", "end_turn", "eos", "stop_sequence")):
             return messages, "summary unavailable"
 
+        if select:
+            summary = dialogue_summary.excerpts(
+                summary, middle, self.history["title"], now, self.llm.count, min(before - 1, 900))
+            if not summary:
+                return messages, "summary unavailable"
         note = {"role": "user",
                 "content": f"[{self.history['title']}]\n{summary}"}
         after = self.llm.count(note["content"])

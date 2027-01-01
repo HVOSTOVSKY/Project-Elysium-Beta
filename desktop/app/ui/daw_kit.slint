@@ -303,7 +303,8 @@ export component Btn inherits Rectangle {
     background: on ? tint.with-alpha(0.32) : (ta.has-hover ? #ffffff14 : #ffffff08);
     border-width: 1px;
     border-color: on ? tint : #ffffff14;
-    t := Text { text: root.text; font-size: 11.5px; font-family: root.font; color: root.on ? Theme.ink : Theme.dim; vertical-alignment: center; horizontal-alignment: center; }
+    animate background, border-color { duration: Theme.fast; }
+    t := Text { text: root.text; overflow: elide; font-size: 11.5px; font-family: root.font; color: root.on ? Theme.ink : Theme.dim; vertical-alignment: center; horizontal-alignment: center; }
     ta := TouchArea {
         mouse-cursor: MouseCursor.pointer;
         changed has-hover => { if self.has-hover && root.hint != "" { DawHint.text = root.hint; } }

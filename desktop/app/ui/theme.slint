@@ -60,9 +60,9 @@ export global Theme {
     out property <length> r: 22px;
     out property <length> r-sm: 14px;
 
-    out property <duration> fast: 140ms;
-    out property <duration> base: 300ms;
-    out property <duration> slow: 620ms;
+    out property <duration> fast: calm ? 0ms : 125ms;
+    out property <duration> base: calm ? 0ms : 210ms;
+    out property <duration> slow: calm ? 0ms : 340ms;
 }
 
 export struct Pal {
@@ -74,6 +74,7 @@ export struct Pal {
 
 
 export global ConsoleTheme {
+    out property <duration> fast: Theme.fast;
     property <int> slot: Theme.light ? 0 : Theme.pal;
     out property <color> ink: Theme.inks[slot];
     out property <color> dim: Theme.dims[slot];

@@ -172,7 +172,7 @@ export component StudioPage inherits Rectangle {
                                 opacity: !root.blur || ita.has-hover ? 1 : 0;
                                 transform-scale: ita.has-hover ? 1.05 : 1;
                                 animate opacity { duration: Theme.base; }
-                                animate transform-scale { duration: 600ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+                                animate transform-scale { duration: Theme.slow; easing: cubic-bezier(0.16, 1, 0.3, 1); }
                             }
                             ita := TouchArea {
                                 mouse-cursor: pointer;

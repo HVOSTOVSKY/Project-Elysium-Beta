@@ -69,6 +69,29 @@ const context = vm.createContext({
 });
 vm.runInContext(script + "\nI.job = imPending('j1'); globalThis.state = I;", context);
 async function check() {
+  if (scenario === "sizes") {
+    vm.runInContext(`
+      I.job = null;
+      I.cat = { models: [{ name: "red", sizes: [[1408, 2496]], auto_size: [768,1344],
+                           example_size: [1408,2496] }] };
+      Object.assign(IF, { model: "red", prompt: "Harbor", w: "832", h: "1216" });
+    `, context);
+    const frames = [];
+    context.api = async (_, query, body) => {
+      frames.push([body.width, body.height]);
+      throw new Error("no renderer");
+    };
+    for (const size of ["", "example", "custom", "1:1", "quick"]) {
+      context.imSize(size);
+      await context.imDrawGo();
+    }
+    assert.deepEqual(frames, [["", ""], [1408,2496], [832,1216], [1856,1856], [768,768]]);
+    context.imSize("example");
+    vm.runInContext("I.cat.models[0].example_size = null", context);
+    await context.imDrawGo();
+    assert.equal(frames.length, 5);
+    return;
+  }
   if (scenario === "draw" || scenario === "edit") {
     vm.runInContext(`
       I.job = imPending(null, "j1");

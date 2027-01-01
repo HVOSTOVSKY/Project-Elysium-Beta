@@ -180,17 +180,25 @@ fn form_cards(title: &str, rows: Vec<SheetRow>) -> Vec<(String, String, Vec<Shee
 }
 
 fn search_cards(st: &Value, q: &str, w: f32) -> Vec<(String, String, Vec<SheetRow>)> {
-    let q = q.to_lowercase();
+    fn normalize(value: &str) -> String {
+        value.to_lowercase().replace('ё', "е")
+    }
+    let query = normalize(q);
+    let words: Vec<_> = query.split_whitespace().collect();
     let mut cards = Vec::new();
     let mut total = 0usize;
-    fn walk(node: &Value, trail: Vec<String>, q: &str, hits: &mut Vec<(Vec<String>, Vec<Value>)>) {
-        let path = trail.join(" ").to_lowercase();
+    fn walk(node: &Value, trail: Vec<String>, words: &[&str], hits: &mut Vec<(Vec<String>, Vec<Value>)>) {
+        let path = normalize(&trail.join(" "));
+        let rest: Vec<_> = words.iter().filter(|&&w| !path.contains(w)).copied().collect();
         let here: Vec<Value> = node["cheats"]
             .as_array()
             .cloned()
             .unwrap_or_default()
             .into_iter()
-            .filter(|c| txt(&c["label"]).to_lowercase().contains(q) || path.contains(q))
+            .filter(|c| {
+                let label = normalize(&txt(&c["label"]));
+                rest.iter().all(|&w| label.contains(w))
+            })
             .collect();
         if !here.is_empty() {
             hits.push((trail.clone(), here));
@@ -198,13 +206,16 @@ fn search_cards(st: &Value, q: &str, w: f32) -> Vec<(String, String, Vec<SheetRo
         for kid in node["kids"].as_array().cloned().unwrap_or_default() {
             let mut t = trail.clone();
             t.push(txt(&kid["label"]));
-            walk(&kid, t, q, hits);
+            walk(&kid, t, &rest, hits);
         }
     }
     let named: Vec<SheetTile> = crate::master::SECTIONS
         .iter()
         .map(|(id, _)| (*id, label_of(st, id)))
-        .filter(|(_, label)| label.to_lowercase().contains(&q))
+        .filter(|(_, label)| {
+            let label = normalize(label);
+            words.iter().all(|&w| label.contains(w))
+        })
         .map(|(id, label)| tile("", label, "", "master_go", id, true))
         .collect();
     if !named.is_empty() {
@@ -221,7 +232,7 @@ fn search_cards(st: &Value, q: &str, w: f32) -> Vec<(String, String, Vec<SheetRo
         if sh["key"].as_str() == Some("debug2") {
             continue;
         }
-        walk(&sh, vec![txt(&sh["label"])], &q, &mut hits);
+        walk(&sh, vec![txt(&sh["label"])], &words, &mut hits);
     }
     for (trail, cheats) in hits {
         if total > 400 {
@@ -706,6 +717,21 @@ mod tests {
                 .any(|r| r.tiles.iter().any(|b| b.title.contains("Elf")
                     && serde_json::from_str::<Value>(&b.arg).unwrap()["op"] == "racetf"))
         );
+    }
+
+    #[test]
+    fn master_search_combines_breadcrumb_and_action_without_sibling_matches() {
+        let state = json!({"edit":{"shelves":[
+            {"key":"bank","label":"Банк","kids":[
+                {"label":"Счёт","cheats":[{"key":"bank.deposit","label":"Внести деньги"}]},
+                {"label":"Касса","cheats":[{"key":"bank.checkout","label":"Внести деньги"}]}
+            ]},
+            {"key":"debug2","label":"Счёт","cheats":[{"key":"debug.read","label":"Внести деньги"}]}
+        ]}});
+        let hits = search_cards(&state, "  ВНЕСТИ   счет  ", 420.);
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].0, "Счёт");
+        assert_eq!(hits[0].1, "Банк");
     }
 
     #[test]

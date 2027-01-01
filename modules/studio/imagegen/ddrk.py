@@ -204,6 +204,31 @@ def _profile_module():
     return _load_node(Path(__file__).parent / "vendor/ddrk_omega/sampler.py")
 
 
+def _tune_auto(module, model, latent, request, options, settings):
+    """Keep tested checkpoint presets and inherently few-step architectures first."""
+    preset = settings.get("turbo") and settings.get("model_class") not in getattr(module, "_AUTO_FEW_STEP", {})
+    source = "checkpoint" if preset else "architecture"
+    hint = {} if settings.get("turbo") else request.auto_hint
+    manual = request.steps and request.cfg
+    if hint.get("turbo"):
+        options["model_type"] = "turbo / lightning / few-step"
+        source = "turbo"
+    if hint.get("steps") and not manual:
+        options["steps"] = request.steps or hint["steps"]
+        options["cfg"] = request.cfg or hint["cfg"]
+        source = "examples"
+    if source in ("turbo", "examples"):
+        settings = module._auto_settings(model, latent, **options)
+        if source == "examples":
+            settings.update(support=hint["support"], examples=hint["examples"],
+                            note=f"checkpoint examples: {hint['support']}/{hint['examples']}")
+        else:
+            settings["note"] = "few-step checkpoint marker"
+    settings.update(steps_auto=not request.steps, cfg_auto=not request.cfg,
+                    auto_source="manual" if manual else source)
+    return options, settings
+
+
 def sample_profile(comfy_root, request, model, positive, negative, latent, denoise, mask):
     """Zero steps and CFG let Auto select the checkpoint defaults."""
     profile = request.ddrk_profile
@@ -222,11 +247,15 @@ def sample_profile(comfy_root, request, model, positive, negative, latent, denoi
         quality = "best / Arc detail"
     options = {"quality": quality, "model_type": "auto / checkpoint", "steps": request.steps, "cfg": request.cfg}
     settings = module._auto_settings(model, latent, **options)
+    if profile == "auto":
+        options, settings = _tune_auto(module, model, latent, request, options, settings)
     if settings.get("refine_scale", 1.0) > 1.0 and (denoise < 1 or request.reference):
         raise ValueError("DDRK: второй проход изменит образец. Выбери Balanced.")
     out, note = module.DDRKOmegaAutoNode().sample_auto(
         model=model, positive=positive, negative=negative, latent_image={"samples": latent},
         seed=request.seed, denoise=denoise, **options)
+    if profile == "auto" and hasattr(module, "_auto_summary"):
+        note = module._auto_summary(settings, float(denoise))
     applied = dict(settings, sampler_engine="ddrk", ddrk_profile=profile,
                    quality=quality, character="neutral", denoise=denoise)
     return out["samples"], note, applied

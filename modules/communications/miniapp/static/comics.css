@@ -11,16 +11,16 @@
 .comic option { color:var(--ink); background:var(--bg); }
 .comic .cm-body .cm-check { display:flex; align-items:center; }
 .comic .cm-check input { width:18px; height:18px; accent-color:var(--accent); }
-.cm-columns { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.cm-columns { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
 .cm-sub { font-size:13px; color:var(--dim); line-height:1.5; overflow-wrap:anywhere; }
 .cm-position { display:flex; align-items:center; gap:8px; min-width:0; white-space:nowrap; }
 .cm-source { overflow:hidden; text-overflow:ellipsis; }
 .cm-alert { color:var(--accent); padding:10px 12px; background:var(--panel); border-radius:12px; overflow-wrap:anywhere; }
 .cm-panels { display:flex; flex-wrap:wrap; gap:6px; }
-.cm-panels button { flex:none; min-height:42px; width:clamp(40px, calc((100% - 30px)/6), 54px); padding-inline:2px; }
+.cm-panels button { flex:none; min-height:44px; width:clamp(44px, calc((100% - 30px)/6), 54px); padding-inline:2px; }
 .comic .cm-book { display:flex; justify-content:space-between; text-align:left; border:1px solid var(--line); border-radius:14px; padding:14px; gap:12px; background:var(--panel); color:var(--ink); }
-.cm-book strong { overflow-wrap:anywhere; font-weight:500; }
-.cm-book span { color:var(--accent); white-space:nowrap; }
+.cm-book strong { min-width:0; overflow-wrap:anywhere; font-weight:500; }
+.cm-book span { color:var(--accent); overflow-wrap:anywhere; }
 .comic progress { width:100%; height:6px; border:0; accent-color:var(--accent); }
 .comic figure { display:grid; justify-items:center; margin:0; gap:10px; }
 .comic figure img { display:block; width:auto; max-width:100%; max-height:60vh; border-radius:15px; }
@@ -28,7 +28,15 @@
 .comic .btn { white-space:normal; min-height:44px; }
 .comic .field { margin:0; padding-block:9px; }
 .comic .cm-art { position:relative; max-width:100%; }
-.comic .cm-head .pill { flex:none; min-height:42px; }
+.comic .cm-head .pill { flex:none; min-height:44px; }
 #cm-layer { position:absolute; inset:0; overflow:hidden; border-radius:15px; pointer-events:none; }
 #cm-layer span { position:absolute; font:500 clamp(10px,2.8vw,14px)/1.2 Onest,sans-serif; text-align:center; overflow-wrap:anywhere; color:#20182d; background:#fff; border-radius:14px; padding:4px; box-sizing:border-box; max-height:25%; overflow:hidden; }
-#cm-save:not([hidden]) { display:flex; gap:8px; }
+#cm-save:not([hidden]) { display:flex; flex-wrap:wrap; gap:8px; }
+
+.comic .cm-head { flex-wrap:wrap; }
+.comic .cm-head h2 { flex:1 1 10rem; }
+.comic :is(.field,.cm-head .pill) { min-height:44px; }
+.comic textarea.field { min-height:6.5rem; line-height:1.45; }
+.comic .cm-body:focus-within { border-color:var(--line-2); }
+#cm-save .btn { flex:1 1 8rem; }
+@media (max-width:350px) { .cm-columns { grid-template-columns:minmax(0,1fr); } }

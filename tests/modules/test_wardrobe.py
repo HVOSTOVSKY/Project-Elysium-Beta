@@ -282,3 +282,26 @@ def test_weather_change_obeys_the_selected_heros_home(closet):
     act("wardrobe", op="weather_wear", hero="Mira")
     assert "верхняя" in read("Mira")["gear"]
     assert read().get("gear", {}) == iris
+
+
+def test_conflicting_title_does_not_replace_the_saved_outfit(closet):
+    gm, read, act = closet
+    gm.gm_item("p", "Jacket", "Iris", slot="body")
+    act("wardrobe", op="save", value="Morning")
+    gm.gm_item("p", "Coat", "Iris", slot="body")
+    before = read()
+    with pytest.raises(ValueError):
+        act("wardrobe", op="save", value="morning")
+    after = read()
+    assert after["revision"] == before["revision"]
+    assert after["hero"]["wardrobe"]["looks"] == before["hero"]["wardrobe"]["looks"]
+
+
+def test_unsupported_outfit_operation_is_not_advertised_or_recorded(closet):
+    _, read, act = closet
+    before = read()
+    operations = before["hero"]["wardrobe"]["operations"]
+    assert {"save", "wear", "delete", "pack", "store", "seed"} == set(operations)
+    with pytest.raises(ValueError):
+        act(action="wardrobe", op="create", value="Morning", pieces="Coat")
+    assert read()["revision"] == before["revision"]

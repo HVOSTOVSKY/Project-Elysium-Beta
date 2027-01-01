@@ -25,6 +25,7 @@ from ely.kernel import Context, Manifest, Plugin, Risk, hook, tool
 
 from .core import SHARED_SCOPE, Core, normalize_name
 from .embed_server import EmbedServer
+from .evidence import recollection_error
 from .extract import harvest, harvest_links
 from .indexing import index
 from .learning import Learning
@@ -1299,6 +1300,8 @@ class MemoryPlugin(LearningHooks, LearningRAG, LearningFeedback, Plugin):
                         "ждёт подтверждения")
             return ("кандидат записан только в твою область и ждёт подтверждения "
                     "хозяином; пока не считается сохранённым фактом")
+        if reason := recollection_error(self.store, scope, text):
+            return reason
         if replace:
 
             if not self.store.fact_in_scope(int(replace), scope):
@@ -1322,6 +1325,8 @@ class MemoryPlugin(LearningHooks, LearningRAG, LearningFeedback, Plugin):
             return "ЗАПРЕЩЕНО: править память может только хозяин"
         if not self.store.fact_in_scope(int(fact_id), scope):
             return f"факта #{fact_id} в этом разговоре нет"
+        if reason := recollection_error(self.store, scope, text):
+            return reason
         result = self.store.update_fact(int(fact_id), text)
         self._maybe_persona(scope)
         return f"#{fact_id} {result}"

@@ -248,7 +248,7 @@ component Bubble inherits Rectangle {
     property <bool> shown;
     init => { self.shown = true; }
     opacity: shown ? 1 : 0;
-    animate opacity { duration: 380ms; easing: ease-out; }
+    animate opacity { duration: Theme.base; easing: ease-out; }
     HorizontalLayout {
         alignment: root.msg.mine ? end : start;
         padding-top: 7px;
@@ -260,7 +260,7 @@ component Bubble inherits Rectangle {
             border-width: root.msg.mine ? 0 : 1px;
             border-color: Theme.line;
             transform-scale: root.shown ? 1 : 0.94;
-            animate transform-scale { duration: 420ms; easing: cubic-bezier(0.34, 1.4, 0.64, 1); }
+            animate transform-scale { duration: Theme.base; easing: cubic-bezier(0.34, 1.4, 0.64, 1); }
             bta := TouchArea { }
             VerticalLayout {
                 padding: root.msg.mine ? 16px : 22px;

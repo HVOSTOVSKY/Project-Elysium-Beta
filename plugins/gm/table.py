@@ -12,6 +12,7 @@ from ely.core.scope import current_scope
 from ely.kernel import Risk, tool
 
 from . import (
+    actors,
     attributes,
     bank,
     barter,
@@ -166,11 +167,7 @@ def record(fn):
 
 
 def person(s, who):
-    if who == s["name"] or not who:
-        return s
-    hero = s.get("heroes", {}).get(who)
-    require(hero is not None)
-    return hero
+    return actors.member(s, who)
 
 
 def fighter(s, who):

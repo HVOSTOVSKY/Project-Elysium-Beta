@@ -14,14 +14,14 @@ component Tile inherits Rectangle {
     forward-focus: keys;
     property <bool> active: ta.has-hover || keys.has-focus;
     border-radius: big ? 16px : 12px;
-    background: active ? tile.tint.with-alpha(0.14) : Theme.panel;
+    background: ta.pressed ? tile.tint.with-alpha(0.2) : active ? tile.tint.with-alpha(0.11) : Theme.panel;
     border-width: keys.has-focus ? 2px : 1px;
-    border-color: active ? tile.tint : Theme.line;
+    border-color: keys.has-focus ? tile.tint : Theme.line;
     animate background, border-color { duration: Theme.fast; }
     keys := FocusScope {
         focus-changed-event => { if self.has-focus { root.reveal(); } }
         key-pressed(e) => {
-            if e.text == Key.Return || e.text == " " { root.clicked(); return accept; }
+            if e.text == Key.Return || e.text == " " { if !e.repeat { root.clicked(); } return accept; }
             reject
         }
     }
@@ -32,7 +32,8 @@ component Tile inherits Rectangle {
         width: root.big ? 38px : 32px;
         height: self.width;
         border-radius: 10px;
-        background: root.tile.tint.with-alpha(0.14);
+        background: root.tile.tint.with-alpha(root.active ? 0.22 : 0.13);
+        animate background { duration: Theme.fast; }
         Icon {
             width: root.big ? 23px : 20px;
             height: self.width;
@@ -48,14 +49,17 @@ component Tile inherits Rectangle {
         vertical-alignment: center; overflow: elide;
     }
     Icon {
-        x: parent.width - 32px; y: root.big ? 26px : (parent.height - self.height) / 2;
+        property <length> lift: root.active && !Theme.calm ? 2px : 0px;
+        x: parent.width - 34px + lift;
+        y: (root.big ? 26px : (parent.height - self.height) / 2) - lift;
+        animate lift { duration: Theme.fast; easing: ease-out; }
         width: 18px; height: 18px; tint: root.active ? root.tile.tint : Theme.dim;
         d: "M6 18L18 6M7 6h11v11";
     }
     Text {
         x: root.big ? 66px : 60px; y: root.big ? 22px : 14px;
         width: parent.width - self.x - 36px;
-        text: root.tile.title; color: Theme.ink; font-size: root.big ? 19px : 15px;
+        text: root.tile.title; color: Theme.ink; font-size: root.big ? (root.width < 320px ? 17px : 19px) : 15px;
         font-weight: 600; overflow: elide;
     }
     Text {

@@ -89,17 +89,18 @@ async function imCatalog(force = false) {
 const imModel = () => (I.cat?.models || []).find((m) => m.name === IF.model) || {};
 const imFam = (b) => String(b || "").split(/\s+/)[0].toLowerCase();
 const imFits = (l) => { const b = imModel().base; return !b || !l.base || imFam(l.base) === imFam(b); };
-const imNative = () => { const s = (imModel().sizes || [])[0]; return Array.isArray(s) ? [s[0], s[1]] : null; };
+const imPreviewSize = () => { const s = (imModel().sizes || [])[0]; return Array.isArray(s) ? [s[0], s[1]] : null; };
 function imSizeOf() {
-  const native = imNative();
+  const native = imPreviewSize();
   if (!IF.size) return IF.engine === "comfy" ? native : null;
+  if (IF.size === "example") return IF.engine === "comfy" ? null : imModel().example_size || null;
   if (IF.size === "quick") return [768,768];
   if (IF.size === "custom") return IF.w && IF.h ? [Number(IF.w), Number(IF.h)] : null;
   const [a, b] = IF.size.split(":").map(Number);
   const area = native ? native[0] * native[1] : 1024 * 1024;
   const round = (x) => Math.max(256, Math.round(x / 64) * 64);
   const w = round(Math.sqrt(area * a / b));
-  return [w, round(area / w)];
+  return [w, round(Math.sqrt(area * b / a))];
 }
 const imWeight = (l) => IF.weights[l.name] ?? (l.tool ? 1 : 0.75);
 
@@ -117,10 +118,14 @@ function imSeg(k) { S.imgSeg = k; render(); }
 
 async function imDraw() {
   await imCatalog();
-  const m = imModel(), comfy = IF.engine === "comfy", size = imSizeOf(), native = imNative();
+  const m = imModel(), comfy = IF.engine === "comfy";
+  const auto = comfy ? imPreviewSize() : m.auto_size;
+  const example = comfy ? null : m.example_size;
+  if (IF.size === "example" && !example) IF.size = "";
+  const size = imSizeOf();
   const loras = (I.cat.loras || []).filter((l) => imFits(l));
   const tools = loras.filter((l) => l.tool);
-  const sizeLabel = !IF.size ? (native ? `родной · ${native[0]}×${native[1]}` : "родной для модели")
+  const sizeLabel = !IF.size ? (auto ? `Авто · ${auto[0]}×${auto[1]}` : "Авто")
     : size ? `${size[0]}×${size[1]}` : "впиши ширину и высоту";
   const comfyNote = !I.cat.comfy?.present ? "Плагин ComfyUI не загружен — рисовать можно только на Imagine."
     : `ComfyUI: модель из того же реестра. Без LoRA и образца. Сейчас ${I.cat.comfy.alive ? "запущен" : "не запущен — поднимется сам"}.`;
@@ -158,9 +163,9 @@ async function imDraw() {
     <button class="field model-pick" onclick="imPickModel()"><div class="grow"><div class="t">${esc(m.title || "—")}</div><div class="s">${esc([m.base, m.version, m.name, m.nsfw ? "18+" : ""].filter(Boolean).join(" · "))}</div></div>${icon("chev")}</button>
     ${S.me?.owner && m.model_id ? `<button class="linkish" onclick="imModelOpen(${Number(m.model_id)},${J(m.version || "")})">Примеры установленной модели</button>` : ""}
     ${m.name?`<button class="btn small ghost model-favorite" onclick="imFavorite()">${IF.favorites?.includes(m.name)?"Убрать из избранного":"В избранное"}</button>`:""}
-    <details class="more"><summary>Подборки, размер и тонкая настройка</summary><div>
+    <details class="more" ${I.tuningOpen ? "open" : ""} ontoggle="if(this.isConnected) I.tuningOpen=this.open"><summary>Подборки, размер и тонкая настройка</summary><div>
     ${imBundleView()}
-    ${imRow("Размер · " + sizeLabel, pills([["", "родной"], ["quick", "Быстро · 768²"], ...RATIOS.map((r) => [r, r]), ["custom", "свой"]], IF.size, "imSize"))}
+    ${imRow("Размер · " + sizeLabel, pills([["", "Авто"], ...(example ? [["example", `Как в примере · ${example[0]}×${example[1]}`]] : []), ["quick", "Быстро · 768²"], ...RATIOS.map((r) => [r, r]), ["custom", "свой"]], IF.size, "imSize"))}
     ${IF.size === "custom" ? `<div class="row" style="gap:8px"><input class="field" inputmode="numeric" placeholder="ширина" value="${esc(IF.w)}" oninput="IF.w=this.value.replace(/\\D/g,'');imSave()"><span class="faint">×</span>
       <input class="field" inputmode="numeric" placeholder="высота" value="${esc(IF.h)}" oninput="IF.h=this.value.replace(/\\D/g,'');imSave()"></div>` : ""}
     ${comfy ? "" : `<label class="f">Образец</label>
@@ -267,6 +272,7 @@ async function qeGo() {
 }
 
 function imEngine(v) {
+  if (IF.engine !== v && IF.size === "example") IF.size = "";
   IF.engine = v; imRemember();
   render();
 }
@@ -314,6 +320,7 @@ function imPickModel() {
     ${m.name === IF.model ? icon("check") : ""}</button>`).join("")}</div>`, "tall");
 }
 function imSetModel(name) {
+  if (IF.model !== name && IF.size === "example") IF.size = "";
   IF.model = name; IF.steps = ""; IF.on = imSelected().map((l) => l.name);
   imRemember(); closeSheet(); render();
 }
@@ -504,6 +511,7 @@ async function imStartDraw() {
   try { await imBundleFlush(); } catch (e) { return toast("Не удалось сохранить выбор: " + e.message, true); }
   if (!imModel().name) return toast("Выбери доступную модель", true);
   const comfy = IF.engine === "comfy", size = imSizeOf();
+  if (IF.size === "example" && !size) return toast("Выбери доступный размер для этой модели.", true);
   const body = { prompt: IF.prompt, negative: IF.negative, model: IF.model, seed: IF.seed, steps: IF.steps,
     width: size ? size[0] : "", height: size ? size[1] : "", backend: comfy ? "comfy" : "imagine" };
   if (!comfy) {
